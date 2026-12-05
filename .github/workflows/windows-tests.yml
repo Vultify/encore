@@ -21,6 +21,14 @@ jobs:
 
       - run: npm ci
 
+      # GitHub's Windows machines start with a 1024 x 768 screen, too small for the tests that move and drag windows.
+      - name: Use a 1920 x 1080 screen
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+
       # Type check, build, and every app test.
       - run: npm test
 
