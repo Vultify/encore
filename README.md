@@ -1,16 +1,36 @@
 # Encore
 
-A free, open-source music player for Windows, for the music on your own computer.
+A free, open-source music player for Windows and Linux, for the music on your own computer.
 
 I built Encore because I wanted a music app laid out the way I like, instead of the way streaming apps are. It plays the songs you already have, keeps your library tidy, and stays out of the way in the tray.
 
 ## Download
 
-Get the newest version from [Releases](https://github.com/Vultify/encore/releases/latest), or download the installer directly: [Encore-Setup.exe](https://github.com/Vultify/encore/releases/latest/download/Encore-Setup.exe).
+Get the newest version from [Releases](https://github.com/Vultify/encore/releases/latest), or download it directly:
 
-It installs for your account only, with no admin prompt, and updates itself when a new version comes out.
+- **Windows:** [Encore-Setup.exe](https://github.com/Vultify/encore/releases/latest/download/Encore-Setup.exe)
+- **Linux:** [Encore-x86_64.AppImage](https://github.com/Vultify/encore/releases/latest/download/Encore-x86_64.AppImage)
+
+Both update themselves when a new version comes out.
+
+### Windows
+
+It installs for your account only, with no admin prompt.
 
 Encore isn't code signed yet, so Windows may show "Windows protected your PC" the first time. Click **More info**, then **Run anyway**.
+
+### Linux
+
+Put the AppImage wherever you like to keep apps (`~/Applications` works), make it runnable, and open it:
+
+```
+chmod +x Encore-x86_64.AppImage
+./Encore-x86_64.AppImage
+```
+
+The first time it opens, Encore adds itself to your app launcher, so after that you can start it like any other app. If you move the AppImage, open it once from its new spot and the launcher follows. To uninstall, delete the AppImage, then `~/.local/share/applications/encore.desktop`, and `~/.config/encore` if you want your library gone too.
+
+It needs FUSE 3, which almost every current distro already has. An AUR package is coming once the AUR opens sign-ups again.
 
 ## What it does
 
@@ -22,11 +42,23 @@ Encore isn't code signed yet, so Windows may show "Windows protected your PC" th
 - The accent color follows the album that's playing, or stays one color you pick.
 - Closing the window keeps music playing from the system tray.
 - Ctrl + Alt + Space shows a mini player at the bottom of the screen. The shortcut can be changed in Settings.
-- Media keys, headphone buttons, and the Windows media controls all work.
+- Media keys, headphone buttons, and your system's media controls all work.
 
 ### Identifying songs by their sound
 
 This is optional. Get a free key from [AcoustID](https://acoustid.org/new-application) and paste it under Music in Settings. Without one, everything else still works.
+
+On Linux, Encore locks the key away in your keyring (GNOME Keyring, KWallet, or anything else that speaks the Secret Service), so it needs one running to save it. Omarchy has GNOME Keyring already.
+
+### The mini player shortcut on Linux
+
+Wayland (what Hyprland, GNOME, and KDE run on now) doesn't let apps listen for keys pressed in other apps, so Encore can't own Ctrl + Alt + Space there. Instead, Settings shows a command that shows or hides the mini player. Copy it and give it a key in your desktop's shortcut settings. On Omarchy, add a line like this to `~/.config/hypr/bindings.lua`, with your command in place of the path:
+
+```lua
+o.bind("CTRL + ALT + SPACE", "Encore mini player", "/home/you/Applications/Encore-x86_64.AppImage --toggle-mini-player")
+```
+
+Hyprland also picks where windows go, so the mini player floats in the middle of the screen instead of at the bottom.
 
 ## Privacy
 
@@ -34,7 +66,7 @@ Encore has no accounts, ads, or analytics, and it doesn't collect anything about
 
 ## Building it yourself
 
-Needs Windows and Node 24.
+Needs Windows or Linux, and Node 24.
 
 ```
 npm install
@@ -42,7 +74,7 @@ npm run dev
 ```
 
 - `npm test` checks the types, builds the app, and runs the app tests.
-- `npm run dist` builds the installer into `dist`.
+- `npm run dist` builds the Windows installer into `dist`, and `npm run dist:linux` builds the AppImage. Each one needs to be built on its own system.
 - To try identifying by sound while developing, copy `.env.example` to `.env` and add your AcoustID key there, or save one in Settings.
 
 [`ROADMAP.md`](ROADMAP.md) shows what's done and what's next, and [`CHANGELOG.md`](CHANGELOG.md) lists every change.

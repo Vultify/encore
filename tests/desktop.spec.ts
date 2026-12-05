@@ -7,7 +7,7 @@ import type { Rectangle } from 'electron'
 import type { NowPlaying } from '../src/shared/api'
 import { makeMp3, makeWav } from './fixtures/audio'
 import { makePng } from './fixtures/png'
-import { type Encore, importFolder, launchEncore, makeDataDir, TempDirs } from './launch'
+import { type Encore, importFolder, launchEncore, makeDataDir, onWayland, TempDirs } from './launch'
 
 let musicDir: string
 let encore: Encore | null
@@ -171,10 +171,12 @@ test('reopens where listening left off, at the same size and spot', async () => 
   await expect(dock(page).getByLabel('Volume')).toHaveValue('0.5')
   await expect(dock(page).getByRole('button', { name: 'Repeat all' })).toHaveAttribute('aria-pressed', 'true')
 
-  // Windows can round a window's size by a pixel at some display scales.
-  const bounds = await windowBounds()
-  for (const [key, value] of Object.entries({ x: 120, y: 90, width: 1100, height: 720 })) {
-    expect(Math.abs(bounds[key as keyof Rectangle] - value)).toBeLessThanOrEqual(2)
+  // Windows can round a window's size by a pixel at some display scales. Wayland desktops place windows themselves.
+  if (!onWayland) {
+    const bounds = await windowBounds()
+    for (const [key, value] of Object.entries({ x: 120, y: 90, width: 1100, height: 720 })) {
+      expect(Math.abs(bounds[key as keyof Rectangle] - value)).toBeLessThanOrEqual(2)
+    }
   }
 
   // Playing picks up from the saved spot, with the queued song and the rest of the list still lined up.

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { app } from 'electron'
 import type { AudioFormat, NewTrack, Track } from '../../shared/api'
+import { locationKey } from './paths'
 
 // Each entry upgrades the database by one version. Add new ones to the end, never edit old ones.
 const MIGRATIONS = [
@@ -114,9 +115,6 @@ interface TrackRow {
   match_year: number | null
   match_artwork_id: string | null
 }
-
-// Windows paths ignore case, so lookups use a lowercased copy.
-export const locationKey = (path: string): string => path.toLowerCase()
 
 // Every song read goes through here, so an identified song always shows its match on top of the file's own tags.
 const SELECT_TRACKS = `

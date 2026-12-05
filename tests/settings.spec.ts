@@ -5,7 +5,7 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import { makeWav } from './fixtures/audio'
 import { dropFiles } from './drop'
 import { startLookupServer, type LookupServer } from './fixtures/lookup-server'
-import { launchEncore, makeDataDir, TempDirs } from './launch'
+import { launchEncore, makeDataDir, onWayland, onWindows, TempDirs } from './launch'
 import type { EncoreApi } from '../src/shared/api'
 
 let app: ElectronApplication
@@ -44,6 +44,10 @@ const pickFolder = (folder: string): Promise<void> =>
   app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog
   }, folder)
+
+// What the Motion setting's first choice and the startup switch are called on this system.
+const MATCH_SYSTEM = onWindows ? 'Match Windows' : 'Match system'
+const START_AT_SIGN_IN = onWindows ? 'Start with Windows' : 'Start when you sign in'
 
 const localFiles = (): Locator => page.getByRole('list', { name: 'Local files' }).getByRole('listitem')
 
@@ -107,7 +111,7 @@ test('Motion matches Windows unless set On or Off, and is kept after a restart',
   const motion = (): Promise<string | undefined> => page.evaluate(() => document.documentElement.dataset.motion)
   const settings = await openSettings()
   const choices = settings.getByRole('radiogroup', { name: 'Motion' })
-  await expect(choices.getByRole('radio', { name: 'Match Windows' })).toHaveAttribute('aria-checked', 'true')
+  await expect(choices.getByRole('radio', { name: MATCH_SYSTEM })).toHaveAttribute('aria-checked', 'true')
 
   // Matching Windows follows its Animation effects setting as it changes.
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -131,6 +135,7 @@ test('Motion matches Windows unless set On or Off, and is kept after a restart',
 })
 
 test('recording a new mini player shortcut swaps the global one, and Reset goes back', async () => {
+  test.skip(onWayland, 'Wayland leaves shortcuts to the desktop')
   await open()
   await skipUnlessOwnsDefaultShortcut()
   const settings = await openSettings()
@@ -141,7 +146,7 @@ test('recording a new mini player shortcut swaps the global one, and Reset goes 
   await expect(row).toContainText('Press the new keys')
   // A plain key isn't a shortcut.
   await page.keyboard.press('KeyK')
-  await expect(row).toContainText('Hold Ctrl, Alt, or the Windows key')
+  await expect(row).toContainText(onWindows ? 'Hold Ctrl, Alt, or the Windows key' : 'Hold Ctrl, Alt, or the Super key')
   await page.keyboard.press('Control+Shift+KeyK')
   await expect(row).toContainText('CtrlShiftK')
   await expect.poll(() => registered('Control+Shift+K')).toBe(true)
@@ -154,6 +159,7 @@ test('recording a new mini player shortcut swaps the global one, and Reset goes 
 })
 
 test('a shortcut that is already taken is refused and the old one stays', async () => {
+  test.skip(onWayland, 'Wayland leaves shortcuts to the desktop')
   await open()
   await app.evaluate(({ globalShortcut }) => globalShortcut.register('Control+Shift+J', () => {}))
   const settings = await openSettings()
@@ -172,6 +178,7 @@ test('a shortcut that is already taken is refused and the old one stays', async 
 })
 
 test('while recording, held keys show right away and the current shortcut steps aside', async () => {
+  test.skip(onWayland, 'Wayland leaves shortcuts to the desktop')
   await open()
   await skipUnlessOwnsDefaultShortcut()
   const settings = await openSettings()
@@ -194,6 +201,23 @@ test('while recording, held keys show right away and the current shortcut steps 
   await expect(row).toContainText('CtrlAltSpace')
   await expect.poll(() => registered('Control+Alt+Space')).toBe(true)
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
+})
+
+// Wayland keeps key presses to the app they're typed into, so Settings gives the command to bind in the desktop instead.
+test('on Wayland, the shortcut is a command to give a key in the desktop, and Encore claims none', async () => {
+  test.skip(!onWayland, 'Only Wayland leaves shortcuts to the desktop')
+  await open()
+  const settings = await openSettings()
+  const row = settings.getByRole('region', { name: 'Mini player' })
+  await expect(row.getByRole('button', { name: 'Change' })).toHaveCount(0)
+  const command = row.locator('code')
+  await expect(command).toContainText('--toggle-mini-player')
+  expect(await registered('Control+Alt+Space')).toBe(false)
+
+  await row.getByRole('button', { name: 'Copy command' }).click()
+  await expect(row.getByRole('button', { name: 'Copied' })).toBeVisible()
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(await command.textContent())
+  await row.screenshot({ path: 'test-results/settings-shortcut-wayland.png' })
 })
 
 test('music folders: adding one reads its songs, new songs show up by themselves, and it is caught up after a restart', async () => {
@@ -328,10 +352,10 @@ test('with Identify new songs automatically on, new songs are looked up without 
   }
 })
 
-test('Start with Windows waits for the installed app, and a sign-in start stays in the tray', async () => {
+test('Start at sign-in waits for the installed app, and a sign-in start stays in the tray', async () => {
   await open()
   const settings = await openSettings()
-  await expect(settings.getByRole('switch', { name: 'Start with Windows' })).toBeDisabled()
+  await expect(settings.getByRole('switch', { name: START_AT_SIGN_IN })).toBeDisabled()
   await expect(settings).toContainText('This works once Encore is installed.')
   await app.close()
 

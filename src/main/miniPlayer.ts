@@ -1,6 +1,14 @@
 import { join } from 'node:path'
 import { BrowserWindow, globalShortcut, ipcMain, screen, type WebContents } from 'electron'
 import { Channels, type NowPlaying } from '../shared/api'
+import { isWayland, launchCommand, shellCommand } from './platform'
+
+// Starting Encore with this shows or hides the mini player, or opens Encore in the tray with the mini player if it
+// wasn't running. On Wayland that's how a shortcut reaches Encore: the desktop runs this command for the key.
+export const MINI_PLAYER_FLAG = '--toggle-mini-player'
+
+// Null where Encore can claim its shortcut itself.
+export const miniPlayerCommand = (): string | null => (isWayland() ? shellCommand(launchCommand(MINI_PLAYER_FLAG)) : null)
 
 const PILL = { width: 500, height: 78 }
 // Room around the pill for its glow and shadow, which the window's edge would otherwise cut off.
@@ -57,7 +65,8 @@ function createWindow(): BrowserWindow {
   return created
 }
 
-// Bottom center of the screen the pointer is on, just above the taskbar.
+// Bottom center of the screen the pointer is on, just above the taskbar. Wayland desktops place windows
+// themselves and ignore this; Hyprland floats the pill in the middle of the screen.
 function place(target: BrowserWindow): void {
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
   target.setBounds({
@@ -104,6 +113,8 @@ export function sendToMiniPlayer(now: NowPlaying | null): void {
 // Swaps the global shortcut for a new one. If another app already uses the new one, the old one stays and this
 // returns false.
 export function setMiniPlayerShortcut(accelerator: string): boolean {
+  // Electron would claim it and say it worked, but on Wayland the keys never arrive.
+  if (isWayland()) return false
   if (accelerator === claimed && !paused) return true
   if (!globalShortcut.register(accelerator, toggleMiniPlayer)) return false
   if (claimed && !paused && claimed !== accelerator) globalShortcut.unregister(claimed)
@@ -154,5 +165,6 @@ export function registerMiniPlayer({ getMainWindow, openEncore, shortcut, onChan
   })
 
   // Another app may already own the shortcut. The tray and the dock button still open the mini player then.
+  if (isWayland()) return
   if (!setMiniPlayerShortcut(shortcut)) console.warn(`Couldn't claim ${shortcut} for the mini player; another app is using it.`)
 }

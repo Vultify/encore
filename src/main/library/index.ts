@@ -5,7 +5,6 @@ import {
   allTracks,
   clearMatch,
   forgetRemoved,
-  locationKey,
   removedLocations,
   removeTracks,
   saveTracks,
@@ -15,6 +14,7 @@ import {
   trackLocations,
   type FileStamp
 } from './database'
+import { locationKey } from './paths'
 import { artworkPath } from './artwork'
 import { writeTags, WriteError } from './writeTags'
 import {

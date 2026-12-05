@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -43,16 +43,37 @@ test("a subfolder that can't be opened is skipped, and the rest of the folder is
   const dir = mkdtempSync(join(tmpdir(), 'encore-scan-'))
   const locked = join(dir, 'Locked')
   const user = process.env.USERNAME!
+  // Windows locks the folder with an access rule, Linux by taking away its permissions.
+  const lock = (on: boolean): void => {
+    if (process.platform === 'win32') execFileSync('icacls', on ? [locked, '/deny', `${user}:(RX)`] : [locked, '/remove:d', user], { stdio: 'ignore' })
+    else chmodSync(locked, on ? 0o000 : 0o755)
+  }
   try {
     mkdirSync(join(dir, 'Album'))
     writeFileSync(join(dir, 'Album', 'song.mp3'), '')
     mkdirSync(locked)
     writeFileSync(join(locked, 'hidden.mp3'), '')
-    execFileSync('icacls', [locked, '/deny', `${user}:(RX)`], { stdio: 'ignore' })
+    lock(true)
 
     expect((await findAudioFiles([dir])).map((file) => basename(file.path))).toEqual(['song.mp3'])
   } finally {
-    execFileSync('icacls', [locked, '/remove:d', user], { stdio: 'ignore' })
+    lock(false)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// Windows ignores case in paths, so two spellings of one path are one song. On Linux they're two different files.
+test('two spellings of a path are one song on Windows and two songs on Linux', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'encore-scan-'))
+  try {
+    writeFileSync(join(dir, 'Song.mp3'), '')
+    if (process.platform === 'win32') {
+      expect(await findAudioFiles([join(dir, 'Song.mp3'), join(dir, 'SONG.mp3')])).toHaveLength(1)
+    } else {
+      writeFileSync(join(dir, 'song.mp3'), '')
+      expect((await findAudioFiles([dir])).map((file) => basename(file.path)).sort()).toEqual(['Song.mp3', 'song.mp3'])
+    }
+  } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 })

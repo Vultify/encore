@@ -2,6 +2,7 @@ import { app, ipcMain, type BrowserWindow, type WebContents } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { Channels, type UpdateStatus } from '../shared/api'
 import { log } from './log'
+import { appImagePath, isLinux } from './platform'
 
 // Tests hand Encore an update config pointing at their own stand-in server, which also works while developing.
 // What a test feed serves is never installed, so a test can't replace the real installed Encore.
@@ -28,8 +29,10 @@ interface UpdateOptions {
 // Encore looks for a newer version on GitHub Releases and downloads it only when asked. A downloaded update
 // installs when Encore restarts for it, or the next time Encore quits.
 export function registerUpdates({ getMainWindow, onChange }: UpdateOptions): Updates {
-  const active = app.isPackaged || Boolean(TEST_CONFIG)
-  let status: UpdateStatus = { state: active ? 'idle' : 'off' }
+  // On Linux only the AppImage replaces itself. A copy from a package manager like the AUR is updated by it.
+  const managed = isLinux && app.isPackaged && !appImagePath()
+  const active = !managed && (app.isPackaged || Boolean(TEST_CONFIG))
+  let status: UpdateStatus = { state: active ? 'idle' : managed ? 'managed' : 'off' }
   let timer: NodeJS.Timeout | null = null
   let checkedOnce = false
   let automatic = false

@@ -1,17 +1,39 @@
 import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
 import { Channels, SOUND_KEY, type PreferenceChanges, type Preferences } from '../shared/api'
 import { isAllowedShortcut } from '../shared/shortcut'
-import { pauseMiniPlayerShortcut, setMiniPlayerShortcut } from './miniPlayer'
+import { miniPlayerCommand, pauseMiniPlayerShortcut, setMiniPlayerShortcut } from './miniPlayer'
 import { isAccentChoice, isMixSize, isMotionChoice, preferences, savePreferences, saveSoundKey, soundKey } from './settings'
+import { locationKey } from './library/paths'
+import { setStartAtSignIn } from './linuxDesktop'
+import { isLinux, isWindows } from './platform'
+import { log } from './log'
 
-// Windows passes this when it starts Encore at sign-in, so Encore opens quietly in the tray.
+// Passed when Encore starts at sign-in, so Encore opens quietly in the tray.
 export const STARTED_HIDDEN_FLAG = '--hidden'
 
-const sameFolder = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+const sameFolder = (a: string, b: string): boolean => locationKey(a) === locationKey(b)
 
-// Starting with Windows is only set up in the installed app, so trying Encore out while developing it never
+// Starting at sign-in is only set up in the installed app, so trying Encore out while developing it never
 // leaves a startup entry behind.
-const canStartWithWindows = (): boolean => app.isPackaged
+const canStartAtSignIn = (): boolean => app.isPackaged && (isWindows || isLinux)
+
+function applyStartAtSignIn(on: boolean): void {
+  if (!canStartAtSignIn()) return
+  if (isWindows) {
+    app.setLoginItemSettings({ openAtLogin: on, args: [STARTED_HIDDEN_FLAG] })
+    return
+  }
+  try {
+    setStartAtSignIn(on, STARTED_HIDDEN_FLAG)
+  } catch (error) {
+    log.error('Could not change starting at sign-in', error)
+  }
+}
+
+// An AppImage can be moved, so its sign-in entry is pointed at wherever it is now each time Encore opens.
+export function refreshStartAtSignIn(): void {
+  if (isLinux && preferences().startWithWindows) applyStartAtSignIn(true)
+}
 
 interface PreferenceOptions {
   getMainWindow: () => BrowserWindow | null
@@ -30,7 +52,8 @@ export function registerPreferenceHandlers({ getMainWindow, onChange }: Preferen
   }
 
   ipcMain.handle(Channels.getPreferences, () => preferences())
-  ipcMain.handle(Channels.canStartWithWindows, () => canStartWithWindows())
+  ipcMain.handle(Channels.canStartAtSignIn, () => canStartAtSignIn())
+  ipcMain.handle(Channels.miniPlayerCommand, () => miniPlayerCommand())
 
   ipcMain.handle(Channels.updatePreferences, (event, value: unknown) => {
     const current = preferences()
@@ -44,7 +67,7 @@ export function registerPreferenceHandlers({ getMainWindow, onChange }: Preferen
     if (isMixSize(changes.topMixSize)) next.topMixSize = changes.topMixSize
     if (typeof changes.startWithWindows === 'boolean') {
       next.startWithWindows = changes.startWithWindows
-      if (canStartWithWindows()) app.setLoginItemSettings({ openAtLogin: next.startWithWindows, args: [STARTED_HIDDEN_FLAG] })
+      applyStartAtSignIn(next.startWithWindows)
     }
     return change(next)
   })

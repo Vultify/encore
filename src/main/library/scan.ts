@@ -1,6 +1,7 @@
 import { readdir, stat } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { AUDIO_FORMATS, type AudioFormat } from '../../shared/api'
+import { locationKey } from './paths'
 
 export interface AudioFile {
   path: string
@@ -50,6 +51,6 @@ async function collect(path: string): Promise<AudioFile[]> {
 // Finds the music in dropped files and folders, skipping duplicates, sorted by path.
 export async function findAudioFiles(paths: string[]): Promise<AudioFile[]> {
   const found = (await Promise.all(paths.map(collect))).flat()
-  const unique = [...new Map(found.map((file) => [file.path.toLowerCase(), file])).values()]
+  const unique = [...new Map(found.map((file) => [locationKey(file.path), file])).values()]
   return unique.sort((a, b) => a.path.localeCompare(b.path))
 }

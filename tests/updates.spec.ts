@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { startUpdateServer, type UpdateServer } from './fixtures/update-server'
+import { FEED, INSTALLER, startUpdateServer, type UpdateServer } from './fixtures/update-server'
 import { launchEncore, makeDataDir, TempDirs } from './launch'
 
 let app: ElectronApplication | undefined
@@ -18,10 +18,24 @@ test.afterEach(async () => {
   temp.removeAll()
 })
 
+// Where the updater keeps downloads (LOCALAPPDATA on Windows, XDG_CACHE_HOME on Linux) points at a folder of the
+// test's own. On Linux only an AppImage updates, so the test copy is told it's a stand-in one, with the launcher
+// entry that goes with that written to the test's folders too.
+function updaterEnv(cache: string): Record<string, string> {
+  const env: Record<string, string> = { LOCALAPPDATA: cache, XDG_CACHE_HOME: cache }
+  if (process.platform === 'linux') {
+    const home = temp.make('encore-home-')
+    const appImage = join(home, INSTALLER)
+    writeFileSync(appImage, 'stand-in AppImage')
+    Object.assign(env, { APPIMAGE: appImage, XDG_DATA_HOME: join(home, 'share'), XDG_CONFIG_HOME: join(home, 'config') })
+  }
+  return env
+}
+
 // Encore checks the stand-in server instead of GitHub, and keeps what it downloads in a folder of the test's own.
 async function open(options: Parameters<typeof startUpdateServer>[1] | null, dataDir?: string): Promise<string> {
   const cache = temp.make('encore-cache-')
-  const env: Record<string, string> = { LOCALAPPDATA: cache }
+  const env: Record<string, string> = updaterEnv(cache)
   if (options) {
     server = await startUpdateServer(temp.make('encore-feed-'), options)
     env.ENCORE_UPDATE_CONFIG = server.configPath
@@ -81,14 +95,14 @@ test('a new version shows a dot on the gear and one notice, then downloads and o
 
   // The download landed in the test's own cache folder, never the real Encore's.
   const pending = join(cache, 'encore-updater-test', 'pending')
-  expect(existsSync(pending) && readdirSync(pending).some((file) => file.endsWith('.exe'))).toBe(true)
-  expect(server?.requests).toContain('/Encore-Setup.exe')
+  expect(existsSync(pending) && readdirSync(pending).some((file) => file.endsWith(INSTALLER.slice(INSTALLER.lastIndexOf('.'))))).toBe(true)
+  expect(server?.requests).toContain(`/${INSTALLER}`)
 
   // Opening Encore again still shows the dot, but the notice for this version has already been seen.
   await app?.close()
   await server?.close()
   server = await startUpdateServer(temp.make('encore-feed-'), { version: '99.0.0' })
-  ;({ app, page } = await launchEncore(dataDir, { LOCALAPPDATA: cache, ENCORE_UPDATE_CONFIG: server.configPath }))
+  ;({ app, page } = await launchEncore(dataDir, { ...updaterEnv(cache), ENCORE_UPDATE_CONFIG: server.configPath }))
   await expect(gear()).toHaveAccessibleName('Settings, update available')
   await page.waitForTimeout(1000)
   await expect(page.getByRole('status').filter({ hasText: 'is out' })).toHaveCount(0)
@@ -134,7 +148,7 @@ test('with automatic checks off, Encore only checks when asked', async () => {
   await app?.close()
 
   server = await startUpdateServer(temp.make('encore-feed-'), { version: '99.0.0' })
-  ;({ app, page } = await launchEncore(dataDir, { LOCALAPPDATA: temp.make('encore-cache-'), ENCORE_UPDATE_CONFIG: server.configPath }))
+  ;({ app, page } = await launchEncore(dataDir, { ...updaterEnv(temp.make('encore-cache-')), ENCORE_UPDATE_CONFIG: server.configPath }))
   await page.waitForTimeout(2000)
   expect(server.requests).toEqual([])
   await expect(gear()).toHaveAccessibleName('Settings')
@@ -143,13 +157,13 @@ test('with automatic checks off, Encore only checks when asked', async () => {
   await expect(updatesRow(reopened).getByText('Encore only checks for new versions when you click Check now.')).toBeVisible()
   await updatesRow(reopened).getByRole('button', { name: 'Check now' }).click()
   await expect(gear()).toHaveAccessibleName('Settings, update available')
-  expect(server.requests).toContain('/latest.yml')
+  expect(server.requests).toContain(`/${FEED}`)
 })
 
 test('a new version found while Encore is in the tray waits to be announced until the window opens', async () => {
   const cache = temp.make('encore-cache-')
   server = await startUpdateServer(temp.make('encore-feed-'), { version: '99.0.0' })
-  ;({ app, page } = await launchEncore(undefined, { LOCALAPPDATA: cache, ENCORE_UPDATE_CONFIG: server.configPath }, ['--hidden']))
+  ;({ app, page } = await launchEncore(undefined, { ...updaterEnv(cache), ENCORE_UPDATE_CONFIG: server.configPath }, ['--hidden']))
 
   await expect(gear()).toHaveAccessibleName('Settings, update available')
   await page.waitForTimeout(1000)

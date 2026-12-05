@@ -1,5 +1,5 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { launchEncore } from './launch'
+import { launchEncore, onHyprland } from './launch'
 
 let app: ElectronApplication
 let page: Page
@@ -42,6 +42,7 @@ test('switches views from the nav pill', async () => {
 })
 
 test('maximize and restore from the title bar', async () => {
+  test.skip(onHyprland, 'Hyprland decides whether windows maximize')
   await page.getByRole('button', { name: 'Maximize' }).click()
   await expect.poll(isMaximized).toBe(true)
   await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible()

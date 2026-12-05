@@ -70,7 +70,9 @@ Build order for Encore. Each phase ends with a working, tested checkpoint that g
 - [ ] Code signing (Azure Trusted Signing, about $10 a month), so Windows stops warning about an unknown publisher
 - [ ] Apple Music source (needs the $99/year Apple developer account)
 - [ ] Lyrics
-- [ ] Linux version: a Linux build (AppImage), identify by sound with the Linux fpcalc, updates on Linux, and the window, mini player, and shortcut working under Hyprland. Encore already runs from source on Linux, so this is about packaging and the parts that are Windows-only today
+- [x] Linux version: an AppImage that runs with only FUSE 3, adds itself to the app launcher, and updates itself. Identify by sound with the Linux fpcalc, the AcoustID key in the keyring, start at sign-in, and a `--toggle-mini-player` command for the shortcut on Wayland
+- [ ] Release the Linux version: upload the AppImage and `latest-linux.yml` to a GitHub release, then try the update from one version to the next
+- [ ] AUR: publish an `encore-bin` package (or whatever name is free) once AUR sign-ups reopen. Copies from a package already leave updates to the package manager
 
 ## Notes
 - **Local files are the only music source for now.** The library already records where each song comes from, so a second source like Apple Music has a place to go. Its shared source interface gets designed when that work starts, with the second source in hand, since playing protected streams likely needs a different path than local files.

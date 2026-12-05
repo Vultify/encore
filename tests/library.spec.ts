@@ -2,7 +2,7 @@
 /// <reference lib="dom.iterable" />
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { dropFiles as drop } from './drop'
 import { launchEncore, makeDataDir } from './launch'
@@ -112,18 +112,19 @@ test('importing a folder reads every song in every subfolder', async () => {
   const { found, added, updated } = await importPaths([musicDir, musicDir])
   expect(found).toBe(7)
   expect(updated).toEqual([])
-  const byFile = Object.fromEntries(added.map((track) => [track.path.slice(musicDir.length + 1), track]))
+  // Named with / on every system, so the list below reads the same on Windows and Linux.
+  const byFile = Object.fromEntries(added.map((track) => [track.path.slice(musicDir.length + 1).replaceAll(sep, '/'), track]))
   expect(Object.keys(byFile).sort()).toEqual([
-    'Album\\01 First.mp3',
-    'Album\\02 Second.mp3',
-    'Album\\Disc 2\\03 Live.m4a',
+    'Album/01 First.mp3',
+    'Album/02 Second.mp3',
+    'Album/Disc 2/03 Live.m4a',
     'Broken.FLAC',
-    'Downloads\\07. Artist Two – Song Name (Official Video).mp3',
-    'Downloads\\Real Friends - Late Nights In My Car.mp3',
+    'Downloads/07. Artist Two – Song Name (Official Video).mp3',
+    'Downloads/Real Friends - Late Nights In My Car.mp3',
     'Loose.wav'
   ])
 
-  expect(byFile['Album\\01 First.mp3']).toMatchObject({
+  expect(byFile['Album/01 First.mp3']).toMatchObject({
     format: 'mp3',
     title: 'First Song',
     artist: 'The Testers',
@@ -133,14 +134,14 @@ test('importing a folder reads every song in every subfolder', async () => {
   })
 
   // Both album songs share one saved cover file.
-  const artworkId = byFile['Album\\01 First.mp3'].artworkId
+  const artworkId = byFile['Album/01 First.mp3'].artworkId
   expect(artworkId).toMatch(/^[a-f0-9]{40}\.png$/)
-  expect(byFile['Album\\02 Second.mp3'].artworkId).toBe(artworkId)
+  expect(byFile['Album/02 Second.mp3'].artworkId).toBe(artworkId)
   expect(existsSync(join(dataDir, 'artwork', artworkId!))).toBe(true)
 
   // Files that can't be read still come back, titled by their file names.
   expect(byFile['Broken.FLAC']).toMatchObject({ format: 'flac', title: 'Broken', artist: null, duration: null })
-  expect(byFile['Album\\Disc 2\\03 Live.m4a']).toMatchObject({ title: 'Live', trackNumber: 3 })
+  expect(byFile['Album/Disc 2/03 Live.m4a']).toMatchObject({ title: 'Live', trackNumber: 3 })
   expect(byFile['Loose.wav'].artworkId).toBeNull()
 })
 
@@ -229,4 +230,22 @@ test('the window stays on Encore when a drop misses the handler', async () => {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(`location.href = 'file:///C:/'`))
   await page.waitForTimeout(300)
   expect(page.url()).toBe(url)
+})
+
+// Linux paths keep their case, so Song.wav and song.wav are two songs there, and the library keeps both.
+test('on Linux, songs whose names differ only in case are both added', async () => {
+  test.skip(process.platform === 'win32', 'Windows paths ignore case')
+  const dir = mkdtempSync(join(tmpdir(), 'encore-case-'))
+  try {
+    writeFileSync(join(dir, 'Band - Song.wav'), makeWav(2))
+    writeFileSync(join(dir, 'band - song.wav'), makeWav(2))
+    const first = await importPaths([dir])
+    expect(first.added).toHaveLength(2)
+    // Reading the folder again finds both already in the library.
+    const again = await importPaths([dir])
+    expect(again.added).toHaveLength(0)
+    expect(again.updated).toHaveLength(0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

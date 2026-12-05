@@ -8,12 +8,14 @@ import {
   miniPlayerContents,
   registerMiniPlayer,
   releaseMiniPlayerShortcut,
+  MINI_PLAYER_FLAG,
   sendToMiniPlayer,
+  showMiniPlayer,
   toggleMiniPlayer
 } from './miniPlayer'
 import { nowPlaying, onNowPlaying, registerRemote, sendCommand } from './remote'
 import { flushSettings, forgetPlayerSession, loadSettings, preferences, registerSettingsHandlers } from './settings'
-import { registerPreferenceHandlers, STARTED_HIDDEN_FLAG } from './preferences'
+import { refreshStartAtSignIn, registerPreferenceHandlers, STARTED_HIDDEN_FLAG } from './preferences'
 import { importMusic, registerLibraryHandlers, registerPlaylistHandlers } from './library'
 import { createFolderWatcher, type FolderWatcher } from './library/watch'
 import { registerIdentifyHandlers } from './identify'
@@ -21,6 +23,8 @@ import { handleProtocols, registerSchemes } from './protocols'
 import { closeLibrary, isDamagedLibrary, openLibrary, setAsideLibrary } from './library/database'
 import { log, logFolder, registerLogHandlers } from './log'
 import { registerUpdates, type Updates } from './updates'
+import { addToLauncher } from './linuxDesktop'
+import { isLinux, isWayland, useSystemKeyring } from './platform'
 
 let mainWindow: BrowserWindow | null = null
 let tray: EncoreTray | null = null
@@ -34,13 +38,15 @@ let setAsideLibraryName: string | null = null
 if (process.env.ENCORE_DATA_DIR) app.setPath('userData', process.env.ENCORE_DATA_DIR)
 // The log lives in Encore's own folder, next to the library.
 app.setAppLogsPath()
+useSystemKeyring()
 
 registerSchemes()
 
 const trayState = (): TrayState => ({
   now: nowPlaying(),
   miniPlayerOpen: isMiniPlayerOpen(),
-  shortcut: preferences().miniPlayerShortcut,
+  // On Wayland the shortcut belongs to the desktop's own settings, so the menu doesn't claim one.
+  shortcut: isWayland() ? null : preferences().miniPlayerShortcut,
   update: updates?.status() ?? { state: 'off' }
 })
 const refreshTray = (): void => tray?.update(trayState())
@@ -86,7 +92,11 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.setAppUserModelId('com.vultify.encore')
 
-  app.on('second-instance', () => revealWindow(mainWindow))
+  // Launching it again with the mini player flag, like from a desktop shortcut, toggles the mini player instead.
+  app.on('second-instance', (_event, argv) => {
+    if (argv.includes(MINI_PLAYER_FLAG)) toggleMiniPlayer()
+    else revealWindow(mainWindow)
+  })
   app.on('before-quit', () => {
     quitting = true
   })
@@ -135,7 +145,9 @@ if (!app.requestSingleInstanceLock()) {
     registerLibraryHandlers()
     registerPlaylistHandlers()
     registerIdentifyHandlers()
-    mainWindow = createMainWindow(() => quitting, process.argv.includes(STARTED_HIDDEN_FLAG))
+    const miniPlayerOnly = process.argv.includes(MINI_PLAYER_FLAG)
+    mainWindow = createMainWindow(() => quitting, miniPlayerOnly || process.argv.includes(STARTED_HIDDEN_FLAG))
+    if (miniPlayerOnly) showMiniPlayer()
     mainWindow.webContents.on('render-process-gone', (_event, details) => log.error('The window stopped', details))
     folderWatcher = createFolderWatcher(importFromFolders)
     folderWatcher.watch(preferences().musicFolders)
@@ -158,6 +170,14 @@ if (!app.requestSingleInstanceLock()) {
       refreshTray()
       sendToMiniPlayer(now)
     })
+    if (isLinux) {
+      try {
+        addToLauncher()
+      } catch (error) {
+        log.error('Could not add Encore to the app launcher', error)
+      }
+      refreshStartAtSignIn()
+    }
   }).catch((error: unknown) => {
     log.error('Encore failed to start', error)
     failToStart('Something went wrong while Encore was opening.')

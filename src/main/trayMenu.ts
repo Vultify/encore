@@ -16,15 +16,15 @@ export interface TrayActions {
 export interface TrayState {
   now: NowPlaying | null
   miniPlayerOpen: boolean
-  // The mini player's shortcut, shown beside its menu item.
-  shortcut: string
+  // The mini player's shortcut, shown beside its menu item. Null when Encore doesn't hold one.
+  shortcut: string | null
   update: UpdateStatus
 }
 
-// Windows tray tooltips are cut off past this many characters.
+// Windows tray tooltips are cut off past this many characters, so the same cut applies everywhere.
 const TOOLTIP_MAX = 127
 
-// Windows menus treat "&" as a hidden shortcut marker, so a real ampersand has to be doubled to show.
+// Menus treat "&" as a hidden shortcut marker, so a real ampersand has to be doubled to show.
 const menuText = (text: string): string => text.replaceAll('&', '&&')
 
 const songLine = (now: NowPlaying): string => (now.artist ? `${now.title} · ${now.artist}` : now.title)
@@ -56,7 +56,7 @@ export function trayMenuTemplate({ now, miniPlayerOpen, shortcut, update }: Tray
       label: 'Mini player',
       type: 'checkbox',
       checked: miniPlayerOpen,
-      accelerator: shortcut,
+      accelerator: shortcut ?? undefined,
       registerAccelerator: false,
       click: actions.toggleMiniPlayer
     },

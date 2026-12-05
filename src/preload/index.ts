@@ -4,6 +4,7 @@ import { listen } from './listen'
 
 // Everything the main window can ask of the main process. The mini player has its own, much smaller set in mini.ts.
 const api: EncoreApi = {
+  platform: process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'mac' : 'linux',
   window: {
     minimize: () => ipcRenderer.send(Channels.minimize),
     toggleMaximize: () => ipcRenderer.send(Channels.toggleMaximize),
@@ -66,7 +67,8 @@ const api: EncoreApi = {
     pauseMiniPlayerShortcut: (pause) => ipcRenderer.send(Channels.pauseMiniPlayerShortcut, pause),
     addMusicFolder: () => ipcRenderer.invoke(Channels.addMusicFolder),
     removeMusicFolder: (path) => ipcRenderer.invoke(Channels.removeMusicFolder, path),
-    canStartWithWindows: () => ipcRenderer.invoke(Channels.canStartWithWindows),
+    canStartAtSignIn: () => ipcRenderer.invoke(Channels.canStartAtSignIn),
+    miniPlayerCommand: () => ipcRenderer.invoke(Channels.miniPlayerCommand),
     hasSoundKey: () => ipcRenderer.invoke(Channels.hasSoundKey),
     setSoundKey: (key) => ipcRenderer.invoke(Channels.setSoundKey, key),
     removeSoundKey: () => ipcRenderer.invoke(Channels.removeSoundKey)

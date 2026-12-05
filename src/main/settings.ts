@@ -19,6 +19,7 @@ import {
 import { DEFAULT_EQUALIZER, isEqualizerSettings, type EqualizerSettings } from '../shared/equalizer'
 import { isAllowedShortcut } from '../shared/shortcut'
 import { isId, isIdList, isOneOf, isText, MAX_KEY } from './validate'
+import { isLinux } from './platform'
 
 export interface WindowState {
   x: number
@@ -36,7 +37,8 @@ interface Settings {
   soundKey?: SavedKey
 }
 
-// Encrypted by Windows for this account, so the key can't be read by copying the settings file.
+// Encrypted by Windows for this account, or by the desktop's keyring on Linux, so the key can't be read by copying the
+// settings file.
 interface SavedKey {
   value: string
 }
@@ -164,12 +166,17 @@ function unlockSoundKey(): string | null {
   }
 }
 
-// Returns false when Windows can't encrypt it, rather than leaving the key readable in the settings file.
+// Without a keyring, Linux falls back to a password built into Electron that anyone could use, which is no lock at all.
+const canLockAway = (): boolean =>
+  safeStorage.isEncryptionAvailable() &&
+  !(isLinux && ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend()))
+
+// Returns false when the system can't encrypt it, rather than leaving the key readable in the settings file.
 export function saveSoundKey(key: string | null): boolean {
   if (key === null) {
     delete settings.soundKey
   } else {
-    if (!safeStorage.isEncryptionAvailable()) return false
+    if (!canLockAway()) return false
     settings.soundKey = { value: safeStorage.encryptString(key).toString('base64') }
   }
   unlockedKey = { key }

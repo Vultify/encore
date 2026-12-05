@@ -30,18 +30,26 @@ const update = (changes: PreferenceChanges): void => void window.encore.preferen
 
 const MODIFIER_KEYS = ['Control', 'Alt', 'Shift', 'Meta']
 
+const onWindows = window.encore.platform === 'windows'
+// What the system is called where Encore follows one of its settings.
+const SYSTEM_NAME = onWindows ? 'Windows' : 'your system'
+// The key with the Windows logo, which Linux calls Super.
+const SUPER_KEY = onWindows ? 'Win' : 'Super'
+
 // Everything Encore lets you set, in a few short groups.
 export function SettingsView() {
   const { miniPlayerShortcut, accent, motion, musicFolders, identifyNewSongs, startWithWindows, topMixSize, checkForUpdates } =
     usePreferences()
   const updateStatus = useUpdateStatus()
+  const miniPlayerCommand = useMiniPlayerCommand()
 
   return (
     <Panel label="Settings" header={<h2 className={views.heading}>Settings</h2>}>
       <div className={styles.page}>
         {hasNewVersion(updateStatus) && <UpdateCard update={updateStatus} />}
         <Section title="Mini player">
-          <ShortcutSetting shortcut={miniPlayerShortcut} />
+          {miniPlayerCommand === null && <ShortcutSetting shortcut={miniPlayerShortcut} />}
+          {miniPlayerCommand && <ShortcutCommandSetting command={miniPlayerCommand} />}
         </Section>
         <Section title="Look">
           <AccentSetting accent={accent} />
@@ -66,12 +74,14 @@ export function SettingsView() {
         <Section title="About">
           <AboutRow />
           <UpdatesRow update={updateStatus} automatic={checkForUpdates} />
-          <SwitchSetting
-            title="Check for updates automatically"
-            description="Looks for a new version when Encore opens and every few hours. Nothing downloads until you say so."
-            checked={checkForUpdates}
-            onChange={(on) => update({ checkForUpdates: on })}
-          />
+          {updateStatus.state !== 'managed' && (
+            <SwitchSetting
+              title="Check for updates automatically"
+              description="Looks for a new version when Encore opens and every few hours. Nothing downloads until you say so."
+              checked={checkForUpdates}
+              onChange={(on) => update({ checkForUpdates: on })}
+            />
+          )}
         </Section>
       </div>
     </Panel>
@@ -130,11 +140,48 @@ function SwitchSetting({ title, description, checked, onChange, disabled }: {
   )
 }
 
-const RECORDING_HINT = 'Hold Ctrl, Alt, or the Windows key, then press one more key. Windows keeps a few for itself, like Alt + Space.'
+const RECORDING_HINT = onWindows
+  ? 'Hold Ctrl, Alt, or the Windows key, then press one more key. Windows keeps a few for itself, like Alt + Space.'
+  : 'Hold Ctrl, Alt, or the Super key, then press one more key.'
 
 // The modifier keys held down right now, as they're written on the keys.
 const heldModifiers = (event: KeyboardEvent): string[] =>
-  [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', event.metaKey && 'Win'].filter((key): key is string => Boolean(key))
+  [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', event.metaKey && SUPER_KEY].filter((key): key is string => Boolean(key))
+
+// The command for the mini player shortcut on Wayland, or null where Encore claims the shortcut itself. Undefined
+// until known, so neither row flashes up first.
+function useMiniPlayerCommand(): string | null | undefined {
+  const [command, setCommand] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    window.encore.preferences.miniPlayerCommand().then(setCommand, () => setCommand(null))
+  }, [])
+  return command
+}
+
+// Wayland keeps key presses to the app they're typed into, so the shortcut is set up in the desktop instead, running
+// a command that toggles the mini player.
+function ShortcutCommandSetting({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = (): void => {
+    navigator.clipboard.writeText(command).then(
+      () => setCopied(true),
+      () => setCopied(false)
+    )
+  }
+  return (
+    <Row
+      title="Shortcut"
+      description="Your desktop doesn't let apps listen for keys pressed in other apps. To show or hide the mini player from anywhere, add a shortcut in your desktop's keyboard settings that runs this command."
+      control={
+        <Button size="small" onClick={copy}>
+          {copied ? 'Copied' : 'Copy command'}
+        </Button>
+      }
+    >
+      <code className={styles.command}>{command}</code>
+    </Row>
+  )
+}
 
 // Shows the mini player shortcut as keys, and records a new one from the next key combination pressed.
 // The keys held so far show up as they're pressed, so it's clear what Encore is hearing.
@@ -166,7 +213,7 @@ function ShortcutSetting({ shortcut }: { shortcut: string }) {
       }
       setRecording(false)
       window.encore.preferences.setMiniPlayerShortcut(next).then((claimed) => {
-        setMessage(claimed ? null : `${shortcutLabel(next)} is already used by Windows or another app. Try a different one.`)
+        setMessage(claimed ? null : `${shortcutLabel(next, SUPER_KEY)} is already used by ${SYSTEM_NAME} or another app. Try a different one.`)
       })
     }
     const onKeyUp = (event: KeyboardEvent): void => setHeld(heldModifiers(event))
@@ -190,7 +237,7 @@ function ShortcutSetting({ shortcut }: { shortcut: string }) {
     ? held.length > 0
       ? [...held.map((key) => <kbd key={key}>{key}</kbd>), <span key="more">+ …</span>]
       : 'Press the new keys'
-    : shortcutLabel(shortcut)
+    : shortcutLabel(shortcut, SUPER_KEY)
         .split(' + ')
         .map((key) => <kbd key={key}>{key}</kbd>)
 
@@ -257,7 +304,7 @@ function AccentSetting({ accent }: { accent: AccentChoice }) {
 }
 
 const MOTION_OPTIONS: { value: MotionChoice; label: string }[] = [
-  { value: 'system', label: 'Match Windows' },
+  { value: 'system', label: onWindows ? 'Match Windows' : 'Match system' },
   { value: 'on', label: 'On' },
   { value: 'off', label: 'Off' }
 ]
@@ -270,7 +317,9 @@ function MotionSetting({ motion }: { motion: MotionChoice }) {
     <Row
       title="Motion"
       titleId={titleId}
-      description="Covers fading in, views easing in, and long song names scrolling in the mini player. Match Windows follows its Animation effects setting."
+      description={`Covers fading in, views easing in, and long song names scrolling in the mini player. ${
+        onWindows ? 'Match Windows follows its Animation effects setting.' : "Match system follows your desktop's animation setting."
+      }`}
       control={
         <Segmented labelledBy={titleId} options={MOTION_OPTIONS} value={motion} onChange={(next) => update({ motion: next })} />
       }
@@ -379,7 +428,11 @@ function SoundKeySetting() {
     }
     const stored = await preferences.setSoundKey(key).catch(() => false)
     if (!stored) {
-      setMessage("Windows couldn't lock the key away safely, so it wasn't saved. Try again after restarting Encore.")
+      setMessage(
+        onWindows
+          ? "Windows couldn't lock the key away safely, so it wasn't saved. Try again after restarting Encore."
+          : "There's no keyring to lock the key away safely, so it wasn't saved. Install and unlock one, like GNOME Keyring or KWallet, then try again."
+      )
       return
     }
     setText('')
@@ -520,6 +573,7 @@ function UpdateCard({ update }: { update: NewVersion }) {
 
 const UPDATE_NOTES: Record<Exclude<UpdateStatus['state'], NewVersion['state']>, string> = {
   off: 'Updates work once Encore is installed.',
+  managed: 'Encore updates through the package manager that installed it.',
   idle: 'Encore checks GitHub for new versions.',
   checking: 'Checking for a new version…',
   current: "You're on the newest version.",
@@ -533,7 +587,7 @@ function UpdatesRow({ update, automatic }: { update: UpdateStatus; automatic: bo
     : update.state === 'idle' && !automatic
       ? 'Encore only checks for new versions when you click Check now.'
       : UPDATE_NOTES[update.state]
-  const busy = update.state === 'off' || update.state === 'checking' || hasNewVersion(update)
+  const busy = update.state === 'off' || update.state === 'managed' || update.state === 'checking' || hasNewVersion(update)
   return (
     <Row
       title="Updates"
@@ -547,16 +601,16 @@ function UpdatesRow({ update, automatic }: { update: UpdateStatus; automatic: bo
   )
 }
 
-// Starting with Windows needs the installed app, so while developing the switch explains that instead.
+// Starting at sign-in needs the installed app, so while developing the switch explains that instead.
 function StartupSetting({ on }: { on: boolean }) {
   const [available, setAvailable] = useState(true)
   useEffect(() => {
-    void window.encore.preferences.canStartWithWindows().then(setAvailable)
+    void window.encore.preferences.canStartAtSignIn().then(setAvailable)
   }, [])
 
   return (
     <SwitchSetting
-      title="Start with Windows"
+      title={onWindows ? 'Start with Windows' : 'Start when you sign in'}
       description={
         available
           ? 'Encore opens quietly in the tray when you sign in.'

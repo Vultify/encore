@@ -25,7 +25,7 @@ const NAMED_KEYS: Record<string, string> = {
   Delete: 'Delete'
 }
 
-const LABELS: Record<string, string> = { Control: 'Ctrl', Super: 'Win', Up: '↑', Down: '↓', Left: '←', Right: '→' }
+const LABELS: Record<string, string> = { Control: 'Ctrl', Up: '↑', Down: '↓', Left: '←', Right: '→' }
 
 const FUNCTION_KEY = /^F([1-9]|1\d|2[0-4])$/
 
@@ -56,8 +56,9 @@ export function shortcutFor(press: KeyPress): string | null {
   return isAllowedShortcut(accelerator) ? accelerator : null
 }
 
-export const shortcutLabel = (accelerator: string): string =>
+// superKey is what the key with the Windows logo is called here: Win on Windows, Super on Linux.
+export const shortcutLabel = (accelerator: string, superKey = 'Win'): string =>
   accelerator
     .split('+')
-    .map((part) => LABELS[part] ?? part)
+    .map((part) => (part === 'Super' ? superKey : (LABELS[part] ?? part)))
     .join(' + ')

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Linux version, as an AppImage. It runs on current distros without any extra packages, adds itself to the app launcher the first time it opens, and updates itself like the Windows version.
+- Identify by sound on Linux, with Chromaprint's own Linux `fpcalc`.
+- Start when you sign in, on Linux too.
+- `--toggle-mini-player`, which shows or hides the mini player in the Encore that's already open. On Wayland, where apps can't own a global shortcut, Settings shows this command to give a key in your desktop's shortcut settings.
+
+### Changed
+- On Linux, Encore saves your AcoustID key in your keyring, including on desktops like Hyprland where Electron wouldn't use the keyring by itself. Without a keyring the key isn't saved, rather than being left readable.
+- Settings uses your system's names on Linux: Match system, Start when you sign in, and the Super key.
+- Copies installed by a Linux package manager leave updates to it.
+
+### Fixed
+- On Linux, songs whose names differ only in capital letters, like `Song.mp3` and `song.mp3`, are two songs instead of one.
+
 ## [1.0.0] - 2026-11-19
 
 ### Added

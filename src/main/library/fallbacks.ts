@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { saveArtwork } from './artwork'
+import { locationKey } from './paths'
 
 export interface NameGuess {
   artist: string | null
@@ -64,7 +65,7 @@ async function findFolderCover(folder: string): Promise<string | null> {
 export function createFolderCoverLookup(): (folder: string) => Promise<string | null> {
   const found = new Map<string, Promise<string | null>>()
   return (folder) => {
-    const key = folder.toLowerCase()
+    const key = locationKey(folder)
     if (!found.has(key)) found.set(key, findFolderCover(folder))
     return found.get(key)!
   }

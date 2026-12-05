@@ -12,6 +12,10 @@ export interface UpdateServer {
   close: () => Promise<void>
 }
 
+// What a release offers each system: the feed Encore reads, and the file it downloads.
+export const FEED = process.platform === 'win32' ? 'latest.yml' : 'latest-linux.yml'
+export const INSTALLER = process.platform === 'win32' ? 'Encore-Setup.exe' : 'Encore-x86_64.AppImage'
+
 interface UpdateServerOptions {
   version: string
   // Answers every request with this status instead, like GitHub does for a repo it can't find.
@@ -20,8 +24,8 @@ interface UpdateServerOptions {
   corrupt?: boolean
 }
 
-// Stands in for GitHub Releases: latest.yml names the newest version, and the installer is a made-up file that is
-// never run. Its config keeps downloads in their own cache folder, apart from the real Encore's.
+// Stands in for GitHub Releases: the feed names the newest version, and the installer (or AppImage) is a made-up
+// file that is never run. Its config keeps downloads in their own cache folder, apart from the real Encore's.
 export async function startUpdateServer(dir: string, { version, failWith, corrupt = false }: UpdateServerOptions): Promise<UpdateServer> {
   const installer = randomBytes(256 * 1024)
   const sha512 = createHash('sha512')
@@ -30,10 +34,10 @@ export async function startUpdateServer(dir: string, { version, failWith, corrup
   const latest = [
     `version: ${version}`,
     'files:',
-    '  - url: Encore-Setup.exe',
+    `  - url: ${INSTALLER}`,
     `    sha512: ${sha512}`,
     `    size: ${installer.length}`,
-    'path: Encore-Setup.exe',
+    `path: ${INSTALLER}`,
     `sha512: ${sha512}`,
     "releaseDate: '2026-11-19T00:00:00.000Z'"
   ].join('\n')
@@ -44,9 +48,9 @@ export async function startUpdateServer(dir: string, { version, failWith, corrup
     requests.push(path)
     if (failWith) {
       response.writeHead(failWith).end()
-    } else if (path === '/latest.yml') {
+    } else if (path === `/${FEED}`) {
       response.writeHead(200, { 'content-type': 'text/yaml' }).end(latest)
-    } else if (path === '/Encore-Setup.exe') {
+    } else if (path === `/${INSTALLER}`) {
       response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': installer.length }).end(installer)
     } else {
       response.writeHead(404).end()

@@ -1,12 +1,16 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { net } from 'electron'
-import fpcalcPath from '../../../resources/bin/fpcalc.exe?asset&asarUnpack'
+import fpcalcWindows from '../../../resources/bin/win/fpcalc.exe?asset&asarUnpack'
+import fpcalcLinux from '../../../resources/bin/linux/fpcalc?asset&asarUnpack'
 import { LookupError, remember, type FoundCandidate } from './candidates'
 import { candidatesFromAcoustId, type AcoustIdAnswer } from './soundMatch'
 import { soundKey } from '../settings'
 
 const run = promisify(execFile)
+
+// Chromaprint's own fpcalc builds, one per system. Each installer only carries its own.
+const fpcalcPath = process.platform === 'win32' ? fpcalcWindows : fpcalcLinux
 
 // Tests point these at stand-ins so they never depend on AcoustID or the Cover Art Archive.
 const LOOKUP_URL = process.env.ENCORE_ACOUSTID_URL ?? 'https://api.acoustid.org/v2/lookup'

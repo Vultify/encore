@@ -2,10 +2,11 @@
   "name": "encore",
   "version": "1.0.0",
   "private": true,
-  "description": "A free, open-source music player for Windows, for the music on your own computer.",
+  "description": "A free, open-source music player for Windows and Linux, for the music on your own computer.",
   "author": "Vultify <233528661+Vultify@users.noreply.github.com>",
   "license": "MIT",
   "main": "out/main/index.js",
+  "desktopName": "encore.desktop",
   "engines": {
     "node": ">=24"
   },
@@ -16,7 +17,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "npm run typecheck && npm run build && playwright test",
     "dist": "npm run build && node scripts/check-bundle.mjs && electron-builder --win --publish never",
-    "test:packaged": "npm run dist && playwright test packaged"
+    "dist:linux": "npm run build && node scripts/check-bundle.mjs && electron-builder --linux --publish never",
+    "test:packaged": "npm run dist && playwright test packaged",
+    "test:packaged:linux": "npm run dist:linux && playwright test packaged"
   },
   "dependencies": {
     "electron-updater": "6.8.11",

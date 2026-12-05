@@ -1,5 +1,5 @@
-# The Windows installer. It installs for the current user without an admin prompt, installs silently with /S, and
-# installs a newer version over an older one in place, which is what winget expects.
+# The Windows installer and the Linux AppImage. The installer installs for the current user without an admin prompt,
+# installs silently with /S, and installs a newer version over an older one in place, which is what winget expects.
 appId: com.vultify.encore
 productName: Encore
 copyright: Copyright (c) 2026 Vultify
@@ -10,9 +10,11 @@ directories:
 files:
   - out/**
   - resources/**
+  # Each build carries only its own system's fpcalc, from resources/bin/win or resources/bin/linux.
+  - '!resources/bin/!(${os}|fpcalc-LICENSE.txt){,/**/*}'
   - package.json
 
-# fpcalc is a program Encore runs, and Windows can't run a program from inside the app archive.
+# fpcalc is a program Encore runs, and no system can run a program from inside the app archive.
 asarUnpack:
   - resources/**
 
@@ -21,6 +23,31 @@ win:
   target:
     - target: nsis
       arch: x64
+
+linux:
+  icon: resources/icon.png
+  executableName: encore
+  category: AudioVideo
+  synopsis: Play the music on your computer
+  description: A free, open-source music player for the music on your own computer.
+  target:
+    - target: AppImage
+      arch: x64
+  desktop:
+    entry:
+      Name: Encore
+      Categories: AudioVideo;Audio;Player;
+      StartupWMClass: encore
+
+# The newer AppImage runtime only needs FUSE 3, which current distros ship. The old one needs FUSE 2, which many
+# (Omarchy included) no longer install. Its launcher also keeps Chromium's sandbox on wherever the system allows it.
+toolsets:
+  appimage: 1.0.3
+
+appImage:
+  # The same name every release, like the Windows installer, so the newest one is always at
+  # github.com/Vultify/encore/releases/latest/download/Encore-x86_64.AppImage, and updating swaps it in place.
+  artifactName: Encore-x86_64.AppImage
 
 nsis:
   include: build/installer.nsh
@@ -34,8 +61,9 @@ nsis:
   # github.com/Vultify/encore/releases/latest/download/Encore-Setup.exe. The version is in the file's details.
   artifactName: Encore-Setup.exe
 
-# Where installed copies look for new versions. Building also writes latest.yml beside the installer, which goes
-# up to the release with it, so Encore can tell what the newest version is.
+# Where installed copies look for new versions. Building also writes latest.yml beside the installer, and
+# latest-linux.yml beside the AppImage, which go up to the release with them so Encore can tell what the newest
+# version is.
 publish:
   provider: github
   owner: Vultify

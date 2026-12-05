@@ -4,6 +4,13 @@ import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import type { EncoreApi } from '../src/shared/api'
 
+export const onWindows = process.platform === 'win32'
+// Wayland desktops place windows themselves and keep key presses to the app they're typed into, so the few checks
+// about window spots and global shortcuts only hold elsewhere.
+export const onWayland = process.platform === 'linux' && Boolean(process.env.WAYLAND_DISPLAY)
+// Hyprland, as Omarchy sets it up, ignores apps asking to be maximized.
+export const onHyprland = Boolean(process.env.HYPRLAND_INSTANCE_SIGNATURE)
+
 export interface Encore {
   app: ElectronApplication
   page: Page

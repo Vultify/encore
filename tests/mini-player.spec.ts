@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,11 +7,12 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import type { EncoreApi, MiniEncoreApi } from '../src/shared/api'
 import { makeMp3, makeWav } from './fixtures/audio'
 import { makePng } from './fixtures/png'
-import { importFolder, launchEncore } from './launch'
+import { importFolder, launchEncore, onWayland } from './launch'
 
 let musicDir: string
 let app: ElectronApplication
 let page: Page
+let dataDir: string
 
 test.beforeAll(() => {
   musicDir = mkdtempSync(join(tmpdir(), 'encore-mini-'))
@@ -23,7 +25,7 @@ test.afterAll(() => {
 })
 
 test.beforeEach(async () => {
-  ;({ app, page } = await launchEncore())
+  ;({ app, page, dataDir } = await launchEncore())
   await importFolder(page, musicDir)
   await page.reload()
   await page.getByRole('tab', { name: 'Local files' }).click()
@@ -84,10 +86,13 @@ test('popping out swaps the window for a floating pill at the bottom center of t
   const info = (await windowNamed('Encore mini player'))!
   expect(info.onTop).toBe(true)
   expect(info.focusable).toBe(false)
-  const center = info.bounds.x + info.bounds.width / 2
-  expect(Math.abs(center - (info.workArea.x + info.workArea.width / 2))).toBeLessThanOrEqual(1)
-  // The pill sits just above the taskbar; the window's see-through margin may reach past it.
-  expect(info.bounds.y + info.bounds.height).toBeGreaterThan(info.workArea.y + info.workArea.height - 80)
+  // Wayland desktops place windows themselves, so only elsewhere does the pill land where Encore puts it.
+  if (!onWayland) {
+    const center = info.bounds.x + info.bounds.width / 2
+    expect(Math.abs(center - (info.workArea.x + info.workArea.width / 2))).toBeLessThanOrEqual(1)
+    // The pill sits just above the taskbar; the window's see-through margin may reach past it.
+    expect(info.bounds.y + info.bounds.height).toBeGreaterThan(info.workArea.y + info.workArea.height - 80)
+  }
 
   await mini.waitForTimeout(400)
   await mini.screenshot({ path: 'test-results/mini-player.png' })
@@ -183,6 +188,8 @@ test('with motion off, a long title ends in an ellipsis and scrolls only while t
     const pill = mini.getByRole('region', { name: 'Mini player' })
     const titleLine = pill.locator(`[title="${title}"]`)
     await expect(titleLine).toHaveCount(1)
+    // Wayland desktops may open the pill right under the real pointer, so the test's pointer starts off it.
+    await mini.mouse.move(2, 2)
     await expect(titleLine).not.toHaveAttribute('data-scrolling')
     expect(await titleLine.evaluate((line) => getComputedStyle(line).textOverflow)).toBe('ellipsis')
 
@@ -236,4 +243,26 @@ test('the mini player can reach only its own controls, not the library or any fi
 
 test("the main window doesn't get the mini player's controls", async () => {
   expect(await page.evaluate(() => 'mini' in (window as unknown as { encore: object }).encore)).toBe(false)
+})
+
+// Electron itself, for starting a second copy of Encore the way a desktop shortcut would.
+const ELECTRON = require('electron') as unknown as string
+
+// On Wayland a desktop shortcut runs Encore with --toggle-mini-player, which reaches the copy already open.
+test('starting Encore again with --toggle-mini-player shows the mini player, and again hides it', async () => {
+  const toggle = (): void => {
+    execFileSync(ELECTRON, ['.', '--toggle-mini-player'], { env: { ...process.env, ENCORE_DATA_DIR: dataDir }, timeout: 20_000 })
+  }
+  toggle()
+  await expect.poll(async () => (await windowNamed('Encore mini player'))?.visible).toBe(true)
+  toggle()
+  await expect.poll(async () => (await windowNamed('Encore mini player'))?.visible).toBe(false)
+  expect((await windowNamed('Encore'))?.visible).toBe(true)
+})
+
+test('Encore started with --toggle-mini-player opens in the tray with just the mini player', async () => {
+  await app.close()
+  ;({ app, page } = await launchEncore(undefined, {}, ['--toggle-mini-player']))
+  await expect.poll(async () => (await windowNamed('Encore mini player'))?.visible).toBe(true)
+  expect((await windowNamed('Encore'))?.visible).toBe(false)
 })

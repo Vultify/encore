@@ -170,6 +170,16 @@ test('a key saved in Settings turns on sound matching, stays locked away, and ca
 
   await input.fill('  MyOwnKey123 ')
   await music.getByRole('button', { name: 'Save key' }).click()
+
+  // Playwright starts Electron with --password-store=basic, which on Linux means no keyring. Encore won't keep the
+  // key then, rather than leave it readable on disk.
+  if (process.platform === 'linux') {
+    await expect(music.getByText("There's no keyring to lock the key away safely")).toBeVisible()
+    await expect(music.getByRole('textbox', { name: 'AcoustID key' })).toBeVisible()
+    await app.close()
+    expect(readFileSync(join(dataDir, 'settings.json'), { encoding: 'utf8', flag: 'a+' })).not.toContain('soundKey')
+    return
+  }
   await expect(music.getByText('Key saved')).toBeVisible()
   await expect(music.getByRole('textbox', { name: 'AcoustID key' })).toHaveCount(0)
   await page.screenshot({ path: 'test-results/settings-sound-key.png' })

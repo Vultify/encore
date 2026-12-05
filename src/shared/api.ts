@@ -307,13 +307,16 @@ export interface PreferenceControls {
   setMiniPlayerShortcut: (accelerator: string) => Promise<boolean>
   // Lets go of the current shortcut while a new one is recorded, and takes it back after.
   pauseMiniPlayerShortcut: (pause: boolean) => void
-  // Asks for a folder with the Windows folder picker. Returns its path, or null if none was picked.
+  // Asks for a folder with the system's folder picker. Returns its path, or null if none was picked.
   addMusicFolder: () => Promise<string | null>
   removeMusicFolder: (path: string) => Promise<void>
-  // Starting with Windows only works in the installed app, not while developing.
-  canStartWithWindows: () => Promise<boolean>
+  // Starting at sign-in only works in the installed app, not while developing.
+  canStartAtSignIn: () => Promise<boolean>
+  // On Wayland apps can't claim a shortcut, so this is the command to give a key in the desktop's own settings.
+  // Null where Encore claims the shortcut itself.
+  miniPlayerCommand: () => Promise<string | null>
   // Your own AcoustID key turns on identifying songs by their sound. Once saved it's never sent back to the window,
-  // only whether there is one. Saving returns false for something that can't be a key, or if Windows can't lock it away.
+  // only whether there is one. Saving returns false for something that can't be a key, or if the system can't lock it away.
   hasSoundKey: () => Promise<boolean>
   setSoundKey: (key: string) => Promise<boolean>
   removeSoundKey: () => Promise<void>
@@ -330,9 +333,11 @@ export interface SettingsControls {
   openLogFolder: () => void
 }
 
-// Where updating stands. Only the installed app updates, so while developing it's always off.
+// Where updating stands. Only the installed app updates, so while developing it's always off. A copy installed by a
+// Linux package manager is updated by that instead.
 export type UpdateStatus =
   | { state: 'off' }
+  | { state: 'managed' }
   | { state: 'idle' }
   | { state: 'checking' }
   | { state: 'current' }
@@ -357,7 +362,11 @@ export interface UpdateControls {
   onShowUpdate: (listener: () => void) => () => void
 }
 
+// Which system Encore runs on, for the few words and settings that differ.
+export type Platform = 'windows' | 'linux' | 'mac'
+
 export interface EncoreApi {
+  platform: Platform
   window: WindowControls
   library: LibraryControls
   playlists: PlaylistControls
@@ -434,7 +443,8 @@ export const Channels = {
   pauseMiniPlayerShortcut: 'preferences:pause-shortcut',
   addMusicFolder: 'preferences:add-folder',
   removeMusicFolder: 'preferences:remove-folder',
-  canStartWithWindows: 'preferences:can-start-with-windows',
+  canStartAtSignIn: 'preferences:can-start-at-sign-in',
+  miniPlayerCommand: 'preferences:mini-player-command',
   hasSoundKey: 'preferences:has-sound-key',
   setSoundKey: 'preferences:set-sound-key',
   removeSoundKey: 'preferences:remove-sound-key',
