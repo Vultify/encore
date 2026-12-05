@@ -1,0 +1,36 @@
+# Runs every test on a Windows machine, including the installer test, so changes made on Linux get checked on
+# Windows too. Runs on pushes to any branch except main, and by hand from the Actions tab.
+name: Windows tests
+
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - run: npm ci
+
+      # Type check, build, and every app test.
+      - run: npm test
+
+      # Builds the real installer and checks the installed app.
+      - run: npm run test:packaged
+
+      - name: Keep screenshots and test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results/
+          if-no-files-found: ignore
