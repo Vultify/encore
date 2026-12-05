@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-05
+
 ### Added
 - Linux version, as an AppImage. It runs on current distros without any extra packages, adds itself to the app launcher the first time it opens, and updates itself like the Windows version.
 - Identify by sound on Linux, with Chromaprint's own Linux `fpcalc`.
@@ -87,5 +89,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Identify by sound in Settings, under Music: paste your own free AcoustID key to turn it on. The key is encrypted by Windows for your account, never shown again after saving, and can be removed anytime.
 - A small error log kept on your computer, with an Error log link in Settings under About to attach it to a bug report. The updater writes to it too.
 
-[Unreleased]: https://github.com/Vultify/encore/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Vultify/encore/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Vultify/encore/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Vultify/encore/releases/tag/v1.0.0
