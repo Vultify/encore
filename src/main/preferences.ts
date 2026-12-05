@@ -4,7 +4,7 @@ import { isAllowedShortcut } from '../shared/shortcut'
 import { miniPlayerCommand, pauseMiniPlayerShortcut, setMiniPlayerShortcut } from './miniPlayer'
 import { isAccentChoice, isMixSize, isMotionChoice, preferences, savePreferences, saveSoundKey, soundKey } from './settings'
 import { locationKey } from './library/paths'
-import { setStartAtSignIn } from './linuxDesktop'
+import { refreshStartAtSignIn as refreshSignInEntry, setStartAtSignIn } from './linuxDesktop'
 import { isLinux, isWindows } from './platform'
 import { log } from './log'
 
@@ -32,7 +32,12 @@ function applyStartAtSignIn(on: boolean): void {
 
 // An AppImage can be moved, so its sign-in entry is pointed at wherever it is now each time Encore opens.
 export function refreshStartAtSignIn(): void {
-  if (isLinux && preferences().startWithWindows) applyStartAtSignIn(true)
+  if (!isLinux || !canStartAtSignIn() || !preferences().startWithWindows) return
+  try {
+    refreshSignInEntry(STARTED_HIDDEN_FLAG)
+  } catch (error) {
+    log.error('Could not update starting at sign-in', error)
+  }
 }
 
 interface PreferenceOptions {

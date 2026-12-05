@@ -28,7 +28,7 @@ chmod +x Encore-x86_64.AppImage
 ./Encore-x86_64.AppImage
 ```
 
-The first time it opens, Encore adds itself to your app launcher, so after that you can start it like any other app. If you move the AppImage, open it once from its new spot and the launcher follows. To uninstall, delete the AppImage, then `~/.local/share/applications/encore.desktop`, and `~/.config/encore` if you want your library gone too.
+The first time it opens, Encore adds itself to your app launcher, so after that you can start it like any other app. If you move the AppImage, open it once from its new spot and the launcher follows. To uninstall, delete the AppImage, `~/.local/share/applications/encore.desktop`, `~/.local/share/icons/hicolor/256x256/apps/encore.png`, and `~/.config/autostart/encore.desktop` if you turned on starting at sign-in. Delete `~/.config/encore` too if you want your library gone.
 
 It needs FUSE 3, which almost every current distro already has. An AUR package is coming once the AUR opens sign-ups again.
 

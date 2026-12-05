@@ -13,6 +13,7 @@ export const isWayland = (): boolean =>
   isLinux &&
   Boolean(process.env.WAYLAND_DISPLAY) &&
   app.commandLine.getSwitchValue('ozone-platform') !== 'x11' &&
+  app.commandLine.getSwitchValue('ozone-platform-hint') !== 'x11' &&
   process.env.ELECTRON_OZONE_PLATFORM_HINT !== 'x11'
 
 // The program and arguments that start this copy of Encore: the AppImage, the installed program, or Electron with

@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
-import { accessSync, constants, existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { makeWav } from './fixtures/audio'
 import { importFolder, OFFLINE_ENV, TempDirs } from './launch'
@@ -35,8 +35,13 @@ async function openSettings(page: Page): Promise<void> {
 }
 
 // A copy of Encore with its own data, cache, and desktop folders, so it never touches the real ones.
-async function launchPackaged(executablePath: string, env: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page; home: string }> {
-  const home = temp.make('encore-home-')
+// Pass the home and data folders of an earlier launch to open the same copy again.
+async function launchPackaged(
+  executablePath: string,
+  env: Record<string, string> = {},
+  home = temp.make('encore-home-'),
+  dataDir = temp.make('encore-data-')
+): Promise<{ app: ElectronApplication; page: Page; home: string; dataDir: string }> {
   const offlineFeed = join(temp.make('encore-feed-'), 'update-config.yml')
   writeFileSync(offlineFeed, 'provider: generic\nurl: http://127.0.0.1:9/\nupdaterCacheDirName: encore-updater-test\n')
   const app = await electron.launch({
@@ -45,7 +50,7 @@ async function launchPackaged(executablePath: string, env: Record<string, string
       ...process.env,
       ...OFFLINE_ENV,
       ENCORE_UPDATE_CONFIG: offlineFeed,
-      ENCORE_DATA_DIR: temp.make('encore-data-'),
+      ENCORE_DATA_DIR: dataDir,
       XDG_CACHE_HOME: join(home, 'cache'),
       XDG_DATA_HOME: join(home, 'share'),
       XDG_CONFIG_HOME: join(home, 'config'),
@@ -54,7 +59,7 @@ async function launchPackaged(executablePath: string, env: Record<string, string
   })
   const page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
-  return { app, page, home }
+  return { app, page, home, dataDir }
 }
 
 test('the packaged app opens, plays a song, and offers Start with Windows and updates', async () => {
@@ -154,6 +159,39 @@ test('a Linux copy installed by a package leaves updates to the package manager'
     await expect(page.getByRole('switch', { name: 'Check for updates automatically' })).toHaveCount(0)
     // A package brings its own launcher entry.
     expect(existsSync(join(home, 'share', 'applications', 'encore.desktop'))).toBe(false)
+  } finally {
+    await app.close()
+  }
+})
+
+test('the launcher entry works from a folder with a space, and a sign-in entry removed outside Encore stays removed', async () => {
+  test.skip(run !== 'test:packaged:linux', 'Linux AppImage only')
+  const appImage = join(temp.make('encore-apps-'), 'My Apps', 'Encore-x86_64.AppImage')
+  mkdirSync(dirname(appImage))
+  copyFileSync(APPIMAGE, appImage)
+  chmodSync(appImage, 0o755)
+
+  let { app, page, home, dataDir } = await launchPackaged(appImage)
+  const autostart = join(home, 'config', 'autostart', 'encore.desktop')
+  try {
+    // Exec is a command line, so the path is quoted. TryExec is a plain path, so it isn't.
+    const entry = readFileSync(join(home, 'share', 'applications', 'encore.desktop'), 'utf8')
+    expect(entry).toContain(`Exec="${appImage}"\n`)
+    expect(entry).toContain(`TryExec=${appImage}\n`)
+
+    await openSettings(page)
+    await page.getByRole('switch', { name: 'Start when you sign in' }).click()
+    await expect.poll(() => existsSync(autostart)).toBe(true)
+  } finally {
+    await app.close()
+  }
+
+  // Removed with the desktop's own startup settings, it doesn't come back when Encore opens again.
+  rmSync(autostart)
+  ;({ app, page } = await launchPackaged(appImage, {}, home, dataDir))
+  try {
+    await page.waitForTimeout(1500)
+    expect(existsSync(autostart)).toBe(false)
   } finally {
     await app.close()
   }

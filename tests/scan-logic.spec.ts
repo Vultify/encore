@@ -40,6 +40,7 @@ test("a drive's Recycle Bin and system folders are left out, but other folders s
 
 // Every drive's root has a folder like this (System Volume Information), so adding a whole drive has to work past it.
 test("a subfolder that can't be opened is skipped, and the rest of the folder is still found", async () => {
+  test.skip(process.getuid?.() === 0, 'Root can open any folder')
   const dir = mkdtempSync(join(tmpdir(), 'encore-scan-'))
   const locked = join(dir, 'Locked')
   const user = process.env.USERNAME!

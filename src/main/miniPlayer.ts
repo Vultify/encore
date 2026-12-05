@@ -23,6 +23,8 @@ let changed = (): void => {}
 // moment while a new one is being recorded.
 let claimed: string | null = null
 let paused = false
+// True while a new mini player window loads, before it can show. A toggle then hides it instead of showing it twice.
+let pendingShow = false
 
 export const miniPlayerContents = (): WebContents | null => (win && !win.isDestroyed() ? win.webContents : null)
 
@@ -77,12 +79,15 @@ function place(target: BrowserWindow): void {
 }
 
 export function showMiniPlayer(): void {
-  if (isMiniPlayerOpen()) return
+  if (isMiniPlayerOpen() || pendingShow) return
   if (!win) {
     win = createWindow()
     const created = win
     place(created)
+    pendingShow = true
     created.once('ready-to-show', () => {
+      if (!pendingShow) return
+      pendingShow = false
       created.showInactive()
       changed()
     })
@@ -94,6 +99,7 @@ export function showMiniPlayer(): void {
 }
 
 export function hideMiniPlayer(): void {
+  pendingShow = false
   if (!isMiniPlayerOpen()) return
   // The pointer may be on the pill as it goes, so clicks start out passing through again next time it shows.
   win!.setIgnoreMouseEvents(true, { forward: true })
@@ -102,7 +108,7 @@ export function hideMiniPlayer(): void {
 }
 
 export function toggleMiniPlayer(): void {
-  if (isMiniPlayerOpen()) hideMiniPlayer()
+  if (isMiniPlayerOpen() || pendingShow) hideMiniPlayer()
   else showMiniPlayer()
 }
 

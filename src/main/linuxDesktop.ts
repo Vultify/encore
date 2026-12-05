@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { appImagePath, desktopEntryCommand, launchCommand } from './platform'
@@ -24,7 +24,8 @@ function entry(extraArgs: string[], extraLines: string[] = []): string {
     'Comment=Play the music on your computer',
     `Exec=${desktopEntryCommand(launchCommand(...extraArgs))}`,
     // Launchers hide the entry once the AppImage it points at is deleted or moved.
-    ...(appImage ? [`TryExec=${desktopEntryCommand([appImage])}`] : []),
+    // A plain path, not a command, so it isn't quoted. Only a backslash needs escaping in a desktop entry's text.
+    ...(appImage ? [`TryExec=${appImage.replaceAll('\\', '\\\\')}`] : []),
     `Icon=${ICON_NAME}`,
     'Terminal=false',
     'Categories=AudioVideo;Audio;Player;',
@@ -59,4 +60,10 @@ export function addToLauncher(): void {
 export function setStartAtSignIn(on: boolean, hiddenFlag: string): void {
   if (on) writeIfChanged(autostartEntryPath(), entry([hiddenFlag], ['X-GNOME-Autostart-enabled=true']))
   else rmSync(autostartEntryPath(), { force: true })
+}
+
+// An AppImage can be moved, so an existing sign-in entry is pointed at wherever it is now. One removed with the
+// desktop's own startup settings stays removed.
+export function refreshStartAtSignIn(hiddenFlag: string): void {
+  if (existsSync(autostartEntryPath())) setStartAtSignIn(true, hiddenFlag)
 }
