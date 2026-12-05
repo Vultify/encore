@@ -19,7 +19,8 @@
     "dist": "npm run build && node scripts/check-bundle.mjs && electron-builder --win --publish never",
     "dist:linux": "npm run build && node scripts/check-bundle.mjs && electron-builder --linux --publish never",
     "test:packaged": "npm run dist && playwright test packaged",
-    "test:packaged:linux": "npm run dist:linux && playwright test packaged"
+    "test:packaged:linux": "npm run dist:linux && playwright test packaged",
+    "release:linux": "node scripts/release-linux.mjs"
   },
   "dependencies": {
     "electron-updater": "6.8.11",

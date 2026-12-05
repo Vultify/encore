@@ -71,7 +71,8 @@ Build order for Encore. Each phase ends with a working, tested checkpoint that g
 - [ ] Apple Music source (needs the $99/year Apple developer account)
 - [ ] Lyrics
 - [x] Linux version: an AppImage that runs with only FUSE 3, adds itself to the app launcher, and updates itself. Identify by sound with the Linux fpcalc, the AcoustID key in the keyring, start at sign-in, and a `--toggle-mini-player` command for the shortcut on Wayland
-- [ ] Release the Linux version: upload the AppImage and `latest-linux.yml` to a GitHub release, then try the update from one version to the next
+- [x] Release builds without the Windows PC: GitHub builds the Windows installer from the version tag, and `npm run release:linux` adds the AppImage to the same draft
+- [ ] Release the Linux version as 1.1.0, then try the update from one version to the next on both systems
 - [ ] AUR: publish an `encore-bin` package (or whatever name is free) once AUR sign-ups reopen. Copies from a package already leave updates to the package manager
 
 ## Notes

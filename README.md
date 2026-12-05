@@ -77,6 +77,15 @@ npm run dev
 - `npm run dist` builds the Windows installer into `dist`, and `npm run dist:linux` builds the AppImage. Each one needs to be built on its own system.
 - To try identifying by sound while developing, copy `.env.example` to `.env` and add your AcoustID key there, or save one in Settings.
 
+### Releasing a new version
+
+GitHub builds the Windows installer, so a release only needs Linux.
+
+1. Bump `version` in `package.json`, add the version's section to `CHANGELOG.md`, commit, and push to main.
+2. Tag it and push the tag, for example `git tag v1.1.0` and `git push origin v1.1.0`. GitHub tests everything on Windows, builds the installer, and adds it to a draft release.
+3. On Linux, run `npm run release:linux` from that same commit. It tests and builds the AppImage and adds it to the same draft.
+4. Once the draft has all five files (`Encore-Setup.exe`, its `.blockmap`, `latest.yml`, `Encore-x86_64.AppImage`, and `latest-linux.yml`), add the release notes and publish it.
+
 [`ROADMAP.md`](ROADMAP.md) shows what's done and what's next, and [`CHANGELOG.md`](CHANGELOG.md) lists every change.
 
 ## Feedback

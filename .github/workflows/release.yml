@@ -1,0 +1,65 @@
+# Builds the Windows installer for a release, so a release never needs the Windows PC. Pushing a version tag like
+# v1.1.0 tests everything on Windows, builds the installer, and adds it to a draft release for that version.
+# `npm run release:linux` adds the AppImage to the same draft from Linux, and the draft is published by hand.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - run: npm ci
+
+      # A tag that doesn't match package.json would put an installer with the wrong version under the release.
+      - name: Check the tag matches the version
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME but package.json says $version."
+            exit 1
+          fi
+
+      # GitHub's Windows machines start with a 1024 x 768 screen, too small for the tests that move and drag windows.
+      - name: Use a 1920 x 1080 screen
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+
+      # Nothing is released unless every test passes.
+      - run: npm test
+
+      # Builds the installer and checks the installed app.
+      - run: npm run test:packaged
+
+      # Creates the draft if Linux hasn't yet, then adds the installer, its block map for smaller updates, and
+      # latest.yml, which tells installed copies about the new version.
+      - name: Add the installer to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Encore ${GITHUB_REF_NAME#v}" --notes "Release notes to come."
+          gh release upload "$GITHUB_REF_NAME" dist/Encore-Setup.exe dist/Encore-Setup.exe.blockmap dist/latest.yml --clobber
+
+      - name: Keep screenshots and test output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results/
+          if-no-files-found: ignore
