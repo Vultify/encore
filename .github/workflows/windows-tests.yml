@@ -24,8 +24,9 @@ jobs:
       # Type check, build, and every app test.
       - run: npm test
 
-      # Builds the real installer and checks the installed app.
+      # Builds the real installer and checks the installed app, even when an app test above failed.
       - run: npm run test:packaged
+        if: success() || failure()
 
       - name: Keep screenshots and test output
         if: always()
