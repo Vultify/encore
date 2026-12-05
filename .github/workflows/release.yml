@@ -15,14 +15,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
+      # The token isn't saved in the checkout, so installs and tests can't use it. Only the release steps get it.
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
         with:
-          node-version-file: .node-version
-          cache: npm
-
-      - run: npm ci
+          persist-credentials: false
 
       # A tag that doesn't match package.json would put an installer with the wrong version under the release.
       - name: Check the tag matches the version
@@ -33,6 +29,30 @@ jobs:
             echo "The tag is $GITHUB_REF_NAME but package.json says $version."
             exit 1
           fi
+
+      # The draft is made first, minutes before anything is uploaded, so `npm run release:linux` finds it instead of
+      # making a second one. A release that's already published is never touched.
+      - name: Start the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> error.txt) || {
+            grep -q "release not found" error.txt || { cat error.txt; exit 1; }
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Encore ${GITHUB_REF_NAME#v}" --notes "Release notes to come."
+            draft=true
+          }
+          if [ "$draft" != "true" ]; then
+            echo "$GITHUB_REF_NAME is already published, so it's left as it is."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - run: npm ci
 
       # GitHub's Windows machines start with a 1024 x 768 screen, too small for the tests that move and drag windows.
       - name: Use a 1920 x 1080 screen
@@ -45,16 +65,19 @@ jobs:
       # Builds the installer and checks the installed app.
       - run: npm run test:packaged
 
-      # Creates the draft if Linux hasn't yet, then adds the installer, its block map for smaller updates, and
-      # latest.yml, which tells installed copies about the new version.
+      # Adds the installer, its block map for smaller updates, and latest.yml, which tells installed copies about the
+      # new version. Checked again first, in case the draft was published while the tests ran.
       - name: Add the installer to the draft release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Encore ${GITHUB_REF_NAME#v}" --notes "Release notes to come."
-          gh release upload "$GITHUB_REF_NAME" dist/Encore-Setup.exe dist/Encore-Setup.exe.blockmap dist/latest.yml --clobber
+          draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
+          if [ "$draft" != "true" ]; then
+            echo "$GITHUB_REF_NAME is already published, so it's left as it is."
+            exit 1
+          fi
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" dist/Encore-Setup.exe dist/Encore-Setup.exe.blockmap dist/latest.yml --clobber
 
       - name: Keep screenshots and test output
         if: failure()
