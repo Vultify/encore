@@ -63,7 +63,8 @@ Build order for Encore. Each phase ends with a working, tested checkpoint that g
 - [x] AcoustID key in Settings, so anyone can turn on identify by sound with their own free key
 - [x] Open source: MIT license, a README written for everyone, a project audit, then make the repo public
 - [x] About section in Settings and a privacy note (`PRIVACY.md`)
-- [ ] Release 1.0.0 on GitHub Releases. Before publishing, check that what the About section and `PRIVACY.md` promise is all true: update checks work, the repo is public under MIT, vultify.dev/encore/privacy is live, and the License and Source code links open
+- [x] Release 1.0.0 on GitHub Releases
+- [ ] Put the privacy page live at vultify.dev/encore/privacy. The domain doesn't resolve yet, so the Privacy link in Settings goes nowhere
 - [ ] winget: submit `Vultify.Encore` to Microsoft's winget catalog
 
 ## Later
@@ -71,11 +72,14 @@ Build order for Encore. Each phase ends with a working, tested checkpoint that g
 - [ ] Apple Music source (needs the $99/year Apple developer account)
 - [ ] Lyrics
 - [x] Linux version: an AppImage that runs with only FUSE 3, adds itself to the app launcher, and updates itself. Identify by sound with the Linux fpcalc, the AcoustID key in the keyring, start at sign-in, and a `--toggle-mini-player` command for the shortcut on Wayland
+- [x] Every test runs on a GitHub Windows machine (with a 1920 x 1080 screen) for each push to a branch, so changes made on Linux get checked on Windows
 - [x] Release builds without the Windows PC: GitHub builds the Windows installer from the version tag, and `npm run release:linux` adds the AppImage to the same draft
-- [ ] Release the Linux version as 1.1.0, then try the update from one version to the next on both systems
+- [x] Release the Linux version as 1.1.0
+- [ ] Try a real update from one version to the next: 1.0.0 to 1.1.0 on Windows now, and the AppImage once the next version is out
 - [ ] AUR: publish an `encore-bin` package (or whatever name is free) once AUR sign-ups reopen. Copies from a package already leave updates to the package manager
 
 ## Notes
+- **Releases never need the Windows PC.** Pushing a version tag has GitHub test everything on Windows and build the installer into a draft release, and `npm run release:linux` adds the AppImage to the same draft. The draft is published by hand once both are there. Installers are never committed, and their file names have no version, so the latest download links never change.
 - **Local files are the only music source for now.** The library already records where each song comes from, so a second source like Apple Music has a place to go. Its shared source interface gets designed when that work starts, with the second source in hand, since playing protected streams likely needs a different path than local files.
 - **Spotify was left out on purpose.** A test in November 2026 showed Spotify can play inside Encore using the castlabs build of Electron, signed through castlabs. But it needs a Premium subscription, re-signing after every Electron update, and Spotify's API keeps shrinking, so Encore stays local music only.
 - **Song recognition never overwrites files on its own.** Matches are reviewed first and saved inside Encore. Writing tags into the file is a separate choice per song.
