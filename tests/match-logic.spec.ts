@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { CANDIDATE_ID, type MatchCandidate } from '../src/shared/api'
-import { coreTitle, creditedArtists, looksOriginal, needsDeeperLook, preferLocalSpelling, rankCandidates, searchTerm } from '../src/main/identify/match'
+import { coreTitle, creditedArtists, sharedWithOthers, looksOriginal, needsDeeperLook, preferLocalSpelling, rankCandidates, searchTerm } from '../src/main/identify/match'
 
 let nextId = 1
 const result = (title: string, artist: string, album: string, seconds: number, extra: Partial<MatchCandidate> = {}): MatchCandidate => ({
@@ -168,4 +168,13 @@ test('a credit with several artists lists the whole credit first, then each arti
   expect(creditedArtists('Malcolm X')).toEqual(['Malcolm X'])
   expect(creditedArtists('Daft Punk & ')).toEqual(['Daft Punk &'])
   expect(creditedArtists('!!!')).toEqual(['!!!'])
+})
+
+test('a song from one artist’s own list counts only when it’s shared with the other artists', () => {
+  // Found on Rarin's list for "Rarin & Lil Story": a collaboration counts.
+  expect(sharedWithOthers(result('2 Dangerous', 'Brennan Story & Rarin', '2 Dangerous - Single', 158), ['Lil Story'])).toBe(true)
+  // Found on Mark Ronson's list for "Mark Ronson feat. Bruno Mars": the title names the other artist.
+  expect(sharedWithOthers(result('Uptown Funk (feat. Bruno Mars)', 'Mark Ronson', 'Uptown Special', 270), ['Bruno Mars'])).toBe(true)
+  // Found on Fire's list for "Earth, Wind & Fire": an unrelated band's song doesn't count.
+  expect(sharedWithOthers(result('Shining Star', 'Fire', 'Shining Star - Single', 170), ['Earth', 'Wind'])).toBe(false)
 })

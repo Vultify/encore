@@ -5,7 +5,7 @@ import { saveArtwork } from '../library/artwork'
 import { fetchImage, foundCandidate, LookupError, type FoundCandidate } from './candidates'
 import { artistSongs, findArtistId, searchSongs } from './itunes'
 import { matchBySound } from './acoustid'
-import { creditedArtists, needsDeeperLook, preferLocalSpelling, rankCandidates, sameArtist, searchTerm, type SongClues } from './match'
+import { creditedArtists, needsDeeperLook, preferLocalSpelling, rankCandidates, sameArtist, searchTerm, sharedWithOthers, type SongClues } from './match'
 import { isId, isIdList } from '../validate'
 import { normalize } from '../../shared/text'
 
@@ -43,7 +43,7 @@ function artistCatalog(name: string, searched: FoundCandidate[], catalogs: Artis
 async function findByName(clues: SongClues, catalogs: ArtistCatalogs): Promise<FoundCandidate[]> {
   const searched = await searchSongs(searchTerm(clues))
   const ranked = rankCandidates(clues, searched)
-  if (!clues.artist || !needsDeeperLook(ranked)) return ranked
+  if (!clues.artist?.trim() || !needsDeeperLook(ranked)) return ranked
 
   const found = [...searched]
   const add = (catalog: FoundCandidate[] | null): void => {
@@ -53,8 +53,12 @@ async function findByName(clues: SongClues, catalogs: ArtistCatalogs): Promise<F
   const [credit, ...artists] = creditedArtists(clues.artist)
   const whole = await artistCatalog(credit, searched, catalogs)
   add(whole)
-  if (artists.length > 0 && rankCandidates(clues, whole ?? []).length === 0) {
-    ;(await Promise.all(artists.map((name) => artistCatalog(name, searched, catalogs)))).forEach(add)
+  if (rankCandidates(clues, whole ?? []).length === 0) {
+    // One artist at a time, so requests to Apple keep their gap.
+    for (const name of artists) {
+      const others = artists.filter((other) => other !== name)
+      add((await artistCatalog(name, searched, catalogs))?.filter((candidate) => sharedWithOthers(candidate, others)) ?? null)
+    }
   }
   return rankCandidates(clues, found)
 }

@@ -148,6 +148,15 @@ export function looksOriginal(candidate: MatchCandidate): boolean {
   return Boolean(album) && !creditedToSomeoneElse && !COMPILATION.test(album) && !/ (single|ep)$/.test(album)
 }
 
+// Whether a song from one artist's own list fits a credit that names several artists. It has to be a
+// collaboration itself, or name one of the other artists in its title. Otherwise splitting a band like
+// "Earth, Wind & Fire" could offer a same-named song by an unrelated band called "Fire".
+export function sharedWithOthers(candidate: MatchCandidate, others: string[]): boolean {
+  if (creditedArtists(candidate.artist).length > 1) return true
+  const title = ` ${normalize(candidate.title)} `
+  return others.some((name) => normalize(name) && title.includes(` ${normalize(name)} `))
+}
+
 // Apple's song search misses some albums. When the best result is a compilation or not a near-perfect fit,
 // the artist's own song list is worth checking too.
 export const needsDeeperLook = (ranked: MatchCandidate[]): boolean =>
