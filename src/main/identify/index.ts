@@ -39,7 +39,7 @@ function artistCatalog(name: string, searched: FoundCandidate[], catalogs: Artis
 
 // Searches by artist and title. If that turns up only compilations or nothing quite right, also checks
 // the artist's own song list, where albums the search skips still show up. When the whole credit isn't an artist
-// Apple knows, like "Rarin & Lil Story", or the song isn't on that artist's list, each artist in it is checked too.
+// Apple has songs for, like "Rarin & Lil Story", each artist in it is checked instead.
 async function findByName(clues: SongClues, catalogs: ArtistCatalogs): Promise<FoundCandidate[]> {
   const searched = await searchSongs(searchTerm(clues))
   const ranked = rankCandidates(clues, searched)
@@ -53,7 +53,9 @@ async function findByName(clues: SongClues, catalogs: ArtistCatalogs): Promise<F
   const [credit, ...artists] = creditedArtists(clues.artist)
   const whole = await artistCatalog(credit, searched, catalogs)
   add(whole)
-  if (rankCandidates(clues, whole ?? []).length === 0) {
+  // Only when Apple has no songs under the whole credit. A band with a join in its name, like "AC/DC", has its own
+  // list, and splitting it would search for made-up artists like "AC".
+  if (!whole?.length) {
     // One artist at a time, so requests to Apple keep their gap.
     for (const name of artists) {
       const others = artists.filter((other) => other !== name)

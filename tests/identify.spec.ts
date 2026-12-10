@@ -64,7 +64,7 @@ const RARIN = {
 }
 
 test.beforeAll(async () => {
-  // An artist page for the whole credit that doesn't list the song.
+  // An artist page for the whole credit with no songs on it.
   const duo = { artistId: 555, artistName: 'Brennan Story & Rarin', songs: [] }
   lookup = await startLookupServer(CATALOG, [COHEED, RARIN, duo])
 })
@@ -181,23 +181,24 @@ test('a song credited to two artists is found through either artist’s songs', 
   await library.getByRole('tab', { name: 'Local files' }).click()
 
   // No artist is called "Rarin & Lil Story", so Encore checks Rarin's songs, where it's listed.
+  const before = lookup.artistLookups.length
   await row('2 Dangerous').click({ button: 'right' })
   await menuItem('Identify song').click()
   await expect(matches().nth(0)).toHaveAccessibleName('2 Dangerous by Brennan Story & Rarin, on 2 Dangerous - Single')
-  expect(lookup.artistLookups).toContain(1496726088)
+  expect(lookup.artistLookups.slice(before)).toContain(1496726088)
 })
 
-test('a song missing from the whole credit’s page is still found on one artist’s songs', async () => {
+test('a whole credit’s page with no songs still leads to one artist’s songs', async () => {
   writeFileSync(join(musicDir, 'Brennan Story & Rarin - 2 Dangerous.wav'), makeWav(158))
   await importFolder(page, musicDir)
   await page.reload()
   await library.getByRole('tab', { name: 'Local files' }).click()
 
+  const before = lookup.artistLookups.length
   await row('2 Dangerous').click({ button: 'right' })
   await menuItem('Identify song').click()
   await expect(matches().nth(0)).toHaveAccessibleName('2 Dangerous by Brennan Story & Rarin, on 2 Dangerous - Single')
-  expect(lookup.artistLookups).toContain(555)
-  expect(lookup.artistLookups).toContain(1496726088)
+  expect(lookup.artistLookups.slice(before)).toEqual([555, 1496726088])
 })
 
 test('identify one song from its menu, then restore its original tags', async () => {
