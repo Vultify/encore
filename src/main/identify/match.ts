@@ -130,9 +130,15 @@ const ARTIST_JOIN = /\s*[&,/]\s*|\s+(?:x|feat\.?|ft\.?|featuring)\s+/i
 // The whole credit first, then each artist in it. Apple only knows artists by their own names, so a song credited
 // to two artists is found through either one's song list. The whole credit stays first because some acts have a
 // join in their own name, like "Simon & Garfunkel".
+// The whole credit is always kept, even one that's all symbols like "!!!".
 export function creditedArtists(credit: string): string[] {
-  const names = [credit, ...credit.split(ARTIST_JOIN)].map((name) => name.trim()).filter(Boolean)
-  return [...new Map(names.map((name) => [normalize(name), name])).values()].filter((name) => normalize(name))
+  const whole = credit.trim()
+  const names = new Map([[normalize(whole), whole]])
+  for (const name of whole.split(ARTIST_JOIN).map((part) => part.trim())) {
+    const key = normalize(name)
+    if (key && !names.has(key)) names.set(key, name)
+  }
+  return [...names.values()]
 }
 
 // A release that's the artist's own album, not a compilation, soundtrack, single, or EP.

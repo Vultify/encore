@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Identify finds songs credited to several artists, like "Rarin & Lil Story", by checking each artist's own songs when Apple doesn't know the whole credit or doesn't list the song under it.
+
 ## [1.1.0] - 2026-12-05
 
 ### Added

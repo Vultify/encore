@@ -7,6 +7,7 @@ import { artistSongs, findArtistId, searchSongs } from './itunes'
 import { matchBySound } from './acoustid'
 import { creditedArtists, needsDeeperLook, preferLocalSpelling, rankCandidates, sameArtist, searchTerm, type SongClues } from './match'
 import { isId, isIdList } from '../validate'
+import { normalize } from '../../shared/text'
 
 // The run in progress, if any. Only one runs at a time, and stopping it ends it after the current song.
 let current: { stopped: boolean } | null = null
@@ -20,7 +21,8 @@ const forInterface = ({ coverUrl: _cover, thumbnailUrl: _thumbnail, artistId: _a
 type ArtistCatalogs = Map<string, Promise<FoundCandidate[] | null>>
 
 function artistCatalog(name: string, searched: FoundCandidate[], catalogs: ArtistCatalogs): Promise<FoundCandidate[] | null> {
-  const key = name.toLowerCase()
+  // Same key for the same artist however it's spelled, like "Beyoncé" and "Beyonce".
+  const key = normalize(name) || name
   if (!catalogs.has(key)) {
     catalogs.set(
       key,
@@ -37,18 +39,22 @@ function artistCatalog(name: string, searched: FoundCandidate[], catalogs: Artis
 
 // Searches by artist and title. If that turns up only compilations or nothing quite right, also checks
 // the artist's own song list, where albums the search skips still show up. When the whole credit isn't an artist
-// Apple knows, like "Rarin & Lil Story", each artist in it is checked instead.
+// Apple knows, like "Rarin & Lil Story", or the song isn't on that artist's list, each artist in it is checked too.
 async function findByName(clues: SongClues, catalogs: ArtistCatalogs): Promise<FoundCandidate[]> {
   const searched = await searchSongs(searchTerm(clues))
   const ranked = rankCandidates(clues, searched)
   if (!clues.artist || !needsDeeperLook(ranked)) return ranked
 
-  const [credit, ...artists] = creditedArtists(clues.artist)
-  const whole = await artistCatalog(credit, searched, catalogs)
   const found = [...searched]
-  for (const catalog of whole ? [whole] : await Promise.all(artists.map((name) => artistCatalog(name, searched, catalogs)))) {
+  const add = (catalog: FoundCandidate[] | null): void => {
     const known = new Set(found.map((candidate) => candidate.id))
     found.push(...(catalog ?? []).filter((candidate) => !known.has(candidate.id)))
+  }
+  const [credit, ...artists] = creditedArtists(clues.artist)
+  const whole = await artistCatalog(credit, searched, catalogs)
+  add(whole)
+  if (artists.length > 0 && rankCandidates(clues, whole ?? []).length === 0) {
+    ;(await Promise.all(artists.map((name) => artistCatalog(name, searched, catalogs)))).forEach(add)
   }
   return rankCandidates(clues, found)
 }

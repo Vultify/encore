@@ -64,7 +64,9 @@ const RARIN = {
 }
 
 test.beforeAll(async () => {
-  lookup = await startLookupServer(CATALOG, [COHEED, RARIN])
+  // An artist page for the whole credit that doesn't list the song.
+  const duo = { artistId: 555, artistName: 'Brennan Story & Rarin', songs: [] }
+  lookup = await startLookupServer(CATALOG, [COHEED, RARIN, duo])
 })
 
 test.afterAll(async () => {
@@ -182,6 +184,19 @@ test('a song credited to two artists is found through either artist’s songs', 
   await row('2 Dangerous').click({ button: 'right' })
   await menuItem('Identify song').click()
   await expect(matches().nth(0)).toHaveAccessibleName('2 Dangerous by Brennan Story & Rarin, on 2 Dangerous - Single')
+  expect(lookup.artistLookups).toContain(1496726088)
+})
+
+test('a song missing from the whole credit’s page is still found on one artist’s songs', async () => {
+  writeFileSync(join(musicDir, 'Brennan Story & Rarin - 2 Dangerous.wav'), makeWav(158))
+  await importFolder(page, musicDir)
+  await page.reload()
+  await library.getByRole('tab', { name: 'Local files' }).click()
+
+  await row('2 Dangerous').click({ button: 'right' })
+  await menuItem('Identify song').click()
+  await expect(matches().nth(0)).toHaveAccessibleName('2 Dangerous by Brennan Story & Rarin, on 2 Dangerous - Single')
+  expect(lookup.artistLookups).toContain(555)
   expect(lookup.artistLookups).toContain(1496726088)
 })
 

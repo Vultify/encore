@@ -166,5 +166,6 @@ test('a credit with several artists lists the whole credit first, then each arti
   // One artist, including names that only look like they hold a join.
   expect(creditedArtists('Linkin Park')).toEqual(['Linkin Park'])
   expect(creditedArtists('Malcolm X')).toEqual(['Malcolm X'])
-  expect(creditedArtists('Daft Punk & ')).toEqual(['Daft Punk'])
+  expect(creditedArtists('Daft Punk & ')).toEqual(['Daft Punk &'])
+  expect(creditedArtists('!!!')).toEqual(['!!!'])
 })
