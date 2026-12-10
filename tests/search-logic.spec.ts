@@ -25,34 +25,22 @@ const song = (title: string, artist: string | null = null, album: string | null 
 const library = (tracks: Track[]) => ({ tracks, artists: [], albums: [], playlists: [] })
 const titles = (query: string, tracks: Track[]): string[] => searchLibrary(query, library(tracks)).songs.map((track) => track.title)
 
-test('normalize drops case, accents, and punctuation', () => {
+test('every word has to match the start of a word, in any field, ignoring case, accents, and punctuation', () => {
   expect(normalize("  Beyoncé's  HALO! ")).toBe('beyonce s halo')
   expect(normalize('AC/DC')).toBe('ac dc')
-})
 
-test('every word has to match the start of a word', () => {
   const tracks = [song('In the End', 'Linkin Park'), song('Parkway Drive', 'Someone'), song('Blinking', 'Park Band')]
   expect(titles('lin park', tracks)).toEqual(['In the End'])
   expect(titles('ink', tracks)).toEqual([])
-})
+  expect(titles('numb linkin', [song('Numb', 'Linkin Park'), song('Numb', 'U2')])).toEqual(['Numb'])
 
-test('exact matches rank first, then whole-word starts, then partial starts, then the rest', () => {
-  const tracks = [song('Numbers', 'Band'), song('Numb (Live)', 'Linkin Park'), song('Numb', 'Linkin Park'), song('Comfortably Numb', 'Pink Floyd')]
-  expect(titles('numb', tracks)).toEqual(['Numb', 'Numb (Live)', 'Numbers', 'Comfortably Numb'])
-})
-
-test('title matches beat artist matches, which beat album matches', () => {
-  const tracks = [song('Other', 'Band', 'Halo'), song('Song', 'Halo'), song('Halo', 'Beyonce')]
-  expect(titles('halo', tracks)).toEqual(['Halo', 'Song', 'Other'])
-})
-
-test('words can mix title and artist', () => {
-  const tracks = [song('Numb', 'Linkin Park'), song('Numb', 'U2')]
-  expect(titles('numb linkin', tracks)).toEqual(['Numb'])
-})
-
-test('an empty or blank search finds nothing', () => {
-  const tracks = [song('Numb', 'Linkin Park')]
+  // An empty or blank search finds nothing.
   expect(titles('', tracks)).toEqual([])
   expect(titles('   !!  ', tracks)).toEqual([])
+})
+
+test('exact matches rank first, then whole-word and partial starts, and titles beat artists, which beat albums', () => {
+  const numbs = [song('Numbers', 'Band'), song('Numb (Live)', 'Linkin Park'), song('Numb', 'Linkin Park'), song('Comfortably Numb', 'Pink Floyd')]
+  expect(titles('numb', numbs)).toEqual(['Numb', 'Numb (Live)', 'Numbers', 'Comfortably Numb'])
+  expect(titles('halo', [song('Other', 'Band', 'Halo'), song('Song', 'Halo'), song('Halo', 'Beyonce')])).toEqual(['Halo', 'Song', 'Other'])
 })

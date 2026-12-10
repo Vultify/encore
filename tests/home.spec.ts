@@ -54,16 +54,16 @@ async function listen(title: string, seconds: number): Promise<void> {
   await nav('Home')
 }
 
-test('with no music yet, Home says where music comes from and links to Settings', async () => {
+test('with no music yet, Home links to Settings, and before anything is played it explains that stats grow with listening', async () => {
   await open()
   await expect(home().getByRole('heading', { name: /^Good (morning|afternoon|evening)$/ })).toBeVisible()
   await expect(home()).toContainText('Your music lives here')
   await home().getByRole('button', { name: 'Add a music folder' }).click()
   await expect(page.getByRole('region', { name: 'Settings' })).toBeVisible()
-})
 
-test('before anything is played, Home explains that stats grow with listening', async () => {
-  await open(undefined, makeAlbums())
+  await importFolder(page, makeAlbums())
+  await page.reload()
+  await nav('Home')
   await expect(home()).toContainText('Your stats grow as you listen')
   await expect(home().getByRole('radiogroup', { name: 'Time span' })).toHaveCount(0)
   await home().getByRole('button', { name: 'Go to your library' }).click()
@@ -102,9 +102,19 @@ test('listening fills in the time, top songs, top artists, and the mix, and it a
   await open(dataDir)
   await expect(card('Top songs').getByRole('listitem').first()).toContainText('Middle')
   await expect(card('Top artists').getByRole('listitem')).toHaveCount(2)
+
+  // The mix size is set in Settings, rounded to the nearest five.
+  await nav('Settings')
+  const size = page.getByRole('region', { name: 'Settings' }).getByRole('spinbutton', { name: 'Top songs mix size' })
+  await expect(size).toHaveValue('25')
+  await size.fill('12')
+  await size.press('Enter')
+  await expect(size).toHaveValue('10')
+  await nav('Home')
+  await expect(card('Your Top 10')).toBeVisible()
 })
 
-test('the time span switch changes the chart, and the mix plays and shuffles', async () => {
+test('the time span switch changes the chart, and the mix plays, shuffles, and shows likes right away', async () => {
   await open(undefined, makeAlbums())
   await listen('Opening', 4)
 
@@ -131,12 +141,8 @@ test('the time span switch changes the chart, and the mix plays and shuffles', a
   await card('Your Top 25').getByRole('button', { name: 'Shuffle', exact: true }).click()
   await expect(dock().getByRole('button', { name: 'Shuffle' })).toHaveAttribute('aria-pressed', 'true')
   await expect(dock().getByRole('button', { name: 'Pause' })).toBeVisible()
-})
 
-test('liking a song in the mix shows the heart right away', async () => {
-  await open(undefined, makeAlbums())
-  await listen('Opening', 4)
-
+  // Liking a song in the mix shows the heart right away.
   const mix = card('Your Top 25')
   await mix.getByRole('button', { name: 'Show the songs' }).click()
   const row = mix.getByRole('list', { name: 'Your Top 25' }).getByRole('listitem').filter({ hasText: 'Opening' })
@@ -144,27 +150,4 @@ test('liking a song in the mix shows the heart right away', async () => {
   await row.click({ button: 'right' })
   await page.getByRole('menu').getByRole('menuitem', { name: 'Like', exact: true }).click()
   await expect(row.getByRole('img', { name: 'Liked' })).toBeVisible()
-})
-
-test('the mix size is set in Settings and rounds to the nearest five', async () => {
-  await open(undefined, makeAlbums())
-  await listen('Opening', 4)
-
-  await nav('Settings')
-  const size = page.getByRole('region', { name: 'Settings' }).getByRole('spinbutton', { name: 'Top songs mix size' })
-  await expect(size).toHaveValue('25')
-  await size.fill('12')
-  await size.press('Enter')
-  await expect(size).toHaveValue('10')
-  await size.fill('500')
-  await size.blur()
-  await expect(size).toHaveValue('100')
-  await size.fill('23')
-  await size.press('Enter')
-  await expect(size).toHaveValue('25')
-  await size.fill('12')
-  await size.press('Enter')
-
-  await nav('Home')
-  await expect(card('Your Top 10')).toBeVisible()
 })

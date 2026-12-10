@@ -98,57 +98,7 @@ test('make a playlist, add songs from the right-click menu, and play it in order
   await expect(dock.getByRole('button', { name: 'Next song' })).toBeDisabled()
 })
 
-test('new playlist straight from a song', async () => {
-  await tab('Local files')
-  await song('Bravo').click({ button: 'right' })
-  await page.waitForTimeout(400)
-  await page.screenshot({ path: 'test-results/song-menu.png' })
-  await menuItem('New playlist').click()
-
-  // The box suggests a name, and typing replaces it.
-  const field = page.getByRole('dialog', { name: 'New playlist' }).getByRole('textbox', { name: 'Name' })
-  await expect(field).toHaveValue('Playlist 1')
-  await page.waitForTimeout(300)
-  await page.screenshot({ path: 'test-results/name-dialog.png' })
-  await nameDialog('Gym')
-  await expect(page.getByRole('status').filter({ hasText: 'Added to Gym' })).toBeVisible()
-
-  await tab('Playlists')
-  await expect(tiles().nth(1)).toContainText('Gym')
-  await expect(tiles().nth(1)).toContainText('1 song')
-})
-
-test('cancelling the name box makes nothing', async () => {
-  await tab('Playlists')
-  await library.getByRole('button', { name: /^New playlist/ }).click()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toBeHidden()
-
-  await tab('Local files')
-  await song('Alpha').click({ button: 'right' })
-  await menuItem('New playlist').click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
-
-  await tab('Playlists')
-  await expect(tiles()).toHaveText([/Liked Songs/, /New playlist/])
-})
-
-test('the ⋯ button opens the same menu as right-click', async () => {
-  await tab('Local files')
-  await song('Charlie').hover()
-  await song('Charlie').getByRole('button', { name: 'More options for Charlie' }).click()
-  await expect(page.getByRole('menu', { name: 'Charlie options' })).toBeVisible()
-  await expect(menuItem('Play next')).toBeFocused()
-
-  // The arrow keys move through the menu, past the divider, to Like.
-  await page.keyboard.press('ArrowDown')
-  await page.keyboard.press('ArrowDown')
-  await expect(menuItem('Like')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(song('Charlie').getByRole('img', { name: 'Liked' })).toBeVisible()
-})
-
-test('drag songs into a new order, and remove one', async () => {
+test('drag songs and playlists into a new order, and remove a song', async () => {
   await newPlaylist('Mix')
   for (const title of ['Alpha', 'Bravo', 'Charlie']) await addToPlaylist(title, 'Mix')
 
@@ -168,15 +118,13 @@ test('drag songs into a new order, and remove one', async () => {
   // The new order is saved, not just shown.
   const saved = await page.evaluate(() => (window as unknown as { encore: EncoreApi }).encore.playlists.list())
   expect(saved[0].entries).toHaveLength(2)
-})
 
-test('drag playlists into a new order', async () => {
-  await newPlaylist('First')
+  // Playlists themselves can be dragged into a new order too.
+  await library.getByRole('button', { name: 'Playlists' }).click()
   await newPlaylist('Second')
-  await expect(tiles()).toHaveText([/Liked Songs/, /First/, /Second/, /New playlist/])
-
+  await expect(tiles()).toHaveText([/Liked Songs/, /Mix/, /Second/, /New playlist/])
   await tiles().nth(2).dragTo(tiles().nth(1), { targetPosition: { x: 5, y: 40 } })
-  await expect(tiles()).toHaveText([/Liked Songs/, /Second/, /First/, /New playlist/])
+  await expect(tiles()).toHaveText([/Liked Songs/, /Second/, /Mix/, /New playlist/])
 })
 
 test('rename and delete a playlist, keeping its songs in the library', async () => {

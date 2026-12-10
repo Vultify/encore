@@ -8,9 +8,8 @@ test('one notch of the wheel moves the volume a step and stops at the ends', () 
   expect(wheelVolume(0.02, false, 100)).toBe(0)
   expect(wheelVolume(0.3, false, -3)).toBe(0.35)
   expect(wheelVolume(0.5, false, 0)).toBeNull()
-})
 
-test('while muted, scrolling down stays silent and scrolling up unmutes from where the volume was', () => {
+  // While muted, scrolling down stays silent and scrolling up unmutes from where the volume was.
   expect(wheelVolume(0.6, true, 100)).toBeNull()
   expect(wheelVolume(0.6, true, -100)).toBe(0.65)
 })

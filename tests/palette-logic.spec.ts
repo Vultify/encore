@@ -26,24 +26,19 @@ const lightness = (hex: string): number => {
   return (Math.max(...values) + Math.min(...values)) / 2
 }
 
-test('a mostly red cover gives a red accent', () => {
-  const accent = pickAccent(image([[[200, 30, 40], 1]]), 'rgba')!
-  expect(isRed(accent)).toBe(true)
-})
-
-test('the vivid color wins over a bigger dull background', () => {
+test('the vivid color wins over a bigger dull background, read the right way round in either pixel order', () => {
+  expect(isRed(pickAccent(image([[[200, 30, 40], 1]]), 'rgba')!)).toBe(true)
   // Like the Good Apollo cover: mostly black, with a bold red mark.
-  const accent = pickAccent(image([[[10, 10, 12], 0.7], [[90, 90, 95], 0.15], [[210, 30, 45], 0.15]]), 'rgba')!
-  expect(isRed(accent)).toBe(true)
+  expect(isRed(pickAccent(image([[[10, 10, 12], 0.7], [[90, 90, 95], 0.15], [[210, 30, 45], 0.15]]), 'rgba')!)).toBe(true)
+  // The same pure red, stored blue first.
+  expect(isRed(pickAccent(new Uint8Array([40, 30, 200, 255, 40, 30, 200, 255]), 'bgra')!)).toBe(true)
 })
 
-test('tiny specks of color are ignored', () => {
-  expect(pickAccent(image([[[20, 20, 20], 0.98], [[40, 200, 60], 0.02]]), 'rgba')).toBeNull()
-})
-
-test('black, white, and grey covers give no accent, so teal stays', () => {
+test('grey covers, tiny specks of color, and see-through pixels give no accent, so teal stays', () => {
   expect(pickAccent(image([[[0, 0, 0], 0.5], [[255, 255, 255], 0.5]]), 'rgba')).toBeNull()
   expect(pickAccent(image([[[128, 128, 128], 1]]), 'rgba')).toBeNull()
+  expect(pickAccent(image([[[20, 20, 20], 0.98], [[40, 200, 60], 0.02]]), 'rgba')).toBeNull()
+  expect(pickAccent(new Uint8Array([200, 30, 40, 0, 200, 30, 40, 0]), 'rgba')).toBeNull()
 })
 
 test('dark colors are lifted so they read on the dark background', () => {
@@ -51,14 +46,4 @@ test('dark colors are lifted so they read on the dark background', () => {
   expect(lightness(accent)).toBeGreaterThanOrEqual(0.54)
   expect(hue(accent)).toBeGreaterThan(220)
   expect(hue(accent)).toBeLessThan(240)
-})
-
-test('blue, green, red, alpha pixels are read the right way round', () => {
-  // The same pure red, stored blue first.
-  const accent = pickAccent(new Uint8Array([40, 30, 200, 255, 40, 30, 200, 255]), 'bgra')!
-  expect(isRed(accent)).toBe(true)
-})
-
-test('see-through pixels are ignored', () => {
-  expect(pickAccent(new Uint8Array([200, 30, 40, 0, 200, 30, 40, 0]), 'rgba')).toBeNull()
 })

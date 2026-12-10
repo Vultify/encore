@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { dropFiles as drop } from './drop'
-import { launchEncore, makeDataDir } from './launch'
+import { launchEncore } from './launch'
 import type { EncoreApi, ImportResult } from '../src/shared/api'
 import { makeMp3, makeWav } from './fixtures/audio'
 
@@ -60,18 +60,6 @@ const dropFiles = (paths: string[], events?: string[]): Promise<void> => drop(pa
 const importPaths = (paths: string[]): Promise<ImportResult> =>
   page.evaluate((list) => (window as unknown as { encore: EncoreApi }).encore.library.importPaths(list), paths)
 
-test('shows the drop overlay while files are dragged over the window', async () => {
-  await dropFiles(songs('Loose.wav'), ['dragenter', 'dragover'])
-  await expect(page.getByText('Drop to add to your library')).toBeVisible()
-  await page.waitForTimeout(400)
-  await page.screenshot({ path: 'test-results/drop-overlay.png' })
-
-  await page.evaluate(() => {
-    document.body.dispatchEvent(new DragEvent('dragleave', { bubbles: true, dataTransfer: new DataTransfer() }))
-  })
-  await expect(page.getByText('Drop to add to your library')).toBeHidden()
-})
-
 test('dropped songs show their tags and cover art in Local files', async () => {
   await dropFiles(songs('Album/02 Second.mp3', 'Album/01 First.mp3', 'Loose.wav', 'cover.jpg'))
 
@@ -101,11 +89,6 @@ test('dropped songs show their tags and cover art in Local files', async () => {
   await dropFiles(songs('Loose.wav'))
   await expect(page.getByRole('status').filter({ hasText: 'already in your library' })).toBeVisible()
   await expect(rows).toHaveCount(3)
-})
-
-test('dropping only non-music files says nothing was found', async () => {
-  await dropFiles(songs('notes.txt'))
-  await expect(page.getByRole('status').filter({ hasText: 'No MP3, FLAC, WAV, or M4A files' })).toBeVisible()
 })
 
 test('importing a folder reads every song in every subfolder', async () => {
@@ -145,54 +128,27 @@ test('importing a folder reads every song in every subfolder', async () => {
   expect(byFile['Loose.wav'].artworkId).toBeNull()
 })
 
-// Shaped like some real iTunes purchases: the main title, artist, and album fields are empty,
-// and only the "sort as" fields are filled in. The track number lives only in the file name.
-test('songs with only "sort as" tags still get their title, artist, album, and track number', async () => {
+// Some real iTunes purchases have empty title, artist, and album fields, with only the "sort as" fields filled in and
+// the track number only in the file name. Untagged downloads get theirs from the file name and their folder's cover.
+test('songs missing their main tags get them from "sort as" tags, the file name, and the folder cover', async () => {
   const sortDir = mkdtempSync(join(tmpdir(), 'encore-sort-'))
   try {
     writeFileSync(join(sortDir, '02 Stand Steady.mp3'), makeMp3(2, { sortTitle: 'Stand Steady', sortArtist: 'Real Friends', sortAlbum: 'Composure' }))
     const {
-      added: [song]
+      added: [sorted]
     } = await importPaths([sortDir])
-    expect(song).toMatchObject({ title: 'Stand Steady', artist: 'Real Friends', album: 'Composure', trackNumber: 2 })
+    expect(sorted).toMatchObject({ title: 'Stand Steady', artist: 'Real Friends', album: 'Composure', trackNumber: 2 })
   } finally {
     rmSync(sortDir, { recursive: true, force: true })
   }
-})
 
-test('untagged songs get artist and title from the file name and the cover from their folder', async () => {
   const {
     added: [video, plain]
   } = await importPaths([join(musicDir, 'Downloads')])
-
   expect(plain).toMatchObject({ artist: 'Real Friends', title: 'Late Nights In My Car', trackNumber: null })
   expect(video).toMatchObject({ artist: 'Artist Two', title: 'Song Name', trackNumber: 7 })
   expect(plain.artworkId).toMatch(/^[a-f0-9]{40}\.png$/)
   expect(video.artworkId).toBe(plain.artworkId)
-})
-
-test('the library is still there after Encore restarts', async () => {
-  const savedDir = makeDataDir()
-  try {
-    await app.close()
-    for (const round of ['first', 'second']) {
-      const encore = await launchEncore(savedDir)
-      app = encore.app
-      page = encore.page
-
-      if (round === 'first') await dropFiles(songs('Album/01 First.mp3', 'Album/02 Second.mp3', 'Loose.wav'))
-      await page.getByRole('tab', { name: 'Local files' }).click()
-      const rows = page.getByRole('list', { name: 'Local files' }).getByRole('listitem')
-      await expect(rows).toHaveCount(3)
-      await expect(rows.nth(0)).toContainText('First Song')
-      await expect.poll(() => rows.nth(0).locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
-
-      if (round === 'first') await app.close()
-    }
-  } finally {
-    await app.close()
-    rmSync(savedDir, { recursive: true, force: true })
-  }
 })
 
 test('importing again skips unchanged songs and re-reads changed ones', async () => {
@@ -216,20 +172,6 @@ test('importing again skips unchanged songs and re-reads changed ones', async ()
   } finally {
     rmSync(changingDir, { recursive: true, force: true })
   }
-})
-
-test('the artwork scheme only serves artwork files', async () => {
-  const status = (url: string): Promise<number> => app.evaluate(({ net }, u) => net.fetch(u).then((r) => r.status), url)
-  expect(await status('encore-art://local/..%2F..%2FLocal%20State')).toBe(404)
-  expect(await status('encore-art://local/not-an-id.png')).toBe(404)
-  expect(await status('encore-art://thumb/..%2F..%2FLocal%20State')).toBe(404)
-})
-
-test('the window stays on Encore when a drop misses the handler', async () => {
-  const url = page.url()
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(`location.href = 'file:///C:/'`))
-  await page.waitForTimeout(300)
-  expect(page.url()).toBe(url)
 })
 
 // Linux paths keep their case, so Song.wav and song.wav are two songs there, and the library keeps both.

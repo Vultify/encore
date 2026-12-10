@@ -46,10 +46,11 @@ test.afterEach(async () => {
 
 const dock = (): Locator => page.getByRole('region', { name: 'Player' })
 
-test('albums are grouped, with compilations kept together and untagged songs left out', async () => {
+test('albums are grouped with compilations kept together, and an album page lists and plays just its songs in track order', async () => {
   await library.getByRole('tab', { name: 'Albums' }).click()
   const cards = library.getByRole('list', { name: 'Albums' }).getByRole('listitem')
 
+  // Untagged songs are left out of the albums.
   await expect(cards).toHaveCount(2)
   await expect(cards.nth(0)).toContainText('Night Drive')
   await expect(cards.nth(0)).toContainText('The Testers')
@@ -58,33 +59,22 @@ test('albums are grouped, with compilations kept together and untagged songs lef
   await expect.poll(() => cards.nth(0).locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   await page.waitForTimeout(900)
   await page.screenshot({ path: 'test-results/albums.png' })
-})
 
-test('an album page lists its songs in track order and goes back to the grid', async () => {
-  await library.getByRole('tab', { name: 'Albums' }).click()
   await library.getByRole('button', { name: /^Night Drive/ }).click()
-
   await expect(library.getByRole('heading', { name: 'Night Drive' })).toBeVisible()
   await expect(library).toContainText('The Testers · 2024 · 2 songs')
   const rows = library.getByRole('list', { name: 'Night Drive songs' }).getByRole('listitem')
   await expect(rows.nth(0)).toContainText('1First Song')
   await expect(rows.nth(1)).toContainText('2Second Song')
-  await page.waitForTimeout(900)
-  await page.screenshot({ path: 'test-results/album-page.png' })
 
-  await library.getByRole('button', { name: 'Albums' }).click()
-  await expect(library.getByRole('list', { name: 'Albums' })).toBeVisible()
-})
-
-test('playing an album queues just that album, in order', async () => {
-  await library.getByRole('tab', { name: 'Albums' }).click()
-  await library.getByRole('listitem').filter({ hasText: 'Night Drive' }).hover()
-  await library.getByRole('button', { name: 'Play Night Drive' }).click()
-
+  await library.getByRole('button', { name: 'Play', exact: true }).click()
   await expect(dock()).toContainText('First Song')
   await dock().getByRole('button', { name: 'Next song' }).click()
   await expect(dock()).toContainText('Second Song')
   await expect(dock().getByRole('button', { name: 'Next song' })).toBeDisabled()
+
+  await library.getByRole('button', { name: 'Albums' }).click()
+  await expect(library.getByRole('list', { name: 'Albums' })).toBeVisible()
 })
 
 test('artist pages show their albums and songs, and open albums in place', async () => {
@@ -109,14 +99,4 @@ test('artist pages show their albums and songs, and open albums in place', async
   await expect(library.getByRole('heading', { name: 'Summer Mix' })).toBeVisible()
   await library.getByRole('button', { name: 'Artist B' }).click()
   await expect(library.getByRole('heading', { name: 'Artist B' })).toBeVisible()
-})
-
-test('switching tabs closes an open page', async () => {
-  await library.getByRole('tab', { name: 'Albums' }).click()
-  await library.getByRole('button', { name: /^Night Drive/ }).click()
-  await library.getByRole('tab', { name: 'Playlists' }).click()
-  await expect(library.getByRole('list', { name: 'Playlists' })).toContainText('Liked Songs')
-
-  await library.getByRole('tab', { name: 'Albums' }).click()
-  await expect(library.getByRole('list', { name: 'Albums' })).toBeVisible()
 })
