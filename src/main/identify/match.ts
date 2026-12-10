@@ -124,11 +124,37 @@ export function rankCandidates<T extends MatchCandidate>(song: SongClues, candid
 
 export const sameArtist = (local: string, other: string): boolean => normalize(local) === normalize(other)
 
+// Joins between artists in a credit like "Rarin & Lil Story", "A, B", "A x B", or "A feat. B".
+const ARTIST_JOIN = /\s*[&,/]\s*|\s+(?:x|feat\.?|ft\.?|featuring)\s+/i
+
+// The whole credit first, then each artist in it. Apple only knows artists by their own names, so a song credited
+// to two artists is found through either one's song list. The whole credit stays first because some acts have a
+// join in their own name, like "Simon & Garfunkel".
+// The whole credit is always kept, even one that's all symbols like "!!!".
+export function creditedArtists(credit: string): string[] {
+  const whole = credit.trim()
+  const names = new Map([[normalize(whole), whole]])
+  for (const name of whole.split(ARTIST_JOIN).map((part) => part.trim())) {
+    const key = normalize(name)
+    if (key && !names.has(key)) names.set(key, name)
+  }
+  return [...names.values()]
+}
+
 // A release that's the artist's own album, not a compilation, soundtrack, single, or EP.
 export function looksOriginal(candidate: MatchCandidate): boolean {
   const album = normalize(candidate.album ?? '')
   const creditedToSomeoneElse = candidate.albumArtist !== null && !sameArtist(candidate.albumArtist, candidate.artist)
   return Boolean(album) && !creditedToSomeoneElse && !COMPILATION.test(album) && !/ (single|ep)$/.test(album)
+}
+
+// Whether a song from one artist's own list fits a credit that names several artists. It has to be a
+// collaboration itself, or name one of the other artists in its title. Otherwise splitting a band like
+// "Earth, Wind & Fire" could offer a same-named song by an unrelated band called "Fire".
+export function sharedWithOthers(candidate: MatchCandidate, others: string[]): boolean {
+  if (creditedArtists(candidate.artist).length > 1) return true
+  const title = ` ${normalize(candidate.title)} `
+  return others.some((name) => normalize(name) && title.includes(` ${normalize(name)} `))
 }
 
 // Apple's song search misses some albums. When the best result is a compilation or not a near-perfect fit,
