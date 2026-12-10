@@ -17,8 +17,8 @@ test.afterEach(async () => {
   temp.removeAll()
 })
 
-async function open(dataDir?: string, env: Record<string, string> = {}): Promise<void> {
-  ;({ app, page } = await launchEncore(dataDir, env))
+async function open(dataDir?: string, env: Record<string, string> = {}, args: string[] = []): Promise<void> {
+  ;({ app, page } = await launchEncore(dataDir, env, args))
 }
 
 async function openSettings(): Promise<Locator> {
@@ -45,8 +45,9 @@ const pickFolder = (folder: string): Promise<void> =>
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog
   }, folder)
 
-// What the Motion setting's first choice is called on this system.
+// What the Motion setting's first choice and the startup switch are called on this system.
 const MATCH_SYSTEM = onWindows ? 'Match Windows' : 'Match system'
+const START_AT_SIGN_IN = onWindows ? 'Start with Windows' : 'Start when you sign in'
 
 const localFiles = (): Locator => page.getByRole('list', { name: 'Local files' }).getByRole('listitem')
 
@@ -272,4 +273,17 @@ test('with Identify new songs automatically on, new songs are looked up without 
   } finally {
     await lookup.close()
   }
+})
+
+test('Start at sign-in waits for the installed app, and a sign-in start stays in the tray', async () => {
+  await open()
+  const settings = await openSettings()
+  await expect(settings.getByRole('switch', { name: START_AT_SIGN_IN })).toBeDisabled()
+  await expect(settings).toContainText('This works once Encore is installed.')
+  await app.close()
+
+  await open(undefined, {}, ['--hidden'])
+  await page.waitForLoadState('load')
+  await page.waitForTimeout(800)
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(false)
 })

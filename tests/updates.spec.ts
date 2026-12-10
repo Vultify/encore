@@ -142,3 +142,21 @@ test('with automatic checks off, Encore only checks when asked', async () => {
   await expect(gear()).toHaveAccessibleName('Settings, update available')
   expect(server.requests).toContain(`/${FEED}`)
 })
+
+test('a new version found while Encore is in the tray waits to be announced until the window opens', async () => {
+  const cache = temp.make('encore-cache-')
+  server = await startUpdateServer(temp.make('encore-feed-'), { version: '99.0.0' })
+  ;({ app, page } = await launchEncore(undefined, { ...updaterEnv(cache), ENCORE_UPDATE_CONFIG: server.configPath }, ['--hidden']))
+
+  await expect(gear()).toHaveAccessibleName('Settings, update available')
+  await page.waitForTimeout(1000)
+  const notice = page.getByRole('status').filter({ hasText: 'Encore 99.0.0 is out' })
+  await expect(notice).toHaveCount(0)
+
+  await app.evaluate(({ BrowserWindow }) => {
+    const [win] = BrowserWindow.getAllWindows()
+    win.show()
+    win.focus()
+  })
+  await expect(notice).toBeVisible()
+})
