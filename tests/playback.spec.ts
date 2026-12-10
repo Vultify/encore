@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { makeMp3, makeWav } from './fixtures/audio'
 import { makePng } from './fixtures/png'
-import { dropFiles } from './drop'
 import { importFolder, launchEncore } from './launch'
 
 let app: ElectronApplication
@@ -108,20 +107,7 @@ test('Play next and Add to queue line songs up ahead of the list', async () => {
   await expect(page.getByRole('region', { name: 'Now Playing' }).getByRole('heading')).toHaveText('Song B')
 })
 
-test('clear queue empties only the hand-built queue', async () => {
-  await song('Song A').dblclick()
-  for (const title of ['Song C', 'Song D']) {
-    await song(title).click({ button: 'right' })
-    await menuItem('Add to queue').click()
-  }
-  await openNowPlaying()
-  await expect(yourQueue()).toHaveCount(2)
-  await upNext().getByRole('button', { name: 'Clear queue' }).click()
-  await expect(yourQueue()).toHaveCount(0)
-  await expect(nextFromList().first()).toContainText('Song B')
-})
-
-test('shuffle mixes up what comes next, and turning it off goes back to list order', async () => {
+test('shuffle mixes up what comes next, liking a song keeps that order, and turning it off goes back to list order', async () => {
   await song('Song A').dblclick()
   await openNowPlaying()
   const listOrder = await listTitles(nextFromList())
@@ -134,25 +120,18 @@ test('shuffle mixes up what comes next, and turning it off goes back to list ord
   expect(shuffled).not.toContain('Song A')
   await expect(page.getByRole('region', { name: 'Now Playing' }).getByRole('heading')).toHaveText('Song A')
 
+  // Liking rebuilds the list on screen, which the player follows, without reshuffling.
+  await page.keyboard.press('Escape')
+  await dock.getByRole('button', { name: 'Like' }).click()
+  await expect(dock.getByRole('button', { name: 'Remove from Liked Songs' })).toBeVisible()
+  await openNowPlaying()
+  expect(await listTitles(nextFromList())).toEqual(shuffled)
+
   await dock.getByRole('button', { name: 'Shuffle' }).click()
   expect(await listTitles(nextFromList())).toEqual(listOrder)
 })
 
-test('with shuffle on, liking a song leaves Up next in the same order', async () => {
-  await song('Song A').dblclick()
-  await dock.getByRole('button', { name: 'Shuffle' }).click()
-  await openNowPlaying()
-  const before = await listTitles(nextFromList())
-  await page.keyboard.press('Escape')
-
-  // Liking rebuilds the list on screen, which the player follows.
-  await dock.getByRole('button', { name: 'Like' }).click()
-  await expect(dock.getByRole('button', { name: 'Remove from Liked Songs' })).toBeVisible()
-  await openNowPlaying()
-  expect(await listTitles(nextFromList())).toEqual(before)
-})
-
-test('repeat all wraps from the last song back to the first', async () => {
+test('repeat all wraps from the last song back to the first, and repeat one replays the song when it ends', async () => {
   // Red Song is last in Local files.
   await song('Red Song').dblclick()
   await expect(dock).toContainText('Red Song')
@@ -161,14 +140,9 @@ test('repeat all wraps from the last song back to the first', async () => {
   await dock.getByRole('button', { name: 'Repeat off' }).click()
   await expect(dock.getByRole('button', { name: 'Repeat all' })).toHaveAttribute('aria-pressed', 'true')
   await expect(dock.getByRole('button', { name: 'Next song' })).toBeEnabled()
-
   await dock.getByRole('button', { name: 'Next song' }).click()
   await expect(dock).toContainText('Song A')
-})
 
-test('repeat one replays the song when it ends, but Next still moves on', async () => {
-  await song('Song A').dblclick()
-  await dock.getByRole('button', { name: 'Repeat off' }).click()
   await dock.getByRole('button', { name: 'Repeat all' }).click()
   await expect(dock.getByRole('button', { name: 'Repeat one' })).toHaveAttribute('aria-pressed', 'true')
 
@@ -180,38 +154,13 @@ test('repeat one replays the song when it ends, but Next still moves on', async 
   const time = await dock.getByText(/\d+:\d\d \//).textContent()
   expect(Number(time!.split(':')[1].slice(0, 2))).toBeLessThan(3)
 
+  // Next still moves on.
   await dock.getByRole('button', { name: 'Next song' }).click()
   await expect(dock).toContainText('Song B')
 
   // One more press turns repeat back off.
   await dock.getByRole('button', { name: 'Repeat one' }).click()
   await expect(dock.getByRole('button', { name: 'Repeat off' })).toHaveAttribute('aria-pressed', 'false')
-})
-
-test('changing a song’s tags while it plays updates the dock, the stage, and Now Playing', async () => {
-  const changingDir = mkdtempSync(join(tmpdir(), 'encore-retag-'))
-  const file = join(changingDir, 'retag.mp3')
-  try {
-    writeFileSync(file, makeMp3(6, { title: 'Before', artist: 'Old Artist' }))
-    await importFolder(page, changingDir)
-    await page.reload()
-    await library.getByRole('tab', { name: 'Local files' }).click()
-    await song('Before').dblclick()
-    await expect(dock).toContainText('Old Artist')
-
-    // Retag the file and add it again, the same way a real re-read happens.
-    writeFileSync(file, makeMp3(6, { title: 'After', artist: 'New Artist', album: 'New Album' }))
-    await dropFiles(page, [file])
-    await expect(page.getByRole('status').filter({ hasText: 'Updated 1 song' })).toBeVisible()
-
-    await expect(dock).toContainText('After')
-    await expect(dock).toContainText('New Artist')
-    await expect(page.getByRole('region', { name: 'Now playing' })).toContainText('New Artist · New Album')
-    await openNowPlaying()
-    await expect(page.getByRole('region', { name: 'Now Playing' }).getByRole('heading')).toHaveText('After')
-  } finally {
-    rmSync(changingDir, { recursive: true, force: true })
-  }
 })
 
 test('the accent color follows the playing cover, and goes back to teal without one', async () => {

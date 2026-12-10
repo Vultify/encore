@@ -5,25 +5,14 @@ import { basename, join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { findAudioFiles } from '../src/main/library/scan'
 
-test('songs in nested folders are found, and other files are left out', async () => {
+test("songs in nested folders are found, leaving out other files and a drive's Recycle Bin and system folders", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'encore-scan-'))
   try {
     mkdirSync(join(dir, 'Artist', 'Album'), { recursive: true })
     writeFileSync(join(dir, 'Artist', 'Album', 'one.flac'), '')
     writeFileSync(join(dir, 'Artist', 'Album', 'cover.jpg'), '')
     writeFileSync(join(dir, 'two.MP3'), '')
-    expect((await findAudioFiles([dir])).map((file) => [basename(file.path), file.format])).toEqual([
-      ['one.flac', 'flac'],
-      ['two.MP3', 'mp3']
-    ])
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
-test("a drive's Recycle Bin and system folders are left out, but other folders starting with $ aren't", async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'encore-scan-'))
-  try {
+    // Folders starting with $ are only left out when they're the Recycle Bin.
     for (const [folder, file] of [
       [join('$RECYCLE.BIN', 'S-1-5-21'), '$R1A2B3C.mp3'],
       ['System Volume Information', 'kept.mp3'],
@@ -32,7 +21,12 @@ test("a drive's Recycle Bin and system folders are left out, but other folders s
       mkdirSync(join(dir, folder), { recursive: true })
       writeFileSync(join(dir, folder, file), '')
     }
-    expect((await findAudioFiles([dir])).map((file) => basename(file.path))).toEqual(['Paris.mp3'])
+    const found = (await findAudioFiles([dir])).map((file) => [basename(file.path), file.format])
+    expect(found.sort()).toEqual([
+      ['Paris.mp3', 'mp3'],
+      ['one.flac', 'flac'],
+      ['two.MP3', 'mp3']
+    ])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

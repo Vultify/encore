@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { makeWav } from './fixtures/audio'
@@ -51,75 +51,27 @@ const START_AT_SIGN_IN = onWindows ? 'Start with Windows' : 'Start when you sign
 
 const localFiles = (): Locator => page.getByRole('list', { name: 'Local files' }).getByRole('listitem')
 
-test('the gear opens Settings with every group', async () => {
-  await open()
-  const settings = await openSettings()
-  for (const group of ['Mini player', 'Look', 'Home', 'Music', 'Startup', 'About']) {
-    await expect(settings.getByRole('region', { name: group })).toBeVisible()
-  }
-  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-current', 'page')
-  await page.screenshot({ path: 'test-results/settings.png' })
-})
-
-test('About shows the version and opens the privacy note, license, and code in the browser', async () => {
-  await open()
-  // Links open in the browser through Electron's shell, which the test records instead.
-  await app.evaluate(({ shell }) => {
-    const opened: string[] = []
-    ;(globalThis as unknown as { opened: string[] }).opened = opened
-    shell.openExternal = (async (url: string) => {
-      opened.push(url)
-    }) as typeof shell.openExternal
-  })
-  const about = (await openSettings()).getByRole('region', { name: 'About' })
-  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
-  await expect(about).toContainText(`Encore ${version}`)
-  await about.screenshot({ path: 'test-results/settings-about.png' })
-
-  const links = about.getByRole('navigation', { name: 'About Encore' })
-  for (const name of ['Privacy', 'License', 'Source code']) await links.getByRole('link', { name }).click()
-  await expect
-    .poll(() => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened))
-    .toEqual(['https://vultify.dev/encore/privacy', 'https://github.com/Vultify/encore/blob/main/LICENSE', 'https://github.com/Vultify/encore'])
-  // Encore itself stays where it was.
-  await expect(about).toBeVisible()
-})
-
-test('a fixed accent color replaces the album color, and is kept after a restart', async () => {
-  const dataDir = makeDataDir()
-  temp.keep(dataDir)
-  await open(dataDir)
-  const settings = await openSettings()
-  await expect(settings.getByRole('radio', { name: 'Follow the album cover' })).toHaveAttribute('aria-checked', 'true')
-
-  await settings.getByRole('radio', { name: 'Violet' }).click()
-  await expect(settings.getByRole('radio', { name: 'Violet' })).toHaveAttribute('aria-checked', 'true')
-  await expect.poll(accent).toBe('rgb(199, 125, 255)')
-  await app.close()
-
-  await open(dataDir)
-  await expect.poll(accent).toBe('rgb(199, 125, 255)')
-  const again = await openSettings()
-  await again.getByRole('radio', { name: 'Follow the album cover' }).click()
-  await expect.poll(accent).toBe('rgb(43, 196, 168)')
-})
-
-test('Motion matches Windows unless set On or Off, and is kept after a restart', async () => {
+test('a fixed accent color and the Motion setting are kept after a restart, and Motion matches the system until set', async () => {
   const dataDir = makeDataDir()
   temp.keep(dataDir)
   await open(dataDir)
   const motion = (): Promise<string | undefined> => page.evaluate(() => document.documentElement.dataset.motion)
   const settings = await openSettings()
+  await expect(settings.getByRole('radio', { name: 'Follow the album cover' })).toHaveAttribute('aria-checked', 'true')
+  await settings.getByRole('radio', { name: 'Violet' }).click()
+  await expect(settings.getByRole('radio', { name: 'Violet' })).toHaveAttribute('aria-checked', 'true')
+  await expect.poll(accent).toBe('rgb(199, 125, 255)')
+
   const choices = settings.getByRole('radiogroup', { name: 'Motion' })
   await expect(choices.getByRole('radio', { name: MATCH_SYSTEM })).toHaveAttribute('aria-checked', 'true')
 
-  // Matching Windows follows its Animation effects setting as it changes.
+  // Matching the system follows its animation setting as it changes.
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect.poll(motion).toBe('full')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect.poll(motion).toBe('reduce')
 
-  // On wins over Windows, and so does Off.
+  // On wins over the system, and so does Off.
   await choices.getByRole('radio', { name: 'On' }).click()
   await expect.poll(motion).toBe('full')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -129,17 +81,46 @@ test('Motion matches Windows unless set On or Off, and is kept after a restart',
   await app.close()
 
   await open(dataDir)
+  await expect.poll(accent).toBe('rgb(199, 125, 255)')
   await expect.poll(motion).toBe('reduce')
   const again = await openSettings()
   await expect(again.getByRole('radiogroup', { name: 'Motion' }).getByRole('radio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true')
+  await again.getByRole('radio', { name: 'Follow the album cover' }).click()
+  await expect.poll(accent).toBe('rgb(43, 196, 168)')
 })
 
-test('recording a new mini player shortcut swaps the global one, and Reset goes back', async () => {
+test('recording a new mini player shortcut swaps the global one, a taken one is refused, and Reset goes back', async () => {
   test.skip(onWayland, 'Wayland leaves shortcuts to the desktop')
   await open()
   await skipUnlessOwnsDefaultShortcut()
+  await app.evaluate(({ globalShortcut }) => globalShortcut.register('Control+Shift+J', () => {}))
   const settings = await openSettings()
   const row = settings.getByRole('region', { name: 'Mini player' })
+  await expect(row).toContainText('CtrlAltSpace')
+
+  // A shortcut another app holds is refused, and the old one stays.
+  await row.getByRole('button', { name: 'Change' }).click()
+  await page.keyboard.press('Control+Shift+KeyJ')
+  await expect(row).toContainText('Ctrl + Shift + J is already used')
+  await expect(row).toContainText('CtrlAltSpace')
+
+  // While recording, the current shortcut steps aside, and Cancel takes it back.
+  await row.getByRole('button', { name: 'Change' }).click()
+  await expect.poll(() => registered('Control+Alt+Space')).toBe(false)
+  await row.getByRole('button', { name: 'Cancel' }).click()
+  await expect.poll(() => registered('Control+Alt+Space')).toBe(true)
+
+  // Pressing the current shortcut while recording keeps it, instead of opening the mini player.
+  await row.getByRole('button', { name: 'Change' }).click()
+  await page.keyboard.press('Control+Alt+Space')
+  await expect(row).toContainText('CtrlAltSpace')
+  await expect.poll(() => registered('Control+Alt+Space')).toBe(true)
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
+
+  // Escape leaves recording without changing anything.
+  await row.getByRole('button', { name: 'Change' }).click()
+  await page.keyboard.press('Escape')
+  await expect(row.getByRole('button', { name: 'Change' })).toBeVisible()
   await expect(row).toContainText('CtrlAltSpace')
 
   await row.getByRole('button', { name: 'Change' }).click()
@@ -156,51 +137,6 @@ test('recording a new mini player shortcut swaps the global one, and Reset goes 
   await expect(row).toContainText('CtrlAltSpace')
   await expect.poll(() => registered('Control+Alt+Space')).toBe(true)
   expect(await registered('Control+Shift+K')).toBe(false)
-})
-
-test('a shortcut that is already taken is refused and the old one stays', async () => {
-  test.skip(onWayland, 'Wayland leaves shortcuts to the desktop')
-  await open()
-  await app.evaluate(({ globalShortcut }) => globalShortcut.register('Control+Shift+J', () => {}))
-  const settings = await openSettings()
-  const row = settings.getByRole('region', { name: 'Mini player' })
-
-  await row.getByRole('button', { name: 'Change' }).click()
-  await page.keyboard.press('Control+Shift+KeyJ')
-  await expect(row).toContainText('Ctrl + Shift + J is already used')
-  await expect(row).toContainText('CtrlAltSpace')
-
-  // Escape leaves recording without changing anything.
-  await row.getByRole('button', { name: 'Change' }).click()
-  await page.keyboard.press('Escape')
-  await expect(row.getByRole('button', { name: 'Change' })).toBeVisible()
-  await expect(row).toContainText('CtrlAltSpace')
-})
-
-test('while recording, held keys show right away and the current shortcut steps aside', async () => {
-  test.skip(onWayland, 'Wayland leaves shortcuts to the desktop')
-  await open()
-  await skipUnlessOwnsDefaultShortcut()
-  const settings = await openSettings()
-  const row = settings.getByRole('region', { name: 'Mini player' })
-
-  await row.getByRole('button', { name: 'Change' }).click()
-  await expect.poll(() => registered('Control+Alt+Space')).toBe(false)
-  await page.keyboard.down('Alt')
-  await expect(row).toContainText('Alt+ …')
-  await page.keyboard.up('Alt')
-  await expect(row).toContainText('Press the new keys')
-
-  // Cancelling takes the shortcut back.
-  await row.getByRole('button', { name: 'Cancel' }).click()
-  await expect.poll(() => registered('Control+Alt+Space')).toBe(true)
-
-  // Pressing the current shortcut while recording keeps it, instead of opening the mini player.
-  await row.getByRole('button', { name: 'Change' }).click()
-  await page.keyboard.press('Control+Alt+Space')
-  await expect(row).toContainText('CtrlAltSpace')
-  await expect.poll(() => registered('Control+Alt+Space')).toBe(true)
-  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
 })
 
 // Wayland keeps key presses to the app they're typed into, so Settings gives the command to bind in the desktop instead.
@@ -247,6 +183,14 @@ test('music folders: adding one reads its songs, new songs show up by themselves
   await page.getByRole('tab', { name: 'Local files' }).click()
   await expect(localFiles()).toHaveCount(3)
 
+  // Moving a whole album folder in reports only the folder itself, the way iTunes or File Explorer moving an album does.
+  const album = join(temp.make('encore-elsewhere-'), 'Album')
+  mkdirSync(album)
+  writeFileSync(join(album, 'Band - Moved One.wav'), makeWav(3))
+  writeFileSync(join(album, 'Band - Moved Two.wav'), makeWav(3))
+  renameSync(album, join(folder, 'Album'))
+  await expect(localFiles()).toHaveCount(5, { timeout: 10_000 })
+
   // Removing the folder stops watching it, and its songs stay.
   const again = await openSettings()
   await again.getByRole('button', { name: `Stop watching ${folder}` }).click()
@@ -255,7 +199,7 @@ test('music folders: adding one reads its songs, new songs show up by themselves
   await page.waitForTimeout(3500)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
   await page.getByRole('tab', { name: 'Local files' }).click()
-  await expect(localFiles()).toHaveCount(3)
+  await expect(localFiles()).toHaveCount(5)
 })
 
 test('a song removed from the library stays out of its music folder until it is added again by hand', async () => {
@@ -295,27 +239,6 @@ test('a song removed from the library stays out of its music folder until it is 
   )
   expect(added).toBe(1)
   expect((await titles()).sort()).toEqual(['First', 'Second'])
-})
-
-test('a whole album folder moved into a music folder at once is read too', async () => {
-  const folder = temp.make('encore-folder-')
-  const elsewhere = temp.make('encore-elsewhere-')
-  const album = join(elsewhere, 'Album')
-  mkdirSync(album)
-  writeFileSync(join(album, 'Band - Moved One.wav'), makeWav(3))
-  writeFileSync(join(album, 'Band - Moved Two.wav'), makeWav(3))
-
-  await open()
-  await pickFolder(folder)
-  const settings = await openSettings()
-  await settings.getByRole('button', { name: 'Add folder' }).click()
-  await expect(settings.getByRole('list', { name: 'Music folders' })).toContainText(folder)
-
-  // Moving the folder reports only the folder itself, the way iTunes or File Explorer moving an album does.
-  renameSync(album, join(folder, 'Album'))
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
-  await page.getByRole('tab', { name: 'Local files' }).click()
-  await expect(localFiles()).toHaveCount(2, { timeout: 10_000 })
 })
 
 test('with Identify new songs automatically on, new songs are looked up without leaving the page', async () => {

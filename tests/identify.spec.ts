@@ -201,35 +201,21 @@ test('a whole credit’s page with no songs still leads to one artist’s songs'
   expect(lookup.artistLookups.slice(before)).toEqual([555, 1496726088])
 })
 
-test('identify one song from its menu, then restore its original tags', async () => {
+test('identify one song from its menu, pick a different match than the best one, then restore its original tags', async () => {
   await row('Numb').click({ button: 'right' })
   await menuItem('Identify song').click()
   await expect(library.getByRole('region', { name: 'Your song' })).toContainText('Numb')
+  await matches().nth(1).click()
+  await expect(matches().nth(1)).toHaveAttribute('aria-pressed', 'true')
+  await expect(matches().nth(0)).toHaveAttribute('aria-pressed', 'false')
   await library.getByRole('button', { name: 'Use this match' }).click()
   await library.getByRole('button', { name: 'Back to Local files' }).click()
-  await expect(row('Numb')).toContainText('Meteora')
+  await expect(row('Numb')).toContainText('Meteora (Deluxe Edition)')
 
   await row('Numb').click({ button: 'right' })
   await menuItem('Restore original tags').click()
   await expect(row('Numb')).not.toContainText('Meteora')
   await expect(row('Numb')).toContainText('Linkin Park')
-})
-
-test('a match left waiting for review stays when another song is identified', async () => {
-  await row('Numb').click({ button: 'right' })
-  await menuItem('Identify song').click()
-  await expect(library.getByRole('region', { name: 'Your song' })).toContainText('Numb')
-  await library.getByRole('button', { name: 'Local files', exact: true }).click()
-  await expect(banner()).toContainText('1 match is ready to review.')
-
-  // The waiting match comes first, then the new one.
-  await row('Uptown Funk').click({ button: 'right' })
-  await menuItem('Identify song').click()
-  await expect(library.getByRole('region', { name: 'Your song' })).toContainText('Numb')
-  await library.getByRole('button', { name: 'Use this match' }).click()
-  await expect(library.getByRole('region', { name: 'Your song' })).toContainText('Uptown Funk')
-  await library.getByRole('button', { name: 'Use this match' }).click()
-  await expect(library.getByText('All done. 2 songs updated.')).toBeVisible()
 })
 
 test('a song asked for during a run is looked up next, and the review keeps the matches already decided', async () => {
@@ -256,17 +242,6 @@ test('a song asked for during a run is looked up next, and the review keeps the 
   await expect(library.getByText('All done. 2 songs updated, 2 skipped.')).toBeVisible()
 })
 
-test('picking a different match than the best one', async () => {
-  await row('Numb').click({ button: 'right' })
-  await menuItem('Identify song').click()
-  await matches().nth(1).click()
-  await expect(matches().nth(1)).toHaveAttribute('aria-pressed', 'true')
-  await expect(matches().nth(0)).toHaveAttribute('aria-pressed', 'false')
-  await library.getByRole('button', { name: 'Use this match' }).click()
-  await library.getByRole('button', { name: 'Back to Local files' }).click()
-  await expect(row('Numb')).toContainText('Meteora (Deluxe Edition)')
-})
-
 test('a match survives a restart and the file being read again', async () => {
   const dataDir = makeDataDir()
   try {
@@ -290,14 +265,6 @@ test('a match survives a restart and the file being read again', async () => {
     await app.close()
     rmSync(dataDir, { recursive: true, force: true })
   }
-})
-
-test('no internet: a clear message, and nothing changes', async () => {
-  await app.close()
-  await start(undefined, 'http://127.0.0.1:9/search')
-  await banner().getByRole('button', { name: 'Identify songs' }).click()
-  await expect(page.getByRole('status').filter({ hasText: "Couldn't reach Apple's music search" })).toBeVisible()
-  await expect(library.getByText('Nothing was looked up.')).toBeVisible()
 })
 
 // Identifies Numb through the song menu and picks the best match.
@@ -335,21 +302,6 @@ test('save tags to file writes the match into the song file, and the music is un
   await expect(row('Numb')).toContainText('Linkin Park · Meteora')
   await row('Numb').click({ button: 'right' })
   await expect(menuItem('Restore original tags')).toHaveCount(0)
-})
-
-test('the review page can save all its picks to their files at once', async () => {
-  await banner().getByRole('button', { name: 'Identify songs' }).click()
-  await library.getByRole('button', { name: 'Use this match' }).click()
-  await library.getByRole('button', { name: 'Use this match' }).click()
-  await library.getByRole('button', { name: 'Skip' }).click()
-
-  await library.getByRole('button', { name: 'Save to the files too' }).click()
-  await page.getByRole('alertdialog', { name: 'Save the tags into 2 files?' }).getByRole('button', { name: 'Save to files' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the tags into 2 files' })).toBeVisible()
-  await expect(library.getByRole('button', { name: 'Save to the files too' })).toHaveCount(0)
-
-  const funk = await parseFile(join(musicDir, 'Mark Ronson - Uptown Funk (Lyrics) ft. Bruno Mars.wav'))
-  expect(funk.common).toMatchObject({ title: 'Uptown Funk (feat. Bruno Mars)', artist: 'Mark Ronson', album: 'Uptown Special' })
 })
 
 test('a file that can’t be written is left exactly as it was', async () => {

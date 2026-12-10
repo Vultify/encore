@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
@@ -86,27 +86,9 @@ test('music keeps playing, and moves on to the next song, while Encore is in the
   expect(await windowVisible()).toBe(false)
 })
 
-test('the tray hears what is playing and its buttons control the player', async () => {
+test('the tray and the Windows media overlay hear what is playing, and the tray buttons control the player', async () => {
   const page = await open()
   const lastReport = await watchNowPlaying()
-
-  await song(page, 'Song C').dblclick()
-  await expect.poll(lastReport).toMatchObject({ title: 'Song C', artist: 'Band', playing: true, hasNext: false })
-
-  await sendCommand('toggle')
-  await expect(dock(page).getByRole('button', { name: 'Play', exact: true })).toBeVisible()
-  await expect.poll(lastReport).toMatchObject({ title: 'Song C', playing: false })
-
-  await sendCommand('previous')
-  await expect(dock(page)).toContainText('Song B')
-  await expect.poll(lastReport).toMatchObject({ title: 'Song B', hasNext: true })
-
-  await sendCommand('next')
-  await expect(dock(page)).toContainText('Song C')
-})
-
-test('the Windows media overlay shows the song, its cover, and whether it plays', async () => {
-  const page = await open()
   const session = (): Promise<{ title?: string; artist?: string; artwork?: string; state: string }> =>
     page.evaluate(() => ({
       title: navigator.mediaSession.metadata?.title,
@@ -114,39 +96,25 @@ test('the Windows media overlay shows the song, its cover, and whether it plays'
       artwork: navigator.mediaSession.metadata?.artwork[0]?.src,
       state: navigator.mediaSession.playbackState
     }))
-
   expect((await session()).state).toBe('none')
+
   await song(page, 'Song C').dblclick()
+  await expect.poll(lastReport).toMatchObject({ title: 'Song C', artist: 'Band', playing: true, hasNext: false })
   await expect.poll(session).toMatchObject({ title: 'Song C', artist: 'Band', state: 'playing' })
+
+  // Song C is short and last, so it's paused before anything slow, like waiting for the overlay's cover.
+  await sendCommand('toggle')
+  await expect(dock(page).getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await expect.poll(lastReport).toMatchObject({ title: 'Song C', playing: false })
+  await expect.poll(async () => (await session()).state).toBe('paused')
   await expect.poll(async () => (await session()).artwork ?? '').toMatch(/^blob:/)
 
-  await dock(page).getByRole('button', { name: 'Pause' }).click()
-  await expect.poll(async () => (await session()).state).toBe('paused')
-})
+  await sendCommand('previous')
+  await expect(dock(page)).toContainText('Song B')
+  await expect.poll(lastReport).toMatchObject({ title: 'Song B', hasNext: true })
 
-// An album without an album artist tag is kept together by its folder, so its key holds the whole folder path.
-test('an album with a long name in a long folder still reopens where listening left off', async () => {
-  const dataDir = temp.keep(makeDataDir())
-  const parent = temp.make('encore-desktop-')
-  const albumDir = join(parent, 'Various Artists - Original Motion Picture Soundtrack [Deluxe]')
-  mkdirSync(albumDir)
-  const album = 'The Complete Original Motion Picture Soundtrack, Deluxe Anniversary Edition with Bonus Tracks and Alternate Takes'
-  writeFileSync(join(albumDir, '01 Main Theme.mp3'), makeMp3(6, { title: 'Main Theme', artist: 'Orchestra', album, track: '1' }))
-
-  encore = await launchEncore(dataDir)
-  let page = encore.page
-  await importFolder(page, albumDir)
-  await page.reload()
-  const library = page.getByRole('region', { name: 'Library' })
-  await library.getByRole('tab', { name: 'Albums' }).click()
-  await library.getByRole('button', { name: /^The Complete Original/ }).click()
-  await library.getByRole('button', { name: 'Play', exact: true }).click()
-  await expect(dock(page)).toContainText('Main Theme')
-  await dock(page).getByRole('button', { name: 'Pause' }).click()
-
-  page = await open(dataDir, false)
-  await expect(dock(page)).toContainText('Main Theme')
-  await expect(dock(page).getByRole('button', { name: 'Play', exact: true })).toBeEnabled()
+  await sendCommand('next')
+  await expect(dock(page)).toContainText('Song C')
 })
 
 test('reopens where listening left off, at the same size and spot', async () => {

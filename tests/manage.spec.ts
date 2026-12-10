@@ -44,7 +44,7 @@ async function removeFromLibrary(title: string): Promise<Locator> {
   return page.getByRole('alertdialog', { name: `Remove ${title} from your library?` })
 }
 
-test('remove from library takes the song out of Encore and its playlists, but leaves the file', async () => {
+test('remove from library takes the song out of Encore and its playlists, leaves the file, and lets it finish playing', async () => {
   await page.evaluate(async () => {
     const { encore } = window as unknown as { encore: EncoreApi }
     const alpha = (await encore.library.getTracks()).find((track) => track.title === 'Alpha')!
@@ -53,7 +53,6 @@ test('remove from library takes the song out of Encore and its playlists, but le
   })
   await page.reload()
   await library.getByRole('tab', { name: 'Local files' }).click()
-
   // Cancel leaves everything alone.
   const dialog = await removeFromLibrary('Alpha')
   await page.waitForTimeout(300)
@@ -61,10 +60,19 @@ test('remove from library takes the song out of Encore and its playlists, but le
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(song('Alpha')).toBeVisible()
 
+  await song('Alpha').dblclick()
+  const dock = page.getByRole('region', { name: 'Player' })
+  await expect(dock).toContainText('Alpha')
   await (await removeFromLibrary('Alpha')).getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Removed Alpha from your library' })).toBeVisible()
   await expect(library.getByRole('listitem')).toHaveText([/Bravo/, /Charlie/])
   expect(existsSync(songPath('Alpha'))).toBe(true)
+
+  // The playing song finishes, then the queue carries on.
+  await expect(dock).toContainText('Alpha')
+  await expect(dock.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await dock.getByRole('button', { name: 'Next song' }).click()
+  await expect(dock).toContainText('Bravo')
 
   await library.getByRole('tab', { name: 'Playlists' }).click()
   const tiles = library.getByRole('list', { name: 'Playlists' }).getByRole('listitem')
@@ -72,19 +80,6 @@ test('remove from library takes the song out of Encore and its playlists, but le
   await expect(tiles.nth(0)).toContainText('0 songs')
   await expect(tiles.nth(1)).toContainText('Keep')
   await expect(tiles.nth(1)).toContainText('0 songs')
-})
-
-test('removing the playing song lets it finish, then the queue carries on', async () => {
-  await song('Alpha').dblclick()
-  const dock = page.getByRole('region', { name: 'Player' })
-  await expect(dock).toContainText('Alpha')
-
-  await (await removeFromLibrary('Alpha')).getByRole('button', { name: 'Remove' }).click()
-  await expect(dock).toContainText('Alpha')
-  await expect(dock.getByRole('button', { name: 'Pause' })).toBeVisible()
-
-  await dock.getByRole('button', { name: 'Next song' }).click()
-  await expect(dock).toContainText('Bravo')
 })
 
 test('a song whose file was deleted shows as missing and can be removed', async () => {
@@ -116,21 +111,14 @@ test('a song whose file was deleted shows as missing and can be removed', async 
   }
 })
 
-test('a file deleted while Encore is open is marked missing when it fails to play', async () => {
-  rmSync(songPath('Charlie'))
-  await song('Charlie').dblclick()
-  await expect(page.getByRole('status').filter({ hasText: "Couldn't play Charlie" })).toBeVisible()
-  await expect(song('Charlie')).toHaveAttribute('data-missing', 'true')
-  // It was the last song, so the player stops instead of showing Pause with nothing playing.
-  await expect(page.getByRole('region', { name: 'Player' }).getByRole('button', { name: 'Play', exact: true })).toBeVisible()
-})
-
-test('when the songs after a failed one fail too, the player stops at the end of the list', async () => {
+test('files deleted while Encore is open are marked missing when they fail to play, and the player stops at the end of the list', async () => {
   rmSync(songPath('Bravo'))
   rmSync(songPath('Charlie'))
-  await song('Bravo').click()
   await song('Bravo').dblclick()
+  await expect(page.getByRole('status').filter({ hasText: /Couldn't play (Bravo|Charlie)/ })).toBeVisible()
+  await expect(song('Bravo')).toHaveAttribute('data-missing', 'true')
   await expect(song('Charlie')).toHaveAttribute('data-missing', 'true')
+  // Charlie was the last song, so the player stops instead of showing Pause with nothing playing.
   await expect(page.getByRole('region', { name: 'Player' }).getByRole('button', { name: 'Play', exact: true })).toBeVisible()
 })
 
