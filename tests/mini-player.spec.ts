@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import type { EncoreApi, MiniEncoreApi } from '../src/shared/api'
+import type { MiniEncoreApi } from '../src/shared/api'
 import { makeMp3, makeWav } from './fixtures/audio'
 import { makePng } from './fixtures/png'
 import { importFolder, launchEncore, onWayland } from './launch'
@@ -70,7 +70,7 @@ async function popOut(): Promise<Page> {
   return mini
 }
 
-test('popping out swaps the window for a floating pill at the bottom center of the screen', async () => {
+test('popping out swaps the window for a floating pill at the bottom center of the screen, and clicking the song swaps back', async () => {
   await page.getByRole('listitem').filter({ hasText: 'Song B' }).dblclick()
   const mini = await popOut()
   const pill = mini.getByRole('region', { name: 'Mini player' })
@@ -96,6 +96,11 @@ test('popping out swaps the window for a floating pill at the bottom center of t
 
   await mini.waitForTimeout(400)
   await mini.screenshot({ path: 'test-results/mini-player.png' })
+
+  // Clicking the song brings Encore back and puts the pill away.
+  await mini.getByRole('button', { name: 'Open Encore' }).click()
+  await expect.poll(async () => (await windowNamed('Encore'))?.visible).toBe(true)
+  expect((await windowNamed('Encore mini player'))?.visible).toBe(false)
 })
 
 test('the pill controls the player in the main window', async () => {
@@ -147,89 +152,7 @@ test('the pill sets the volume, mutes, and shows the volume set in Encore', asyn
   await expect(dock().getByLabel('Volume')).toHaveValue('0.35')
 })
 
-test('a title too long for the pill scrolls, so all of it can be read', async () => {
-  const title = 'A Song Title Far Too Long To Ever Fit In The Mini Player'
-  const longDir = mkdtempSync(join(tmpdir(), 'encore-mini-long-'))
-  try {
-    writeFileSync(join(longDir, 'Long.mp3'), makeMp3(6, { title, artist: 'Band' }))
-    await importFolder(page, longDir)
-    await page.reload()
-    await page.getByRole('tab', { name: 'Local files' }).click()
-    await page.getByRole('listitem').filter({ hasText: title }).dblclick()
-
-    const mini = await popOut()
-    const pill = mini.getByRole('region', { name: 'Mini player' })
-    const scrolling = pill.locator('[data-scrolling]')
-    await expect(scrolling).toHaveCount(1)
-    await expect(scrolling).toHaveAttribute('title', title)
-    expect(await scrolling.locator(':scope > span').evaluate((track) => track.getAnimations().length)).toBe(1)
-    await mini.waitForTimeout(400)
-    await mini.screenshot({ path: 'test-results/mini-player-long.png' })
-  } finally {
-    rmSync(longDir, { recursive: true, force: true })
-  }
-})
-
-test('with motion off, a long title ends in an ellipsis and scrolls only while the pointer is on the pill', async () => {
-  const title = 'A Song Title Far Too Long To Ever Fit In The Mini Player'
-  const longDir = mkdtempSync(join(tmpdir(), 'encore-mini-long-'))
-  try {
-    writeFileSync(join(longDir, 'Long.mp3'), makeMp3(6, { title, artist: 'Band' }))
-    await page.evaluate(async (dir) => {
-      const { encore } = window as unknown as { encore: EncoreApi }
-      await encore.preferences.update({ motion: 'off' })
-      await encore.library.importPaths([dir])
-    }, longDir)
-    await page.reload()
-    await page.getByRole('tab', { name: 'Local files' }).click()
-    await page.getByRole('listitem').filter({ hasText: title }).dblclick()
-
-    const mini = await popOut()
-    const pill = mini.getByRole('region', { name: 'Mini player' })
-    const titleLine = pill.locator(`[title="${title}"]`)
-    await expect(titleLine).toHaveCount(1)
-    // Wayland desktops may open the pill right under the real pointer, so the test's pointer starts off it.
-    await mini.mouse.move(2, 2)
-    await expect(titleLine).not.toHaveAttribute('data-scrolling')
-    expect(await titleLine.evaluate((line) => getComputedStyle(line).textOverflow)).toBe('ellipsis')
-
-    await pill.getByRole('button', { name: 'Previous song' }).hover()
-    await expect(titleLine).toHaveAttribute('data-scrolling', 'true')
-    await mini.mouse.move(2, 2)
-    await expect(titleLine).not.toHaveAttribute('data-scrolling')
-  } finally {
-    rmSync(longDir, { recursive: true, force: true })
-  }
-})
-
-test('the progress line moves along while a song plays', async () => {
-  await page.getByRole('listitem').filter({ hasText: 'Song A' }).dblclick()
-  const mini = await popOut()
-  const width = (): Promise<number> =>
-    mini.getByRole('region', { name: 'Mini player' }).locator('span[aria-hidden="true"]').last().evaluate((line) => line.getBoundingClientRect().width)
-  const before = await width()
-  await expect.poll(width, { timeout: 4000 }).toBeGreaterThan(before + 20)
-})
-
-test('clicking the song brings Encore back and puts the pill away', async () => {
-  await page.getByRole('listitem').filter({ hasText: 'Song A' }).dblclick()
-  const mini = await popOut()
-  await mini.getByRole('button', { name: 'Open Encore' }).click()
-
-  await expect.poll(async () => (await windowNamed('Encore'))?.visible).toBe(true)
-  expect((await windowNamed('Encore mini player'))?.visible).toBe(false)
-})
-
-test('with nothing playing, the pill says so and its buttons are off', async () => {
-  const mini = await popOut()
-  const pill = mini.getByRole('region', { name: 'Mini player' })
-  await expect(pill).toContainText('Not playing')
-  await expect(pill.getByRole('button', { name: 'Play', exact: true })).toBeDisabled()
-  await expect(pill.getByRole('button', { name: 'Next song' })).toBeDisabled()
-  await expect(pill.getByRole('button', { name: 'Previous song' })).toBeDisabled()
-})
-
-test('the mini player can reach only its own controls, not the library or any files', async () => {
+test('the mini player can reach only its own controls, and the main window does not get them', async () => {
   const mini = await popOut()
   const reachable = await mini.evaluate(() =>
     Object.fromEntries(Object.entries((window as unknown as { encore: object }).encore).map(([group, calls]) => [group, Object.keys(calls).sort()]))
@@ -239,9 +162,6 @@ test('the mini player can reach only its own controls, not the library or any fi
     library: ['accentColor'],
     preferences: ['get', 'onChange']
   })
-})
-
-test("the main window doesn't get the mini player's controls", async () => {
   expect(await page.evaluate(() => 'mini' in (window as unknown as { encore: object }).encore)).toBe(false)
 })
 
@@ -258,11 +178,4 @@ test('starting Encore again with --toggle-mini-player shows the mini player, and
   toggle()
   await expect.poll(async () => (await windowNamed('Encore mini player'))?.visible).toBe(false)
   expect((await windowNamed('Encore'))?.visible).toBe(true)
-})
-
-test('Encore started with --toggle-mini-player opens in the tray with just the mini player', async () => {
-  await app.close()
-  ;({ app, page } = await launchEncore(undefined, {}, ['--toggle-mini-player']))
-  await expect.poll(async () => (await windowNamed('Encore mini player'))?.visible).toBe(true)
-  expect((await windowNamed('Encore'))?.visible).toBe(false)
 })

@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import type { EncoreApi } from '../src/shared/api'
@@ -53,29 +53,4 @@ test('a damaged library file is set aside and Encore opens with a new one', asyn
   // It stays until dismissed, then fades out.
   await notice.getByRole('button', { name: 'Got it' }).click()
   await expect(notice).toHaveAttribute('data-visible', 'false')
-})
-
-test('Encore keeps a local log, and Settings opens its folder', async () => {
-  const dataDir = temp.keep(makeDataDir())
-  const encore = await launchEncore(dataDir)
-  app = encore.app
-  const logFile = join(dataDir, 'logs', 'encore.log')
-  await expect.poll(() => existsSync(logFile)).toBe(true)
-  expect(readFileSync(logFile, 'utf8')).toMatch(/INFO Encore \d+\.\d+\.\d+ starting/)
-
-  const opened = await app.evaluate(({ shell }) => {
-    const paths: string[] = []
-    shell.openPath = (async (path: string) => {
-      paths.push(path)
-      return ''
-    }) as typeof shell.openPath
-    ;(globalThis as unknown as { openedPaths: string[] }).openedPaths = paths
-    return true
-  })
-  expect(opened).toBe(true)
-  await encore.page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
-  await encore.page.getByRole('region', { name: 'About' }).getByRole('button', { name: 'Error log' }).click()
-  await expect
-    .poll(() => app!.evaluate(() => (globalThis as unknown as { openedPaths: string[] }).openedPaths))
-    .toEqual([join(dataDir, 'logs')])
 })

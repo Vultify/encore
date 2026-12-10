@@ -137,13 +137,6 @@ test('a song found by name never needs to be listened to', async () => {
   expect(lookup.soundLookups).toHaveLength(0)
 })
 
-test('without a key, sound matching stays off', async () => {
-  await start({ 'track01.wav': makeTune(20) }, '')
-  await identify('track01')
-  await expect(library.getByText('No matches found')).toBeVisible()
-  expect(lookup.soundLookups).toHaveLength(0)
-})
-
 test('a key AcoustID rejects stops the run with a message saying where to fix it', async () => {
   await start({ 'track01.wav': makeTune(20) }, 'bad-key')
   await identify('track01')

@@ -19,7 +19,7 @@ test.afterEach(async () => {
 const widthOf = (page: Page, url: string): Promise<number> =>
   page.evaluate(async (src) => (await createImageBitmap(await (await fetch(src)).blob())).width, url)
 
-test('covers shown small load a light copy, made once and kept', async () => {
+test('covers shown small load a light copy, made once and kept, and a cover already small is served as it is', async () => {
   const dataDir = temp.keep(makeDataDir())
   const encore = await launchEncore(dataDir)
   app = encore.app
@@ -31,9 +31,12 @@ test('covers shown small load a light copy, made once and kept', async () => {
   )
   const music = temp.make('encore-art-')
   writeFileSync(join(music, 'big.mp3'), makeMp3(2, { title: 'Big Cover', artist: 'Band', album: 'Large', cover: Buffer.from(big, 'base64') }))
+  writeFileSync(join(music, 'small.mp3'), makeMp3(2, { title: 'Small Cover', artist: 'Band', album: 'Tiny', cover: readFileSync('resources/icon.png') }))
 
   await importFolder(page, music)
-  const [track] = await page.evaluate(() => (window as unknown as { encore: EncoreApi }).encore.library.getTracks())
+  const tracks = await page.evaluate(() => (window as unknown as { encore: EncoreApi }).encore.library.getTracks())
+  const track = tracks.find((song) => song.title === 'Big Cover')!
+  const small = tracks.find((song) => song.title === 'Small Cover')!
   expect(track.artworkId).toBeTruthy()
 
   expect(await widthOf(page, thumbnailUrl(track.artworkId!))).toBe(320)
@@ -44,18 +47,11 @@ test('covers shown small load a light copy, made once and kept', async () => {
   expect(await widthOf(page, thumbnailUrl(track.artworkId!))).toBe(320)
   expect(readdirSync(join(dataDir, 'artwork', 'thumbs'))).toHaveLength(1)
 
+  // A 256 pixel cover is already small enough.
+  expect(await widthOf(page, thumbnailUrl(small.artworkId!))).toBe(256)
+
   await page.reload()
   await page.getByRole('tab', { name: 'Local files' }).click()
   const row = page.getByRole('list', { name: 'Local files' }).getByRole('listitem').filter({ hasText: 'Big Cover' })
   await expect(row.locator('img')).toHaveAttribute('src', thumbnailUrl(track.artworkId!))
-})
-
-test('a cover that is already small is served as it is', async () => {
-  const encore = await launchEncore()
-  app = encore.app
-  const music = temp.make('encore-art-')
-  writeFileSync(join(music, 'small.mp3'), makeMp3(2, { title: 'Small Cover', artist: 'Band', album: 'Tiny', cover: readFileSync('resources/icon.png') }))
-  await importFolder(encore.page, music)
-  const [track] = await encore.page.evaluate(() => (window as unknown as { encore: EncoreApi }).encore.library.getTracks())
-  expect(await widthOf(encore.page, thumbnailUrl(track.artworkId!))).toBe(256)
 })

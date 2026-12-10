@@ -52,25 +52,18 @@ const NUMB: AcoustIdAnswer = {
 
 const COVERS = 'https://coverartarchive.org'
 
-test('the original album comes first, with the original release’s year, disc, and track number', () => {
-  const [best] = candidatesFromAcoustId(NUMB, 186, COVERS)
+test('the original album comes first with its original year, disc, and track, then the single, then compilations', () => {
+  const [best, ...rest] = candidatesFromAcoustId(NUMB, 186, COVERS)
   expect(best).toMatchObject({ title: 'Numb', artist: 'Linkin Park', album: 'Meteora', year: 2003, discNumber: 1, trackNumber: 13, bySound: true })
   expect(best.coverUrl).toBe(`${COVERS}/release-group/${id(5)}/front-500`)
-})
+  // Live recordings and the video set rank below, if they're kept at all.
+  expect(rest.slice(0, 2).map((candidate) => candidate.album)).toEqual(['Numb', 'Greatest Hits'])
+  expect(rest.length).toBeLessThanOrEqual(3)
 
-test('the album beats the single even when both fit perfectly, and compilations and live recordings rank below', () => {
-  const albums = candidatesFromAcoustId(NUMB, 186, COVERS).map((candidate) => candidate.album)
-  expect(albums.slice(0, 3)).toEqual(['Meteora', 'Numb', 'Greatest Hits'])
-  expect(albums.length).toBeLessThanOrEqual(4)
-})
-
-test('weak fingerprint matches are left out, keeping only the most likely release', () => {
+  // Weak fingerprint matches keep only the most likely release, and very weak or empty answers give nothing.
   const weak: AcoustIdAnswer = { results: [{ score: 0.4, recordings: NUMB.results![0].recordings }] }
   expect(candidatesFromAcoustId(weak, 186, COVERS).map((candidate) => candidate.album)).toEqual(['Meteora'])
   expect(candidatesFromAcoustId({ results: [{ score: 0.2, recordings: NUMB.results![0].recordings }] }, 186, COVERS)).toEqual([])
-})
-
-test('an empty answer gives no matches', () => {
   expect(candidatesFromAcoustId({ status: 'ok', results: [] }, 186, COVERS)).toEqual([])
   expect(candidatesFromAcoustId({}, null, COVERS)).toEqual([])
 })

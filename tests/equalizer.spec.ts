@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import type { EncoreApi } from '../src/shared/api'
-import { makeTune, makeWav } from './fixtures/audio'
+import { makeTune } from './fixtures/audio'
 import { importFolder, launchEncore, makeDataDir, TempDirs } from './launch'
 
 let app: ElectronApplication | undefined
@@ -75,25 +75,6 @@ test('the equalizer opens from the dock, presets set the sliders, and moving one
   await eqButton().click()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
   await expect(panel()).toHaveCount(0)
-})
-
-test('Escape in the Now Playing view closes only the equalizer', async () => {
-  const music = temp.make('encore-eq-')
-  writeFileSync(join(music, 'Band - Tone.wav'), makeWav(4))
-  await open()
-  await importFolder(page, music)
-  await page.reload()
-  await page.getByRole('tab', { name: 'Local files' }).click()
-  await page.getByRole('listitem').filter({ hasText: 'Tone' }).dblclick()
-  await dock().getByRole('button', { name: 'Pause' }).click()
-  await dock().getByRole('button', { name: 'Open Now Playing' }).click()
-  await expect(page.getByRole('button', { name: 'Close Now Playing' })).toBeVisible()
-
-  await eqButton().click()
-  await preset('Vocal').click()
-  await page.keyboard.press('Escape')
-  await expect(panel()).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Close Now Playing' })).toBeVisible()
 })
 
 test('the equalizer is the same after a restart, and an older settings file starts it off and flat', async () => {

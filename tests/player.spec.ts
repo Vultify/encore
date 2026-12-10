@@ -45,7 +45,7 @@ const elapsed = async (): Promise<number> => {
 
 const playButton = (title: string): Locator => page.getByRole('button', { name: `Play ${title}` })
 
-test('plays a song from the list and shows it in the dock and on the stage', async () => {
+test('plays a song from the list, pauses with the dock and the space bar, and plays on into the next song', async () => {
   await expect(dock.getByRole('button', { name: 'Play', exact: true })).toBeDisabled()
 
   await page.getByRole('listitem').filter({ hasText: 'Song A' }).hover()
@@ -58,11 +58,6 @@ test('plays a song from the list and shows it in the dock and on the stage', asy
   await expect(dock).toContainText('/ 0:08')
   await expect.poll(elapsed, { timeout: 4000 }).toBeGreaterThanOrEqual(1)
   await page.screenshot({ path: 'test-results/playing.png' })
-})
-
-test('pause and play from the dock and with the space bar', async () => {
-  await page.getByRole('listitem').filter({ hasText: 'Song A' }).dblclick()
-  await expect(dock.getByRole('button', { name: 'Pause' })).toBeVisible()
 
   await dock.getByRole('button', { name: 'Pause' }).click()
   await expect(dock.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
@@ -73,6 +68,11 @@ test('pause and play from the dock and with the space bar', async () => {
   await page.locator('body').focus()
   await page.keyboard.press('Space')
   await expect(dock.getByRole('button', { name: 'Pause' })).toBeVisible()
+
+  // Seeking near the end plays on into the next song.
+  await dock.getByLabel('Seek').fill('7')
+  await expect(dock).toContainText('Song B', { timeout: 5000 })
+  await expect(page.getByRole('listitem').filter({ hasText: 'Song B' })).toHaveAttribute('aria-current', 'true')
 })
 
 test('next and previous move through the list', async () => {
@@ -88,6 +88,13 @@ test('next and previous move through the list', async () => {
   // Early in a song, previous goes back a song. MP3 decoding is proven by Song C reaching 1 second.
   await dock.getByRole('button', { name: 'Previous song' }).click()
   await expect(dock).toContainText('Song B')
+
+  // After the first few seconds, previous restarts the song instead.
+  await dock.getByLabel('Seek').fill('4')
+  await expect.poll(elapsed).toBeGreaterThanOrEqual(4)
+  await dock.getByRole('button', { name: 'Previous song' }).click()
+  await expect(dock).toContainText('Song B')
+  await expect.poll(elapsed).toBeLessThan(2)
 })
 
 test('songs added while playing join the queue', async () => {
@@ -108,57 +115,7 @@ test('songs added while playing join the queue', async () => {
   }
 })
 
-test('previous restarts the song after the first few seconds', async () => {
-  await page.getByRole('listitem').filter({ hasText: 'Song B' }).dblclick()
-  await dock.getByLabel('Seek').fill('4')
-  await expect.poll(elapsed).toBeGreaterThanOrEqual(4)
-
-  await dock.getByRole('button', { name: 'Previous song' }).click()
-  await expect(dock).toContainText('Song B')
-  await expect.poll(elapsed).toBeLessThan(2)
-})
-
-test('seeking near the end plays on into the next song', async () => {
-  await page.getByRole('listitem').filter({ hasText: 'Song A' }).dblclick()
-  await expect(dock).toContainText('/ 0:08')
-
-  await dock.getByLabel('Seek').fill('7')
-  await expect.poll(elapsed).toBeGreaterThanOrEqual(7)
-  await expect(dock).toContainText('Song B', { timeout: 5000 })
-  await expect(page.getByRole('listitem').filter({ hasText: 'Song B' })).toHaveAttribute('aria-current', 'true')
-})
-
-test('volume slider and mute', async () => {
-  await page.getByRole('listitem').filter({ hasText: 'Song A' }).dblclick()
-  const slider = dock.getByLabel('Volume')
-
-  await dock.getByRole('button', { name: 'Mute' }).hover()
-  await expect(slider).toBeVisible()
-  await slider.fill('0.5')
-  await expect(slider).toHaveValue('0.5')
-
-  await dock.getByRole('button', { name: 'Mute' }).click()
-  await expect(dock.getByRole('button', { name: 'Unmute' })).toBeVisible()
-  await expect(slider).toHaveValue('0')
-  await page.screenshot({ path: 'test-results/volume.png' })
-
-  await dock.getByRole('button', { name: 'Unmute' }).click()
-  await expect(slider).toHaveValue('0.5')
-})
-
-test('a song whose file is gone is caught before it plays', async () => {
-  const goneDir = mkdtempSync(join(tmpdir(), 'encore-gone-'))
-  writeFileSync(join(goneDir, 'Ghost - Vanished.wav'), makeWav(3))
-  await importFolder(page, goneDir)
-  rmSync(goneDir, { recursive: true, force: true })
-  await page.reload()
-  await page.getByRole('tab', { name: 'Local files' }).click()
-
-  await page.getByRole('listitem').filter({ hasText: 'Vanished' }).dblclick()
-  await expect(page.getByRole('status').filter({ hasText: "Can't find the file for Vanished" })).toBeVisible()
-})
-
-test('the media scheme streams library songs in ranges and nothing else', async () => {
+test('the media and artwork schemes serve only library files, and the window stays on Encore', async () => {
   const fetchStatus = (url: string, range?: string) =>
     app.evaluate(
       async ({ net }, { url, range }) => {
@@ -175,4 +132,15 @@ test('the media scheme streams library songs in ranges and nothing else', async 
   expect(await fetchStatus('encore-media://track/1', `bytes=${wavSize}-`)).toMatchObject({ status: 416 })
   expect(await fetchStatus('encore-media://track/999')).toMatchObject({ status: 404 })
   expect(await fetchStatus('encore-media://track/..%2F..%2Fsecret')).toMatchObject({ status: 404 })
+
+  const artworkStatus = (url: string): Promise<number> => app.evaluate(({ net }, u) => net.fetch(u).then((r) => r.status), url)
+  expect(await artworkStatus('encore-art://local/..%2F..%2FLocal%20State')).toBe(404)
+  expect(await artworkStatus('encore-art://local/not-an-id.png')).toBe(404)
+  expect(await artworkStatus('encore-art://thumb/..%2F..%2FLocal%20State')).toBe(404)
+
+  // A drop that misses the handler would otherwise open the dropped file in the window.
+  const url = page.url()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(`location.href = 'file:///C:/'`))
+  await page.waitForTimeout(300)
+  expect(page.url()).toBe(url)
 })

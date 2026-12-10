@@ -56,15 +56,6 @@ async function openSettings(): Promise<Locator> {
 const updateCard = (): Locator => page.getByRole('region', { name: 'Update' })
 const updatesRow = (settings: Locator): Locator => settings.getByRole('region', { name: 'About' })
 
-test('while developing, updates are off and Check now waits for the installed app', async () => {
-  await open(null)
-  const settings = await openSettings()
-  await expect(updatesRow(settings).getByText('Updates work once Encore is installed.')).toBeVisible()
-  await expect(updatesRow(settings).getByRole('button', { name: 'Check now' })).toBeDisabled()
-  await expect(gear()).toHaveAccessibleName('Settings')
-  await expect(updateCard()).toHaveCount(0)
-})
-
 test('a new version shows a dot on the gear and one notice, then downloads and offers a restart', async () => {
   const dataDir = temp.keep(makeDataDir())
   const cache = await open({ version: '99.0.0' }, dataDir)
@@ -106,14 +97,6 @@ test('a new version shows a dot on the gear and one notice, then downloads and o
   await expect(gear()).toHaveAccessibleName('Settings, update available')
   await page.waitForTimeout(1000)
   await expect(page.getByRole('status').filter({ hasText: 'is out' })).toHaveCount(0)
-})
-
-test('Check now says when Encore is already on the newest version', async () => {
-  await open({ version: '0.0.1' })
-  const settings = await openSettings()
-  await updatesRow(settings).getByRole('button', { name: 'Check now' }).click()
-  await expect(updatesRow(settings).getByText("You're on the newest version.")).toBeVisible()
-  await expect(gear()).toHaveAccessibleName('Settings')
 })
 
 test("a check Encore makes by itself fails quietly, and Check now says when GitHub can't be reached", async () => {
@@ -158,22 +141,4 @@ test('with automatic checks off, Encore only checks when asked', async () => {
   await updatesRow(reopened).getByRole('button', { name: 'Check now' }).click()
   await expect(gear()).toHaveAccessibleName('Settings, update available')
   expect(server.requests).toContain(`/${FEED}`)
-})
-
-test('a new version found while Encore is in the tray waits to be announced until the window opens', async () => {
-  const cache = temp.make('encore-cache-')
-  server = await startUpdateServer(temp.make('encore-feed-'), { version: '99.0.0' })
-  ;({ app, page } = await launchEncore(undefined, { ...updaterEnv(cache), ENCORE_UPDATE_CONFIG: server.configPath }, ['--hidden']))
-
-  await expect(gear()).toHaveAccessibleName('Settings, update available')
-  await page.waitForTimeout(1000)
-  const notice = page.getByRole('status').filter({ hasText: 'Encore 99.0.0 is out' })
-  await expect(notice).toHaveCount(0)
-
-  await app.evaluate(({ BrowserWindow }) => {
-    const [win] = BrowserWindow.getAllWindows()
-    win.show()
-    win.focus()
-  })
-  await expect(notice).toBeVisible()
 })

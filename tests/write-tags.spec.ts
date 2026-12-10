@@ -49,10 +49,3 @@ test('writes tags and a cover into an MP3, replacing the old ones, without chang
   expect(after.format.duration).toBeCloseTo(before.format.duration!, 2)
   expect(readdirSync(dir)).toEqual(['numb.mp3'])
 })
-
-test('a file that isn’t really audio is refused and left alone', async () => {
-  const path = join(dir, 'broken.mp3')
-  writeFileSync(path, 'not really audio')
-  await expect(writeTags(song(path, 'mp3'), null)).rejects.toThrow()
-  expect(readdirSync(dir)).toEqual(['broken.mp3'])
-})

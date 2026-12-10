@@ -31,14 +31,12 @@ const stats = (tracks: ListeningStats['tracks'], buckets: ListeningStats['bucket
   firstPlayedAt
 })
 
-test('spans start at local midnight a week or 30 days back, or the first of the month a year back', () => {
+test('the chart starts at local midnight or the first of the month, with a bar for every day or month, ending on today', () => {
   expect(new Date(spanStart('week', NOW))).toEqual(new Date(2026, 9, 28))
   expect(new Date(spanStart('month', NOW))).toEqual(new Date(2026, 9, 5))
   expect(new Date(spanStart('year', NOW))).toEqual(new Date(2025, 11, 1))
   expect(spanStart('all', NOW)).toBe(0)
-})
 
-test('the chart has a bar for every day or month, quiet ones included, ending on today', () => {
   const week = chartBars('week', stats([], [{ key: '2026-11-03', seconds: 600 }, { key: '2026-10-30', seconds: 120 }]), NOW)
   expect(week.map((bar) => bar.key)).toEqual(['2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02', '2026-11-03'])
   expect(week.map((bar) => bar.seconds)).toEqual([0, 0, 120, 0, 0, 0, 600])
@@ -49,9 +47,8 @@ test('the chart has a bar for every day or month, quiet ones included, ending on
   expect(year).toHaveLength(12)
   expect(year[0].key).toBe('2025-12')
   expect(year[11]).toMatchObject({ key: '2026-11', seconds: 3600, current: true })
-})
 
-test('the all-time chart shows at least six months and at most two years', () => {
+  // All time shows at least six months and at most two years.
   expect(chartBars('all', stats([], [], NOW.getTime()), NOW)).toHaveLength(6)
   expect(chartBars('all', stats([], [], new Date(2025, 10, 1).getTime()), NOW)).toHaveLength(13)
   const long = chartBars('all', stats([], [], new Date(2020, 0, 1).getTime()), NOW)
@@ -59,7 +56,7 @@ test('the all-time chart shows at least six months and at most two years', () =>
   expect(long[23].key).toBe('2026-11')
 })
 
-test('top songs are the most played, with listening time breaking ties, and unplayed or removed songs left out', () => {
+test('top songs are the most played, with time breaking ties, and top artists add up time across their songs', () => {
   const tracksById = new Map([1, 2, 3, 4].map((id) => [id, track(id, `Song ${id}`)]))
   const ranked = topSongs(
     stats([
@@ -72,9 +69,7 @@ test('top songs are the most played, with listening time breaking ties, and unpl
     tracksById
   )
   expect(ranked.map((song) => song.track.title)).toEqual(['Song 2', 'Song 3', 'Song 1'])
-})
 
-test('top artists add up listening time across their songs, skipped songs included', () => {
   const a = track(1, 'One')
   const b = track(2, 'Two')
   const c = track(3, 'Three')
@@ -82,7 +77,7 @@ test('top artists add up listening time across their songs, skipped songs includ
     { key: 'band', name: 'Band', artworkId: null, albums: [], tracks: [a, b] },
     { key: 'other', name: 'Other', artworkId: null, albums: [], tracks: [c] }
   ]
-  const ranked = topArtists(
+  const rankedArtists = topArtists(
     stats([
       { trackId: 1, plays: 1, seconds: 200 },
       { trackId: 2, plays: 0, seconds: 150 },
@@ -90,7 +85,7 @@ test('top artists add up listening time across their songs, skipped songs includ
     ]),
     artists
   )
-  expect(ranked.map((entry) => [entry.artist.name, entry.seconds])).toEqual([
+  expect(rankedArtists.map((entry) => [entry.artist.name, entry.seconds])).toEqual([
     ['Band', 350],
     ['Other', 300]
   ])
