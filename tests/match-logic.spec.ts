@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { CANDIDATE_ID, type MatchCandidate } from '../src/shared/api'
-import { coreTitle, looksOriginal, needsDeeperLook, preferLocalSpelling, rankCandidates, searchTerm } from '../src/main/identify/match'
+import { coreTitle, creditedArtists, looksOriginal, needsDeeperLook, preferLocalSpelling, rankCandidates, searchTerm } from '../src/main/identify/match'
 
 let nextId = 1
 const result = (title: string, artist: string, album: string, seconds: number, extra: Partial<MatchCandidate> = {}): MatchCandidate => ({
@@ -156,4 +156,15 @@ test('match ids: Apple and MusicBrainz shapes pass, anything else is refused', (
   for (const bad of ['itunes-1x', 'itunes-', '../etc', 'mb-11111111-2222-3333-4444-555555555555', 'mb-ZZZZZZZZ-2222-3333-4444-555555555555-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee']) {
     expect(CANDIDATE_ID.test(bad)).toBe(false)
   }
+})
+
+test('a credit with several artists lists the whole credit first, then each artist', () => {
+  expect(creditedArtists('Rarin & Lil Story')).toEqual(['Rarin & Lil Story', 'Rarin', 'Lil Story'])
+  expect(creditedArtists('Drake, Future x Young Thug')).toEqual(['Drake, Future x Young Thug', 'Drake', 'Future', 'Young Thug'])
+  expect(creditedArtists('Mark Ronson feat. Bruno Mars')).toEqual(['Mark Ronson feat. Bruno Mars', 'Mark Ronson', 'Bruno Mars'])
+  expect(creditedArtists('AC/DC')).toEqual(['AC/DC', 'AC', 'DC'])
+  // One artist, including names that only look like they hold a join.
+  expect(creditedArtists('Linkin Park')).toEqual(['Linkin Park'])
+  expect(creditedArtists('Malcolm X')).toEqual(['Malcolm X'])
+  expect(creditedArtists('Daft Punk & ')).toEqual(['Daft Punk'])
 })

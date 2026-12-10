@@ -5,7 +5,7 @@ import { saveArtwork } from '../library/artwork'
 import { fetchImage, foundCandidate, LookupError, type FoundCandidate } from './candidates'
 import { artistSongs, findArtistId, searchSongs } from './itunes'
 import { matchBySound } from './acoustid'
-import { needsDeeperLook, preferLocalSpelling, rankCandidates, sameArtist, searchTerm, type SongClues } from './match'
+import { creditedArtists, needsDeeperLook, preferLocalSpelling, rankCandidates, sameArtist, searchTerm, type SongClues } from './match'
 import { isId, isIdList } from '../validate'
 
 // The run in progress, if any. Only one runs at a time, and stopping it ends it after the current song.
@@ -15,32 +15,42 @@ let current: { stopped: boolean } | null = null
 const forInterface = ({ coverUrl: _cover, thumbnailUrl: _thumbnail, artistId: _artist, ...candidate }: FoundCandidate): MatchCandidate =>
   candidate
 
-// An artist's songs, fetched once per run however many of their songs are being identified.
-type ArtistCatalogs = Map<string, Promise<FoundCandidate[]>>
+// An artist's songs, fetched once per run however many of their songs are being identified. Null when Apple
+// has no artist by that name.
+type ArtistCatalogs = Map<string, Promise<FoundCandidate[] | null>>
 
-// Searches by artist and title. If that turns up only compilations or nothing quite right, also checks
-// the artist's own song list, where albums the search skips still show up.
-async function findByName(clues: SongClues, catalogs: ArtistCatalogs): Promise<FoundCandidate[]> {
-  const searched = await searchSongs(searchTerm(clues))
-  const ranked = rankCandidates(clues, searched)
-  const artist = clues.artist
-  if (!artist || !needsDeeperLook(ranked)) return ranked
-
-  const key = artist.toLowerCase()
+function artistCatalog(name: string, searched: FoundCandidate[], catalogs: ArtistCatalogs): Promise<FoundCandidate[] | null> {
+  const key = name.toLowerCase()
   if (!catalogs.has(key)) {
     catalogs.set(
       key,
       (async () => {
         const artistId =
-          searched.find((candidate) => candidate.artistId && sameArtist(artist, candidate.artist))?.artistId ??
-          (await findArtistId(artist, (name) => sameArtist(artist, name)))
-        return artistId ? artistSongs(artistId) : []
+          searched.find((candidate) => candidate.artistId && sameArtist(name, candidate.artist))?.artistId ??
+          (await findArtistId(name, (found) => sameArtist(name, found)))
+        return artistId ? artistSongs(artistId) : null
       })()
     )
   }
-  const catalog = await catalogs.get(key)!
-  const known = new Set(searched.map((candidate) => candidate.id))
-  return rankCandidates(clues, [...searched, ...catalog.filter((candidate) => !known.has(candidate.id))])
+  return catalogs.get(key)!
+}
+
+// Searches by artist and title. If that turns up only compilations or nothing quite right, also checks
+// the artist's own song list, where albums the search skips still show up. When the whole credit isn't an artist
+// Apple knows, like "Rarin & Lil Story", each artist in it is checked instead.
+async function findByName(clues: SongClues, catalogs: ArtistCatalogs): Promise<FoundCandidate[]> {
+  const searched = await searchSongs(searchTerm(clues))
+  const ranked = rankCandidates(clues, searched)
+  if (!clues.artist || !needsDeeperLook(ranked)) return ranked
+
+  const [credit, ...artists] = creditedArtists(clues.artist)
+  const whole = await artistCatalog(credit, searched, catalogs)
+  const found = [...searched]
+  for (const catalog of whole ? [whole] : await Promise.all(artists.map((name) => artistCatalog(name, searched, catalogs)))) {
+    const known = new Set(found.map((candidate) => candidate.id))
+    found.push(...(catalog ?? []).filter((candidate) => !known.has(candidate.id)))
+  }
+  return rankCandidates(clues, found)
 }
 
 // Searches by name first. When the name gives nothing to go on, like a file called "track01" with no artist,

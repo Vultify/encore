@@ -56,8 +56,15 @@ const COHEED = {
   ]
 }
 
+// Apple credits this song to "Brennan Story & Rarin" and its search skips it, but it's on Rarin's own song list.
+const RARIN = {
+  artistId: 1496726088,
+  artistName: 'Rarin',
+  songs: [{ ...song(13, '2 Dangerous', 'Brennan Story & Rarin', '2 Dangerous - Single', 158, 1), artistId: 1496726088 }]
+}
+
 test.beforeAll(async () => {
-  lookup = await startLookupServer(CATALOG, [COHEED])
+  lookup = await startLookupServer(CATALOG, [COHEED, RARIN])
 })
 
 test.afterAll(async () => {
@@ -163,6 +170,19 @@ test('a song the search skips is found through the artist’s own songs', async 
   await library.getByRole('button', { name: 'Use this match' }).click()
   await library.getByRole('button', { name: 'Back to Local files' }).click()
   await expect(row('Welcome Home')).toContainText("Good Apollo I'm Burning Star IV")
+})
+
+test('a song credited to two artists is found through either artist’s songs', async () => {
+  writeFileSync(join(musicDir, 'Rarin & Lil Story - 2 Dangerous.wav'), makeWav(153))
+  await importFolder(page, musicDir)
+  await page.reload()
+  await library.getByRole('tab', { name: 'Local files' }).click()
+
+  // No artist is called "Rarin & Lil Story", so Encore checks Rarin's songs, where it's listed.
+  await row('2 Dangerous').click({ button: 'right' })
+  await menuItem('Identify song').click()
+  await expect(matches().nth(0)).toHaveAccessibleName('2 Dangerous by Brennan Story & Rarin, on 2 Dangerous - Single')
+  expect(lookup.artistLookups).toContain(1496726088)
 })
 
 test('identify one song from its menu, then restore its original tags', async () => {

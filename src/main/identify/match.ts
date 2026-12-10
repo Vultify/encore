@@ -124,6 +124,17 @@ export function rankCandidates<T extends MatchCandidate>(song: SongClues, candid
 
 export const sameArtist = (local: string, other: string): boolean => normalize(local) === normalize(other)
 
+// Joins between artists in a credit like "Rarin & Lil Story", "A, B", "A x B", or "A feat. B".
+const ARTIST_JOIN = /\s*[&,/]\s*|\s+(?:x|feat\.?|ft\.?|featuring)\s+/i
+
+// The whole credit first, then each artist in it. Apple only knows artists by their own names, so a song credited
+// to two artists is found through either one's song list. The whole credit stays first because some acts have a
+// join in their own name, like "Simon & Garfunkel".
+export function creditedArtists(credit: string): string[] {
+  const names = [credit, ...credit.split(ARTIST_JOIN)].map((name) => name.trim()).filter(Boolean)
+  return [...new Map(names.map((name) => [normalize(name), name])).values()].filter((name) => normalize(name))
+}
+
 // A release that's the artist's own album, not a compilation, soundtrack, single, or EP.
 export function looksOriginal(candidate: MatchCandidate): boolean {
   const album = normalize(candidate.album ?? '')
