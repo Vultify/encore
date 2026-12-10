@@ -10,7 +10,8 @@ let app: ElectronApplication
 let page: Page
 let musicDir: string
 
-// Six Linkin Park songs across two albums, plus songs that test accents and close matches.
+// Six Linkin Park songs across two albums, plus songs that test accents and close matches. Ten seconds each, so none
+// ends while a test waits.
 test.beforeAll(() => {
   musicDir = mkdtempSync(join(tmpdir(), 'encore-search-'))
   const cover = readFileSync('resources/icon.png')
@@ -27,7 +28,7 @@ test.beforeAll(() => {
   songs.forEach(([title, artist, album], i) => {
     const folder = join(musicDir, album.replace(/\W+/g, ' ').trim())
     mkdirSync(folder, { recursive: true })
-    writeFileSync(join(folder, `${i}.mp3`), makeMp3(2, { title, artist, album, track: String(i + 1), cover }))
+    writeFileSync(join(folder, `${i}.mp3`), makeMp3(10, { title, artist, album, track: String(i + 1), cover }))
   })
 })
 

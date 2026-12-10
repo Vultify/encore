@@ -103,6 +103,25 @@ test('recording a new mini player shortcut swaps the global one, a taken one is 
   await expect(row).toContainText('Ctrl + Shift + J is already used')
   await expect(row).toContainText('CtrlAltSpace')
 
+  // While recording, the current shortcut steps aside, and Cancel takes it back.
+  await row.getByRole('button', { name: 'Change' }).click()
+  await expect.poll(() => registered('Control+Alt+Space')).toBe(false)
+  await row.getByRole('button', { name: 'Cancel' }).click()
+  await expect.poll(() => registered('Control+Alt+Space')).toBe(true)
+
+  // Pressing the current shortcut while recording keeps it, instead of opening the mini player.
+  await row.getByRole('button', { name: 'Change' }).click()
+  await page.keyboard.press('Control+Alt+Space')
+  await expect(row).toContainText('CtrlAltSpace')
+  await expect.poll(() => registered('Control+Alt+Space')).toBe(true)
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
+
+  // Escape leaves recording without changing anything.
+  await row.getByRole('button', { name: 'Change' }).click()
+  await page.keyboard.press('Escape')
+  await expect(row.getByRole('button', { name: 'Change' })).toBeVisible()
+  await expect(row).toContainText('CtrlAltSpace')
+
   await row.getByRole('button', { name: 'Change' }).click()
   await expect(row).toContainText('Press the new keys')
   // A plain key isn't a shortcut.

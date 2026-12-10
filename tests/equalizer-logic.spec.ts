@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import {
+  clampGain,
   DEFAULT_EQUALIZER,
   EQ_BANDS,
   EQ_PRESETS,
@@ -35,9 +36,16 @@ test('every preset and saved setting has a whole-decibel level for each band, in
   ]
   for (const value of bad) expect(isEqualizerSettings(value)).toBe(false)
 
+  // Levels move in whole decibels and stop at the ends.
+  expect(clampGain(3.4)).toBe(3)
+  expect(clampGain(-2.6)).toBe(-3)
+  expect(clampGain(40)).toBe(EQ_RANGE)
+  expect(clampGain(-40)).toBe(-EQ_RANGE)
+
   // Changing the levels handed back never changes a preset or the saved Custom levels.
   const custom = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
   expect(equalizerGains({ enabled: true, preset: 'bass', custom })).toEqual([6, 5, 4, 2, 1, 0, 0, 0, 0, 0])
+  expect(equalizerGains({ enabled: true, preset: 'custom', custom })).toEqual(custom)
   equalizerGains({ enabled: true, preset: 'flat', custom })[0] = 9
   equalizerGains({ enabled: true, preset: 'custom', custom })[0] = 9
   expect(EQ_PRESETS[0].gains[0]).toBe(0)

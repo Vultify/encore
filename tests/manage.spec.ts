@@ -53,10 +53,6 @@ test('remove from library takes the song out of Encore and its playlists, leaves
   })
   await page.reload()
   await library.getByRole('tab', { name: 'Local files' }).click()
-  await song('Alpha').dblclick()
-  const dock = page.getByRole('region', { name: 'Player' })
-  await expect(dock).toContainText('Alpha')
-
   // Cancel leaves everything alone.
   const dialog = await removeFromLibrary('Alpha')
   await page.waitForTimeout(300)
@@ -64,6 +60,9 @@ test('remove from library takes the song out of Encore and its playlists, leaves
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(song('Alpha')).toBeVisible()
 
+  await song('Alpha').dblclick()
+  const dock = page.getByRole('region', { name: 'Player' })
+  await expect(dock).toContainText('Alpha')
   await (await removeFromLibrary('Alpha')).getByRole('button', { name: 'Remove' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Removed Alpha from your library' })).toBeVisible()
   await expect(library.getByRole('listitem')).toHaveText([/Bravo/, /Charlie/])

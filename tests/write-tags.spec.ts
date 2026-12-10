@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -35,7 +35,7 @@ const song = (path: string, format: Track['format']): Track => ({
   identified: true
 })
 
-test('writes tags and a cover into an MP3, replacing the old ones, without changing its length', async () => {
+test('writes tags and a cover into an MP3 without changing its length, and refuses a file that isn’t audio', async () => {
   const path = join(dir, 'numb.mp3')
   writeFileSync(path, makeMp3(5, { title: 'Wrong Title', artist: 'Wrong Artist', album: 'Tribute Album' }))
   const before = await parseFile(path, { duration: true })
@@ -48,4 +48,11 @@ test('writes tags and a cover into an MP3, replacing the old ones, without chang
   expect(after.common.picture?.[0]?.format).toBe('image/png')
   expect(after.format.duration).toBeCloseTo(before.format.duration!, 2)
   expect(readdirSync(dir)).toEqual(['numb.mp3'])
+
+  // A file that isn't really audio is refused and left alone.
+  const broken = join(dir, 'broken.mp3')
+  writeFileSync(broken, 'not really audio')
+  await expect(writeTags(song(broken, 'mp3'), null)).rejects.toThrow()
+  expect(readFileSync(broken, 'utf8')).toBe('not really audio')
+  expect(readdirSync(dir).sort()).toEqual(['broken.mp3', 'numb.mp3'])
 })

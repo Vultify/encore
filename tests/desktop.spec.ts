@@ -101,12 +101,13 @@ test('the tray and the Windows media overlay hear what is playing, and the tray 
   await song(page, 'Song C').dblclick()
   await expect.poll(lastReport).toMatchObject({ title: 'Song C', artist: 'Band', playing: true, hasNext: false })
   await expect.poll(session).toMatchObject({ title: 'Song C', artist: 'Band', state: 'playing' })
-  await expect.poll(async () => (await session()).artwork ?? '').toMatch(/^blob:/)
 
+  // Song C is short and last, so it's paused before anything slow, like waiting for the overlay's cover.
   await sendCommand('toggle')
   await expect(dock(page).getByRole('button', { name: 'Play', exact: true })).toBeVisible()
   await expect.poll(lastReport).toMatchObject({ title: 'Song C', playing: false })
   await expect.poll(async () => (await session()).state).toBe('paused')
+  await expect.poll(async () => (await session()).artwork ?? '').toMatch(/^blob:/)
 
   await sendCommand('previous')
   await expect(dock(page)).toContainText('Song B')

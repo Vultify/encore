@@ -150,9 +150,15 @@ async function soundKeyRow(): Promise<Locator> {
   return page.getByRole('region', { name: 'Music' })
 }
 
-test('a key saved in Settings turns on sound matching, stays locked away, and can be removed', async () => {
+test('without a key sound matching is off, and a key saved in Settings turns it on, stays locked away, and can be removed', async () => {
   const dataDir = temp.keep(makeDataDir())
   await start({ 'track01.wav': makeTune(20) }, '', dataDir)
+
+  // Without a key, sound matching stays off and nothing is sent to AcoustID.
+  await identify('track01')
+  await expect(library.getByText('No matches found')).toBeVisible()
+  expect(lookup.soundLookups).toHaveLength(0)
+
   let music = await soundKeyRow()
   await expect(music.getByRole('link', { name: 'Get a free key' })).toHaveAttribute('href', 'https://acoustid.org/new-application')
 
