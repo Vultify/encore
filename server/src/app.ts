@@ -213,6 +213,10 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
       serveStatic({ root: webDir, onFound: (_path, c) => c.header('Cache-Control', 'public, max-age=31536000, immutable') })
     )
     app.get('/', serveStatic({ root: webDir, path: WEB_PAGE, onFound: (_path, c) => c.header('Cache-Control', 'no-cache') }))
+    // The icons and manifest a phone uses for a home screen shortcut keep their names, so they're checked daily.
+    const daily = { onFound: (_path: string, c: Context) => c.header('Cache-Control', 'public, max-age=86400') }
+    app.get('/icons/*', serveStatic({ root: webDir, ...daily }))
+    app.get('/manifest.webmanifest', serveStatic({ root: webDir, ...daily }))
   }
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404))

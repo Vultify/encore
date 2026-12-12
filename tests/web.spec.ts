@@ -123,6 +123,17 @@ test('signing in, with a wrong password first, and the page served with the righ
   expect(asset.ok()).toBe(true)
   expect(asset.headers()['cache-control']).toContain('immutable')
   expect((await request.get(`${server.url}/assets/missing.js`)).status()).toBe(404)
+
+  // A phone adding the page to its home screen gets Encore's icon, before anyone signs in on it.
+  expect(await home.text()).toContain('rel="apple-touch-icon" href="/icons/apple-touch-icon.png"')
+  const manifest = await request.get(`${server.url}/manifest.webmanifest`)
+  expect(manifest.headers()['content-type']).toContain('application/manifest+json')
+  const icons = ((await manifest.json()) as { icons: { src: string }[] }).icons.map((icon) => icon.src)
+  for (const icon of [...icons, '/icons/apple-touch-icon.png', '/icons/favicon.svg']) {
+    const response = await request.get(`${server.url}${icon}`)
+    expect(response.ok(), icon).toBe(true)
+    expect(response.headers()['content-type']).toMatch(/^image\//)
+  }
 })
 
 test('a device signed out from elsewhere goes back to the sign-in screen', async ({ page }) => {
