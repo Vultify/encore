@@ -74,12 +74,29 @@ export function post(channel: string, ...args: unknown[]): void {
 }
 
 // One event stream is shared by every listener, opened with the first and closed with the last. The browser
-// reconnects it by itself after a dropped connection.
+// reconnects it by itself after a dropped connection, like a server restart.
 let events: EventSource | null = null
 let listeners = 0
+const reconnectListeners = new Set<() => void>()
+
+function openEvents(): EventSource {
+  const source = new EventSource('/api/events')
+  let opened = false
+  source.addEventListener('open', () => {
+    if (opened) reconnectListeners.forEach((listener) => listener())
+    opened = true
+  })
+  return source
+}
+
+// Called each time the event stream comes back after dropping. Whatever was sent while it was down was missed.
+export function onReconnect(listener: () => void): () => void {
+  reconnectListeners.add(listener)
+  return () => reconnectListeners.delete(listener)
+}
 
 export function listen<T>(channel: string, listener: (payload: T) => void): () => void {
-  events ??= new EventSource('/api/events')
+  events ??= openEvents()
   const source = events
   listeners += 1
   const handler = (event: MessageEvent<string>): void => {

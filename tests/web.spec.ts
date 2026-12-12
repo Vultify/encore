@@ -132,3 +132,51 @@ test('a device signed out from elsewhere goes back to the sign-in screen', async
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
 })
+
+test('dropping a file on the page is turned away instead of leaving Encore', async ({ page }) => {
+  await setUp(page)
+  const before = page.url()
+  // A file dragged in from the desktop, which the browser would otherwise open in place of Encore.
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(['not really music'], 'song.mp3', { type: 'audio/mpeg' }))
+    return data
+  })
+  const prevented = await page.evaluate((dataTransfer) => {
+    const over = new DragEvent('dragover', { dataTransfer, cancelable: true, bubbles: true })
+    const drop = new DragEvent('drop', { dataTransfer, cancelable: true, bubbles: true })
+    document.body.dispatchEvent(over)
+    document.body.dispatchEvent(drop)
+    return over.defaultPrevented && drop.defaultPrevented
+  }, transfer)
+  expect(prevented).toBe(true)
+  expect(page.url()).toBe(before)
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+})
+
+test('songs the server found while restarting show up once the page reconnects', async ({ page }) => {
+  await setUp(page)
+  const library = page.getByRole('region', { name: 'Library' })
+  await library.getByRole('tab', { name: 'Local files' }).click()
+  const songs = library.getByRole('list', { name: 'Local files' }).getByRole('listitem')
+  await expect(songs).toHaveCount(2)
+
+  // The server goes down, a song is added, and it comes back on the same address and scans it in before the page's
+  // event stream reconnects.
+  const port = Number(new URL(server.url).port)
+  await server.stop()
+  writeFileSync(join(dir, 'music', 'Meteora', 'somewhere.mp3'), makeMp3(4, { title: 'Somewhere I Belong', artist: 'Linkin Park', album: 'Meteora' }))
+  server = await startServer(dir, port)
+  await expect(songs).toHaveCount(3, { timeout: 15_000 })
+})
+
+test('a second device setting up a server someone just set up is sent to sign in', async ({ page, request }) => {
+  await page.goto(server.url)
+  await expect(page.getByRole('heading', { name: 'Welcome to Encore Server' })).toBeVisible()
+  // Another device finishes setting up first.
+  expect((await request.post(`${server.url}/api/setup`, { data: { password: PASSWORD } })).ok()).toBe(true)
+  await page.getByLabel('New password').fill(PASSWORD)
+  await page.getByLabel('Type it again').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Set password' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
+})

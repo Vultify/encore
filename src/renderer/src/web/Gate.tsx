@@ -148,6 +148,8 @@ function PasswordForm({ title, description, action, confirm = false, send, onDon
       await send(password)
       await onDone()
     } catch (failure) {
+      // Someone else finished setting up first, so this device signs in instead.
+      if (failure instanceof ServerError && failure.status === 409) return onDone()
       setError(failure instanceof ServerError ? failure.message : "Couldn't reach Encore Server. Try again.")
       setBusy(false)
     }

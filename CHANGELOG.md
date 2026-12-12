@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Encore Server, the first piece of self-hosting Encore on a NAS or homelab: a Docker image for Intel/AMD and ARM with a password, music streaming with seeking, and a scan of your music folder on first run. It's API only for now; the web app comes next. See `server/README.md`.
+- The web app for Encore Server: the same interface as the desktop app, in any browser at the server's address. A new server asks you to choose a password on first visit, then shows the first scan's progress. Each browser keeps its own look, volume, equalizer and queue, and Settings has a Sign out button. Desktop-only parts like the mini player, music folders and updates are left out. It's laid out for a computer screen for now.
 
 ### Fixed
 - Identify finds songs credited to several artists, like "Rarin & Lil Story", by checking each artist's own songs when Apple has no songs under the whole credit.

@@ -20,6 +20,7 @@ import { clearNotice, notify, useNotice } from './store/notice'
 import { shouldAnnounce, useUpdateStatus } from './store/updates'
 import { songCount } from './lib/format'
 import { inBrowser } from './host'
+import { onReconnect } from './web/client'
 import { HomeView } from './views/home/HomeView'
 import type { StatsSpan } from './lib/stats'
 import { IDENTIFY_KEY, LibraryView, type LibraryLocation } from './views/library/LibraryView'
@@ -135,12 +136,16 @@ export default function App() {
         })
       })
     const stopWatching = window.encore.library.onFolderImport(addFolderSongs)
+    // Songs Encore Server found while the web app's connection was down, as when the server restarts, were never
+    // announced, so the library is read again.
+    const stopResyncing = inBrowser ? onReconnect(() => void library.load().catch(() => {})) : () => {}
     const disconnectHistory = connectHistory()
     const disconnectRemote = connectRemote()
     const disconnectMediaSession = connectMediaSession()
     return () => {
       forgetPlayer()
       stopWatching()
+      stopResyncing()
       disconnectHistory()
       disconnectRemote()
       disconnectMediaSession()
