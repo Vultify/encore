@@ -16,10 +16,9 @@ import {
 import { nowPlaying, onNowPlaying, registerRemote, sendCommand } from './remote'
 import { flushSettings, forgetPlayerSession, loadSettings, preferences, registerSettingsHandlers } from './settings'
 import { refreshStartAtSignIn, registerPreferenceHandlers, STARTED_HIDDEN_FLAG } from './preferences'
-import { registerLibraryHandlers, registerPlaylistHandlers } from './library'
+import { registerCoreHandlers } from './library'
 import { importMusic } from '../core/library/import'
 import { createFolderWatcher, type FolderWatcher } from '../core/library/watch'
-import { registerIdentifyHandlers } from './identify'
 import { startCore } from './coreHost'
 import { handleProtocols, registerSchemes } from './protocols'
 import { closeLibrary, isDamagedLibrary, openLibrary, setAsideLibrary } from '../core/library/database'
@@ -145,9 +144,7 @@ if (!app.requestSingleInstanceLock()) {
     })
     updates = registerUpdates({ getMainWindow: () => mainWindow, onChange: refreshTray })
     updates.setAutomatic(preferences().checkForUpdates)
-    registerLibraryHandlers()
-    registerPlaylistHandlers()
-    registerIdentifyHandlers()
+    registerCoreHandlers()
     const miniPlayerOnly = process.argv.includes(MINI_PLAYER_FLAG)
     mainWindow = createMainWindow(() => quitting, miniPlayerOnly || process.argv.includes(STARTED_HIDDEN_FLAG))
     if (miniPlayerOnly) showMiniPlayer()

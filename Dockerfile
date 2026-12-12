@@ -1,0 +1,38 @@
+# Encore Server: the Encore library, streaming and identify, run on a NAS or homelab and used from a browser.
+# Built for Intel/AMD and ARM: docker buildx build --platform linux/amd64,linux/arm64 .
+
+# The server is plain JavaScript once built, so it's built once on the machine doing the build, whatever the target.
+FROM --platform=$BUILDPLATFORM node:24-slim AS build
+WORKDIR /encore
+COPY package.json package-lock.json ./
+# Electron, its installer tools and sharp's native parts aren't needed to build the server, so no install scripts run.
+RUN npm ci --ignore-scripts
+COPY tsconfig*.json ./
+COPY src/core src/core
+COPY src/shared src/shared
+COPY server server
+RUN npm run build:server \
+  && node -e "const p = require('./package.json'); require('fs').writeFileSync('server/dist/package.json', JSON.stringify({ private: true, type: 'module', dependencies: { sharp: p.devDependencies.sharp } }))"
+
+FROM node:24-slim
+# Chromaprint's fpcalc fingerprints songs for identify by sound.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends libchromaprint-tools \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /encore/server/dist ./
+# Sharp is the one package with a program per kind of chip, so it's installed here for the image's own chip.
+RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force \
+  && mkdir -p /data /music && chown node:node /data
+
+ENV NODE_ENV=production \
+  PORT=4533 \
+  ENCORE_DATA_DIR=/data \
+  ENCORE_MUSIC_DIR=/music
+# Runs as Node's own unprivileged user rather than root.
+USER node
+EXPOSE 4533
+VOLUME /data
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
+  CMD node -e "fetch('http://127.0.0.1:' + process.env.PORT + '/api/status').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+CMD ["node", "index.mjs"]

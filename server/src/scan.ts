@@ -1,0 +1,37 @@
+import { Channels, type ImportResult } from '../../src/shared/api'
+import { importMusic } from '../../src/core/library/import'
+import type { Events } from './events'
+
+export interface ScanState {
+  scanning: boolean
+  done: number
+  total: number
+}
+
+// Reads the music folder into the library, showing its progress to anyone listening. A scan asked for while one
+// is running joins that one instead of starting another.
+export function createScanner(musicDir: string, events: Events) {
+  let state: ScanState = { scanning: false, done: 0, total: 0 }
+  let running: Promise<ImportResult> | null = null
+
+  return {
+    state: (): ScanState => state,
+    scan(): Promise<ImportResult> {
+      if (running) return running
+      state = { scanning: true, done: 0, total: 0 }
+      running = importMusic([musicDir], {
+        automatic: true,
+        onProgress: (progress) => {
+          state = { scanning: true, ...progress }
+          events.send(Channels.importProgress, progress)
+        }
+      }).finally(() => {
+        state = { ...state, scanning: false }
+        running = null
+      })
+      return running
+    }
+  }
+}
+
+export type Scanner = ReturnType<typeof createScanner>
