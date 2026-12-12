@@ -1,8 +1,8 @@
 import { protocol } from 'electron'
 import { ARTWORK_SCHEME, MEDIA_SCHEME } from '../shared/api'
-import { serveArtwork, serveThumbnail } from './library/artwork'
-import { serveMedia } from './library/media'
-import { servePreview } from './identify'
+import { serveArtwork, serveThumbnail } from '../core/library/artwork'
+import { serveMedia } from '../core/library/media'
+import { servePreview } from '../core/identify/identify'
 
 // Electron only takes this list once, before the app is ready, so every private scheme is declared here.
 export function registerSchemes(): void {

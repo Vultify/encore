@@ -1,6 +1,6 @@
 import { ipcMain, type BrowserWindow, type WebContents } from 'electron'
 import { Channels, PLAYER_PRESSES, type NowPlaying, type PlayerCommand } from '../shared/api'
-import { isId, isOneOf, isText } from './validate'
+import { isId, isOneOf, isText } from '../core/validate'
 
 // The player lives in the main window. This passes its "now playing" summary out to the tray and the mini player,
 // and passes their presses and volume changes back in.

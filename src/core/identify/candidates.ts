@@ -1,10 +1,10 @@
-import { net } from 'electron'
 import type { MatchCandidate } from '../../shared/api'
+import { coreHost } from '../host'
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const REMEMBERED_CANDIDATES = 4000
 
-// A candidate plus where its cover lives and, for Apple's catalog, who made it. These stay in the main process.
+// A candidate plus where its cover lives and, for Apple's catalog, who made it. These never reach the interface.
 export interface FoundCandidate extends MatchCandidate {
   coverUrl: string | null
   thumbnailUrl: string | null
@@ -42,7 +42,7 @@ function isAllowedImage(url: string): boolean {
 
 export async function fetchImage(url: string): Promise<{ data: Uint8Array<ArrayBuffer>; type: string } | null> {
   if (!isAllowedImage(url)) return null
-  const response = await net.fetch(url).catch(() => null)
+  const response = await coreHost().fetch(url).catch(() => null)
   const type = response?.headers.get('content-type')?.split(';')[0].trim() ?? ''
   if (!response?.ok || !type.startsWith('image/')) return null
   const data = new Uint8Array(await response.arrayBuffer())

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { candidatesFromAcoustId, type AcoustIdAnswer } from '../src/main/identify/soundMatch'
+import { candidatesFromAcoustId, type AcoustIdAnswer } from '../src/core/identify/soundMatch'
 
 // Shaped like AcoustID's real answer for a "Numb" download from my library: one fingerprint, linked to a live bootleg,
 // the album recording, and a video compilation. The album shows up as a 2014 reissue before the 2003 original.

@@ -1,4 +1,4 @@
-import { net } from 'electron'
+import { coreHost } from '../host'
 import { LookupError, remember, type FoundCandidate } from './candidates'
 
 // Tests point this at a local stand-in so they never depend on Apple's servers.
@@ -60,7 +60,7 @@ function toCandidate(track: Required<Pick<ItunesTrack, 'trackId' | 'trackName' |
 async function request(url: URL): Promise<Response> {
   await waitTurn()
   try {
-    return await net.fetch(url.toString())
+    return await coreHost().fetch(url.toString())
   } catch {
     throw new LookupError("Couldn't reach Apple's music search. Check your internet connection.")
   }

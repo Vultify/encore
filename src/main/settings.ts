@@ -18,7 +18,7 @@ import {
 } from '../shared/api'
 import { DEFAULT_EQUALIZER, isEqualizerSettings, type EqualizerSettings } from '../shared/equalizer'
 import { isAllowedShortcut } from '../shared/shortcut'
-import { isId, isIdList, isOneOf, isText, MAX_KEY } from './validate'
+import { isId, isIdList, isOneOf, isText, MAX_KEY } from '../core/validate'
 import { isLinux } from './platform'
 
 export interface WindowState {

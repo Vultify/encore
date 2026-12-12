@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { findAudioFiles } from '../src/main/library/scan'
+import { findAudioFiles } from '../src/core/library/scan'
 
 test("songs in nested folders are found, leaving out other files and a drive's Recycle Bin and system folders", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'encore-scan-'))

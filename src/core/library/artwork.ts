@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { mkdir, rename, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { app, nativeImage, net } from 'electron'
+import { createReadStream, existsSync } from 'node:fs'
+import { mkdir, rename, stat, writeFile } from 'node:fs/promises'
+import { extname, join } from 'node:path'
+import { Readable } from 'node:stream'
 import { ARTWORK_ID } from '../../shared/api'
+import { coreHost } from '../host'
 
 const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -15,10 +15,19 @@ const EXTENSIONS: Record<string, string> = {
   'image/bmp': 'bmp'
 }
 
+// The other way round, for serving a saved cover with its type.
+const CONTENT_TYPES: Record<string, string> = {
+  jpg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  bmp: 'image/bmp'
+}
+
 // Images already on disk this session, so every song on an album doesn't rewrite the same cover.
 const saved = new Set<string>()
 
-const artworkDir = (): string => join(app.getPath('userData'), 'artwork')
+const artworkDir = (): string => join(coreHost().dataDir, 'artwork')
 
 // Where a saved cover lives on disk, for writing it into a song file.
 export const artworkPath = (id: string): string => join(artworkDir(), id)
@@ -28,10 +37,16 @@ export const artworkPath = (id: string): string => join(artworkDir(), id)
 export async function serveArtwork(request: Request): Promise<Response> {
   const id = new URL(request.url).pathname.slice(1)
   if (!ARTWORK_ID.test(id)) return new Response(null, { status: 404 })
-  const file = await net.fetch(pathToFileURL(join(artworkDir(), id)).toString())
-  const headers = new Headers(file.headers)
-  headers.set('Access-Control-Allow-Origin', '*')
-  return new Response(file.body, { status: file.status, headers })
+  return serveFile(artworkPath(id), { 'Access-Control-Allow-Origin': '*' })
+}
+
+// Streams an image file from disk, or a 404 when it isn't there.
+async function serveFile(path: string, headers: Record<string, string> = {}): Promise<Response> {
+  const info = await stat(path).catch(() => null)
+  if (!info?.isFile()) return new Response(null, { status: 404, headers })
+  const body = Readable.toWeb(createReadStream(path)) as ReadableStream
+  const type = CONTENT_TYPES[extname(path).slice(1).toLowerCase()] ?? 'application/octet-stream'
+  return new Response(body, { headers: { ...headers, 'Content-Type': type, 'Content-Length': String(info.size) } })
 }
 
 // Small copies are this wide, enough for a 150 px tile on a high-DPI screen.
@@ -51,17 +66,17 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
   return run
 }
 
-// Makes the small copy of a cover and keeps it on disk. Covers already small, or in a format Windows can't resize,
+// Makes the small copy of a cover and keeps it on disk. Covers already small, or in a format that can't be resized here,
 // are served as they are.
 async function makeThumbnail(id: string): Promise<string> {
   const original = artworkPath(id)
   const thumbnail = thumbnailPath(id)
-  const image = nativeImage.createFromPath(original)
-  if (image.isEmpty() || image.getSize().width <= THUMBNAIL_WIDTH) return original
+  const image = coreHost().openImage(original)
+  if (!image || image.width <= THUMBNAIL_WIDTH) return original
   try {
-    const small = image.resize({ width: THUMBNAIL_WIDTH, quality: 'good' })
+    const small = image.resized(THUMBNAIL_WIDTH, id.endsWith('.png') ? 'png' : 'jpeg')
     await mkdir(thumbnailDir(), { recursive: true })
-    await writeFile(`${thumbnail}.tmp`, id.endsWith('.png') ? small.toPNG() : small.toJPEG(85))
+    await writeFile(`${thumbnail}.tmp`, small)
     await rename(`${thumbnail}.tmp`, thumbnail)
     return thumbnail
   } catch {
@@ -76,8 +91,7 @@ export async function serveThumbnail(request: Request): Promise<Response> {
     const kept = thumbnailPath(id)
     thumbnails.set(id, existsSync(kept) ? Promise.resolve(kept) : inTurn(() => makeThumbnail(id)))
   }
-  const file = await net.fetch(pathToFileURL(await thumbnails.get(id)!).toString())
-  return new Response(file.body, { status: file.status, headers: file.headers })
+  return serveFile(await thumbnails.get(id)!)
 }
 
 // Saves a cover image named by its content hash and returns that name as the artwork id.

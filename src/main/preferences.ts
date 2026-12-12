@@ -3,7 +3,7 @@ import { Channels, SOUND_KEY, type PreferenceChanges, type Preferences } from '.
 import { isAllowedShortcut } from '../shared/shortcut'
 import { miniPlayerCommand, pauseMiniPlayerShortcut, setMiniPlayerShortcut } from './miniPlayer'
 import { isAccentChoice, isMixSize, isMotionChoice, preferences, savePreferences, saveSoundKey, soundKey } from './settings'
-import { locationKey } from './library/paths'
+import { locationKey } from '../core/library/paths'
 import { refreshStartAtSignIn as refreshSignInEntry, setStartAtSignIn } from './linuxDesktop'
 import { isLinux, isWindows } from './platform'
 import { log } from './log'

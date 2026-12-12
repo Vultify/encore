@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { pickAccent } from '../src/main/library/palette'
+import { pickAccent } from '../src/core/library/palette'
 
 // Builds an image as RGBA pixels from [color, share] pairs.
 function image(parts: [[number, number, number], number][], size = 1000): Uint8Array {

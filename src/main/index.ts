@@ -16,11 +16,13 @@ import {
 import { nowPlaying, onNowPlaying, registerRemote, sendCommand } from './remote'
 import { flushSettings, forgetPlayerSession, loadSettings, preferences, registerSettingsHandlers } from './settings'
 import { refreshStartAtSignIn, registerPreferenceHandlers, STARTED_HIDDEN_FLAG } from './preferences'
-import { importMusic, registerLibraryHandlers, registerPlaylistHandlers } from './library'
-import { createFolderWatcher, type FolderWatcher } from './library/watch'
+import { registerLibraryHandlers, registerPlaylistHandlers } from './library'
+import { importMusic } from '../core/library/import'
+import { createFolderWatcher, type FolderWatcher } from '../core/library/watch'
 import { registerIdentifyHandlers } from './identify'
+import { startCore } from './coreHost'
 import { handleProtocols, registerSchemes } from './protocols'
-import { closeLibrary, isDamagedLibrary, openLibrary, setAsideLibrary } from './library/database'
+import { closeLibrary, isDamagedLibrary, openLibrary, setAsideLibrary } from '../core/library/database'
 import { log, logFolder, registerLogHandlers } from './log'
 import { registerUpdates, type Updates } from './updates'
 import { addToLauncher } from './linuxDesktop'
@@ -112,6 +114,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     log.info(`Encore ${app.getVersion()} starting`)
     loadSettings()
+    startCore()
     if (!openLibraryOrRecover()) {
       failToStart(
         setAsideLibraryName
