@@ -1,4 +1,5 @@
 # Encore Server: the Encore library, streaming and identify, run on a NAS or homelab and used from a browser.
+# It serves its own web app, the desktop app's interface built for a browser.
 # Built for Intel/AMD and ARM: docker buildx build --platform linux/amd64,linux/arm64 .
 
 # The server is plain JavaScript once built, so it's built once on the machine doing the build, whatever the target.
@@ -10,6 +11,7 @@ RUN npm ci --ignore-scripts
 COPY tsconfig*.json ./
 COPY src/core src/core
 COPY src/shared src/shared
+COPY src/renderer src/renderer
 COPY server server
 RUN npm run build:server
 

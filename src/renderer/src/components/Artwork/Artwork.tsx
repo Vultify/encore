@@ -1,4 +1,4 @@
-import { artworkUrl, thumbnailUrl } from '@shared/api'
+import { artworkUrl, thumbnailUrl } from '@/host'
 import styles from './Artwork.module.css'
 
 interface ArtworkProps {

@@ -1,4 +1,4 @@
-# Tests Encore Server and builds its Docker image for Intel/AMD and ARM on every push to a branch other than main.
+# Tests Encore Server and its web app, and builds its Docker image for Intel/AMD and ARM on every push to a branch other than main.
 # A version tag like v1.2.0 also publishes the image to ghcr.io/vultify/encore-server, tagged with the version and
 # latest (a pre-release like v1.2.0-beta.1 doesn't move latest). Nothing is published from branches.
 name: Server
@@ -31,9 +31,12 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
+      # The web app tests run in Playwright's own Chromium.
+      - run: npx playwright install --with-deps chromium
+
       - run: npm run typecheck
       - run: npm run build:server
-      - run: npx playwright test server core-logic
+      - run: npx playwright test server web core-logic
 
   image:
     needs: test
@@ -61,12 +64,17 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Check the image starts and answers
+      - name: Check the image starts, answers, and serves the web app
         run: |
           mkdir -p music data && sudo chown 1000:1000 data
           docker run -d --name encore -p 4533:4533 -v "$PWD/music:/music:ro" -v "$PWD/data:/data" encore-server:test
           for i in $(seq 1 30); do
-            if curl -sf http://localhost:4533/api/status; then echo; docker exec encore fpcalc -version; exit 0; fi
+            if curl -sf http://localhost:4533/api/status; then
+              echo
+              curl -sf http://localhost:4533/ | grep -q '<div id="root">'
+              docker exec encore fpcalc -version
+              exit 0
+            fi
             sleep 1
           done
           docker logs encore

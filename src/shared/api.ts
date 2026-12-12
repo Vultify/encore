@@ -295,6 +295,13 @@ export const DEFAULT_PREFERENCES: Preferences = {
   checkForUpdates: true
 }
 
+export const isAccentChoice = (value: unknown): value is AccentChoice =>
+  value === 'album' || ACCENT_PRESETS.some((preset) => preset.color === value)
+
+export const isMixSize = (value: unknown): value is number => typeof value === 'number' && roundMixSize(value) === value
+
+export const isMotionChoice = (value: unknown): value is MotionChoice => (MOTION_CHOICES as readonly unknown[]).includes(value)
+
 export type PreferenceChanges = Partial<
   Pick<Preferences, 'accent' | 'motion' | 'identifyNewSongs' | 'startWithWindows' | 'topMixSize' | 'checkForUpdates'>
 >
@@ -362,8 +369,9 @@ export interface UpdateControls {
   onShowUpdate: (listener: () => void) => () => void
 }
 
-// Which system Encore runs on, for the few words and settings that differ.
-export type Platform = 'windows' | 'linux' | 'mac'
+// Which system Encore runs on, for the few words and settings that differ. 'web' is Encore Server's web app in a
+// browser, which has no window, tray, or files of its own to offer.
+export type Platform = 'windows' | 'linux' | 'mac' | 'web'
 
 export interface EncoreApi {
   platform: Platform
@@ -385,6 +393,9 @@ export interface MiniEncoreApi {
 }
 
 export const PLAYLIST_NAME_MAX = 100
+
+// How long Encore Server's password can be, checked by the server and by the web app's setup screen.
+export const PASSWORD_LENGTH = { min: 8, max: 1024 } as const
 
 // The most song ids one request to the main process can carry. Bigger jobs, like identifying a huge library, are
 // sent in batches of this size.

@@ -1,4 +1,5 @@
-import { artworkUrl, type Track } from '@shared/api'
+import type { Track } from '@shared/api'
+import { artworkUrl } from '@/host'
 import { player } from './player'
 
 // The overlay moves its own progress bar along, so it only hears about the position when it jumps by more than this.

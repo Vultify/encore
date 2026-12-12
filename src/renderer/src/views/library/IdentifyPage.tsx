@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { previewUrl, type MatchCandidate, type Track } from '@shared/api'
+import type { MatchCandidate, Track } from '@shared/api'
+import { previewUrl } from '@/host'
 import { Artwork } from '@/components/Artwork/Artwork'
 import { BackButton, Button } from '@/components/Button/Button'
 import { SaveToFileDialog } from '@/components/Dialog/SaveToFileDialog'

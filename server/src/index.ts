@@ -1,4 +1,5 @@
-import { mkdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, statSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { Channels } from '../../src/shared/api'
 import { setCoreHost } from '../../src/core/host'
@@ -51,7 +52,19 @@ scanner.scan().then(
   (error: unknown) => console.error('Scanning the music folder failed:', error instanceof Error ? error.message : error)
 )
 
-const app = createApp({ version: __APP_VERSION__, trustProxy: config.trustProxy, auth, events, scanner, handlers })
+// The web app is built next to the server, into server/dist/web.
+const webDir = fileURLToPath(new URL('./web', import.meta.url))
+if (!existsSync(webDir)) console.warn(`The web app isn't built (${webDir}), so only the API is served.`)
+
+const app = createApp({
+  version: __APP_VERSION__,
+  trustProxy: config.trustProxy,
+  auth,
+  events,
+  scanner,
+  handlers,
+  webDir: existsSync(webDir) ? webDir : null
+})
 const server = serve({ fetch: app.fetch, port: config.port }, ({ port }) => {
   console.log(`Encore Server ${__APP_VERSION__} is listening on port ${port}`)
   if (auth.needsSetup()) console.log('Open it in a browser to choose a password.')

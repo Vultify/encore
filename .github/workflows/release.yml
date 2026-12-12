@@ -54,6 +54,9 @@ jobs:
 
       - run: npm ci
 
+      # The web app tests run in Playwright's own Chromium.
+      - run: npx playwright install chromium
+
       # GitHub's Windows machines start with a 1024 x 768 screen, too small for the tests that move and drag windows.
       - name: Use a 1920 x 1080 screen
         shell: pwsh
