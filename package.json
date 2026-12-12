@@ -15,7 +15,9 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "test": "npm run typecheck && npm run build && playwright test",
+    "test": "npm run typecheck && npm run build && npm run build:server && playwright test",
+    "build:server": "vite build --config server/vite.config.ts",
+    "server": "node server/dist/index.mjs",
     "dist": "npm run build && node scripts/check-bundle.mjs && electron-builder --win --publish never",
     "dist:linux": "npm run build && node scripts/check-bundle.mjs && electron-builder --linux --publish never",
     "test:packaged": "npm run dist && playwright test packaged",
@@ -29,6 +31,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/manrope": "5.3.0",
+    "@hono/node-server": "2.1.11",
     "@playwright/test": "1.64.1",
     "@types/node": "24.19.2",
     "@types/react": "19.3.0",
@@ -37,8 +40,10 @@
     "electron": "44.10.1",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
+    "hono": "4.13.23",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sharp": "0.35.5",
     "typescript": "7.0.2",
     "vite": "8.3.4"
   }

@@ -76,10 +76,10 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
 async function makeThumbnail(id: string): Promise<string> {
   const original = artworkPath(id)
   const thumbnail = thumbnailPath(id)
-  const image = coreHost().openImage(original)
-  if (!image || image.width <= THUMBNAIL_WIDTH) return original
   try {
-    const small = image.resized(THUMBNAIL_WIDTH, id.endsWith('.png') ? 'png' : 'jpeg')
+    const image = await coreHost().openImage(original)
+    if (!image || image.width <= THUMBNAIL_WIDTH) return original
+    const small = await image.resized(THUMBNAIL_WIDTH, id.endsWith('.png') ? 'png' : 'jpeg')
     await mkdir(thumbnailDir(), { recursive: true })
     await writeFile(`${thumbnail}.tmp`, small)
     await rename(`${thumbnail}.tmp`, thumbnail)

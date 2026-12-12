@@ -1,0 +1,69 @@
+import { mkdirSync, statSync } from 'node:fs'
+import { serve } from '@hono/node-server'
+import { Channels } from '../../src/shared/api'
+import { setCoreHost } from '../../src/core/host'
+import { coreHandlers } from '../../src/core/handlers'
+import { closeLibrary, openLibrary } from '../../src/core/library/database'
+import { importMusic } from '../../src/core/library/import'
+import { createFolderWatcher } from '../../src/core/library/watch'
+import { config } from './config'
+import { openImage } from './images'
+import { openAuth } from './auth'
+import { createEvents } from './events'
+import { createScanner } from './scan'
+import { createApp } from './app'
+
+declare const __APP_VERSION__: string
+
+mkdirSync(config.dataDir, { recursive: true })
+if (!statSync(config.musicDir, { throwIfNoEntry: false })?.isDirectory()) {
+  console.warn(`The music folder ${config.musicDir} isn't there. Mount your music there, or set ENCORE_MUSIC_DIR.`)
+}
+
+setCoreHost({
+  dataDir: config.dataDir,
+  fetch,
+  openImage,
+  soundKey: () => config.acoustidKey,
+  fpcalcPath: config.fpcalcPath
+})
+openLibrary()
+const auth = openAuth(config.dataDir)
+const events = createEvents()
+const scanner = createScanner(config.musicDir, events)
+
+const handlers = coreHandlers({ musicFolders: () => [config.musicDir] })
+// Importing reads any path it's given, which is only safe from the desktop app's own drag and drop. The server
+// only ever reads its music folder.
+delete handlers[Channels.importPaths]
+handlers[Channels.scanMusicFolders] = () => scanner.scan()
+
+// Songs added to the music folder while the server runs show up without a rescan.
+const watcher = createFolderWatcher(async (paths) => {
+  const result = await importMusic(paths, { automatic: true }).catch(() => null)
+  if (result && (result.added.length > 0 || result.updated.length > 0)) events.send(Channels.folderImport, result)
+})
+watcher.watch([config.musicDir])
+
+// Every start catches up on what changed while the server was off. The first one reads the whole music folder.
+scanner.scan().then(
+  (result) => console.log(`Scanned ${config.musicDir}: ${result.found} songs, ${result.added.length} new`),
+  (error: unknown) => console.error('Scanning the music folder failed:', error instanceof Error ? error.message : error)
+)
+
+const app = createApp({ version: __APP_VERSION__, trustProxy: config.trustProxy, auth, events, scanner, handlers })
+const server = serve({ fetch: app.fetch, port: config.port }, ({ port }) => {
+  console.log(`Encore Server ${__APP_VERSION__} is listening on port ${port}`)
+  if (auth.needsSetup()) console.log('Open it in a browser to choose a password.')
+})
+
+// Docker stops a container with SIGTERM, and the library is closed cleanly before leaving.
+function stop(): void {
+  watcher.close()
+  server.close()
+  auth.close()
+  closeLibrary()
+  process.exit(0)
+}
+process.on('SIGTERM', stop)
+process.on('SIGINT', stop)

@@ -223,6 +223,10 @@ export function allTracks(): Track[] {
   return rows.map(toTrack)
 }
 
+export function trackCount(): number {
+  return (library().prepare('SELECT COUNT(*) AS count FROM tracks').get() as { count: number }).count
+}
+
 export function trackById(id: number): Track | null {
   const row = library().prepare(`${SELECT_TRACKS} AND t.id = ?`).get(id) as TrackRow | undefined
   return row ? toTrack(row) : null

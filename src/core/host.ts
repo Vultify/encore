@@ -1,13 +1,14 @@
 // Encore's core (the library, scanning, identifying and playlists) runs in the desktop app today and in Encore Server
 // later, so it never imports Electron. What differs between the two is handed in here once at startup.
 
-// A cover image opened for resizing or sampling its colors.
+// A cover image opened for resizing or sampling its colors. Promises throughout, since the server's image library
+// only works that way.
 export interface CoverImage {
   width: number
   // A smaller copy at this width, keeping the shape, as PNG or JPEG bytes.
-  resized: (width: number, encoding: 'png' | 'jpeg') => Uint8Array
+  resized: (width: number, encoding: 'png' | 'jpeg') => Promise<Uint8Array>
   // The image squashed to size x size, four bytes a pixel, in the byte order given.
-  pixels: (size: number) => { data: Uint8Array; order: 'bgra' | 'rgba' }
+  pixels: (size: number) => Promise<{ data: Uint8Array; order: 'bgra' | 'rgba' }>
 }
 
 export interface CoreHost {
@@ -17,7 +18,7 @@ export interface CoreHost {
   // system's proxy settings.
   fetch: typeof fetch
   // Opens a cover from disk, or null when it can't be read.
-  openImage: (path: string) => CoverImage | null
+  openImage: (path: string) => Promise<CoverImage | null>
   // The AcoustID key used for identify by sound, or null to skip it.
   soundKey: () => string | null
   // Chromaprint's fpcalc program, which fingerprints a song for identify by sound.

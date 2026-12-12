@@ -1,0 +1,11 @@
+node_modules
+out
+dist
+server/dist
+test-results
+release
+build
+.git
+.env
+.env.*
+*.log

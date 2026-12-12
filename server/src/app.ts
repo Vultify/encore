@@ -1,0 +1,204 @@
+import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
+import { streamSSE } from 'hono/streaming'
+import { getConnInfo } from '@hono/node-server/conninfo'
+import { ARTWORK_SCHEME, MEDIA_SCHEME } from '../../src/shared/api'
+import { InvalidRequest, type Handler } from '../../src/core/handlers'
+import { serveMedia } from '../../src/core/library/media'
+import { serveArtwork, serveThumbnail } from '../../src/core/library/artwork'
+import { servePreview } from '../../src/core/identify/identify'
+import { trackCount } from '../../src/core/library/database'
+import { createSignInLimiter, isPassword, PASSWORD_MAX, PASSWORD_MIN, SESSION_IDLE_MS, type Auth } from './auth'
+import type { Events } from './events'
+import type { Scanner } from './scan'
+
+export const SESSION_COOKIE = 'encore_session'
+// Song id lists can be long, but nothing the interface sends comes close to this.
+const MAX_BODY_BYTES = 2 * 1024 * 1024
+// A comment line keeps quiet event streams open through proxies that drop idle connections.
+const KEEP_ALIVE_MS = 25_000
+const MAX_QUEUED_EVENTS = 1000
+
+export interface AppOptions {
+  version: string
+  // Set when a reverse proxy sits in front of the server, so its X-Forwarded-For header is believed.
+  trustProxy: boolean
+  auth: Auth
+  events: Events
+  scanner: Scanner
+  // The core's messages this server answers, by channel.
+  handlers: Record<string, Handler>
+}
+
+// Where a request came from, for counting password tries. Behind a reverse proxy every request arrives from the
+// proxy, so with trustProxy the address the proxy adds last to X-Forwarded-For is used instead. Without it, a
+// stranger's wrong passwords would lock out the owner too.
+function clientAddress(c: Context, trustProxy: boolean): string {
+  const forwarded = trustProxy ? c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim() : undefined
+  return forwarded || getConnInfo(c).remote.address || 'unknown'
+}
+
+const sessionCookie = (c: Context, token: string): void =>
+  setCookie(c, SESSION_COOKIE, token, {
+    path: '/',
+    httpOnly: true,
+    sameSite: 'Strict',
+    secure: overHttps(c),
+    maxAge: SESSION_IDLE_MS / 1000
+  })
+
+// Cookies only get the Secure flag over HTTPS, since browsers drop Secure cookies sent over plain HTTP, which is how
+// most people reach a server at home or over Tailscale.
+const overHttps = (c: Context): boolean => new URL(c.req.url).protocol === 'https:' || c.req.header('x-forwarded-proto') === 'https'
+
+// Reads a JSON body. Requiring the JSON content type means another site can't send these requests from a plain form.
+async function jsonBody(c: Context): Promise<Record<string, unknown>> {
+  if (!c.req.header('content-type')?.toLowerCase().startsWith('application/json')) throw new InvalidRequest('Expected JSON')
+  const body = await c.req.json().catch(() => null)
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new InvalidRequest('Expected a JSON object')
+  return body as Record<string, unknown>
+}
+
+// The core's file handlers read their id from a URL in the desktop app's private schemes, so requests are passed on
+// in that form, with only the Range header a player sends for seeking.
+function coreRequest(c: Context, url: string): Request {
+  const range = c.req.header('range')
+  return new Request(url, { headers: range ? { Range: range } : {} })
+}
+
+export function createApp({ version, trustProxy, auth, events, scanner, handlers }: AppOptions): Hono {
+  const app = new Hono()
+  const limiter = createSignInLimiter()
+  // Checks the request's session, and sends the cookie again now and then so a device in use stays signed in.
+  const signedIn = (c: Context): boolean => {
+    const token = getCookie(c, SESSION_COOKIE)
+    const { signedIn, renew } = auth.checkSession(token)
+    if (renew && token) sessionCookie(c, token)
+    return signedIn
+  }
+
+  app.use(async (c, next) => {
+    await next()
+    c.res.headers.set('X-Content-Type-Options', 'nosniff')
+    c.res.headers.set('Referrer-Policy', 'no-referrer')
+    c.res.headers.set('X-Frame-Options', 'DENY')
+    // The desktop app's handlers open songs and covers to any page, which its own window needs. A server only
+    // serves its own pages, so that's taken off again.
+    c.res.headers.delete('Access-Control-Allow-Origin')
+  })
+  app.use('/api/*', bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: 'Request too large' }, 413) }))
+
+  app.onError((error, c) => {
+    if (error instanceof InvalidRequest) return c.json({ error: error.message }, 400)
+    // Only where it happened is logged, never what was sent, since that can hold a password.
+    console.error(`Request to ${c.req.path} failed:`, error instanceof Error ? error.message : error)
+    return c.json({ error: 'Something went wrong' }, 500)
+  })
+
+  // Open to anyone, so the setup screen can show whether a password is needed and how the first scan is going.
+  app.get('/api/status', (c) => {
+    const isSignedIn = signedIn(c)
+    return c.json({
+      version,
+      needsSetup: auth.needsSetup(),
+      signedIn: isSignedIn,
+      scan: scanner.state(),
+      songs: isSignedIn ? trackCount() : null
+    })
+  })
+
+  // Every password try counts toward the limit, before the slow check starts, and only a right one clears it.
+  const limited = async (c: Context, password: string, check: (password: string) => Promise<boolean>): Promise<Response> => {
+    const address = clientAddress(c, trustProxy)
+    const wait = limiter.attempt(address)
+    if (wait > 0) return c.json({ error: 'Too many tries. Wait a few minutes and try again.' }, 429, { 'Retry-After': String(wait) })
+    if (!(await check(password))) return c.json({ error: 'Wrong password' }, 401)
+    limiter.succeeded(address)
+    sessionCookie(c, auth.startSession())
+    return c.json({ signedIn: true })
+  }
+
+  // The first person to open a new server picks its password.
+  app.post('/api/setup', async (c) => {
+    if (!auth.needsSetup()) return c.json({ error: 'A password is already set' }, 409)
+    const { password } = await jsonBody(c)
+    if (!isPassword(password)) throw new InvalidRequest(`The password needs ${PASSWORD_MIN} to ${PASSWORD_MAX} characters`)
+    return limited(c, password, (chosen) => auth.setUp(chosen))
+  })
+  app.post('/api/sign-in', async (c) => {
+    const { password } = await jsonBody(c)
+    return limited(c, typeof password === 'string' ? password : '', async (given) => isPassword(given) && (await auth.checkPassword(given)))
+  })
+  app.post('/api/sign-out', (c) => {
+    const token = getCookie(c, SESSION_COOKIE)
+    if (token) auth.endSession(token)
+    deleteCookie(c, SESSION_COOKIE, { path: '/' })
+    return c.json({ signedIn: false })
+  })
+
+  // Everything below needs a signed-in device.
+  for (const path of ['/api/*', '/media/*', '/art/*']) {
+    app.use(path, async (c, next) => {
+      if (!signedIn(c)) return c.json({ error: 'Not signed in' }, 401)
+      await next()
+    })
+  }
+
+  // The same messages the desktop app sends over IPC, as POST /api/call/<channel> with { "args": [...] }.
+  app.post('/api/call/:channel', async (c) => {
+    const handle = Object.hasOwn(handlers, c.req.param('channel')) ? handlers[c.req.param('channel')] : undefined
+    if (!handle) return c.json({ error: 'Unknown message' }, 404)
+    const { args = [] } = await jsonBody(c)
+    if (!Array.isArray(args)) throw new InvalidRequest('args must be a list')
+    const result = await handle(args, events.send)
+    return c.json({ result: result ?? null })
+  })
+
+  app.get('/api/events', (c) => {
+    const token = getCookie(c, SESSION_COOKIE)
+    // The stream outlives the request that opened it, so the session is checked again before anything is sent.
+    const stillSignedIn = (): boolean => auth.checkSession(token).signedIn
+    return streamSSE(c, async (stream) => {
+      const queue: { event: string; data: string }[] = []
+      let wake: (() => void) | null = null
+      const stop = events.listen((channel, payload) => {
+        // A browser that stopped reading without closing loses its oldest events rather than filling the memory.
+        if (queue.length >= MAX_QUEUED_EVENTS) queue.shift()
+        queue.push({ event: channel, data: JSON.stringify(payload ?? null) })
+        wake?.()
+      })
+      // The keep-alive also ends the stream of a device that signed out while nothing was happening.
+      const keepAlive = setInterval(() => {
+        if (stillSignedIn()) stream.write(': keep-alive\n\n').catch(() => {})
+        else wake?.()
+      }, KEEP_ALIVE_MS)
+      stream.onAbort(() => wake?.())
+      try {
+        while (!stream.aborted && stillSignedIn()) {
+          const next = queue.shift()
+          if (next) await stream.writeSSE(next)
+          else await new Promise<void>((resolve) => (wake = resolve))
+        }
+      } finally {
+        clearInterval(keepAlive)
+        stop()
+      }
+    })
+  })
+
+  app.get('/media/track/:id', (c) => serveMedia(coreRequest(c, `${MEDIA_SCHEME}://track/${encodeURIComponent(c.req.param('id'))}`)))
+  const coverKinds: Record<string, (request: Request) => Promise<Response>> = {
+    local: serveArtwork,
+    thumb: serveThumbnail,
+    preview: servePreview
+  }
+  app.get('/art/:kind/:id', async (c) => {
+    const kind = c.req.param('kind')
+    if (!Object.hasOwn(coverKinds, kind)) return new Response(null, { status: 404 })
+    return coverKinds[kind](coreRequest(c, `${ARTWORK_SCHEME}://${kind}/${encodeURIComponent(c.req.param('id'))}`))
+  })
+
+  app.notFound((c) => c.json({ error: 'Not found' }, 404))
+  return app
+}
