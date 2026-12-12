@@ -212,7 +212,14 @@ test.describe('on a phone', () => {
     await expect(dock.getByRole('button', { name: 'Shuffle' })).toBeHidden()
     await expect(dock.getByRole('button', { name: 'Mute' })).toBeHidden()
 
-    // With no right-click, the ⋯ button is always there.
+    // With no right-click, the ⋯ button is always there. Tapping another song to close the menu only closes it.
+    const faint = library.getByRole('list', { name: 'Local files' }).getByRole('listitem').filter({ hasText: 'Faint' })
+    await numb.getByRole('button', { name: 'More options for Numb' }).tap()
+    await faint.getByText('Faint', { exact: true }).tap()
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    // A song that wrongly started would take a moment to show in the dock, so this waits before checking.
+    await page.waitForTimeout(500)
+    expect(await dock.getByRole('button', { name: 'Open Now Playing' }).textContent()).toContain('Numb')
     await numb.getByRole('button', { name: 'More options for Numb' }).tap()
     await page.getByRole('menuitem', { name: 'Play next' }).tap()
     await expect(page.getByText('Numb plays next')).toBeVisible()
@@ -221,6 +228,11 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('region', { name: 'Now Playing' })).toBeVisible()
     await expect(dock.getByRole('button', { name: 'Shuffle' })).toBeVisible()
     await expect(dock.getByRole('button', { name: 'Equalizer' })).toBeVisible()
+    // The volume the dock had no room for is here.
+    const nowPlaying = page.getByRole('region', { name: 'Now Playing' })
+    await nowPlaying.getByRole('button', { name: 'Mute' }).tap()
+    await expect(dock.getByRole('button', { name: 'Pause' })).toBeVisible()
+    await expect(nowPlaying.getByRole('button', { name: 'Unmute' })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await page.screenshot({ path: 'test-results/web-phone-now-playing.png' })
   })

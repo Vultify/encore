@@ -16,6 +16,23 @@ interface ContextMenuProps {
 }
 
 const EDGE = 8
+// How long after the tap that closed a menu its click may still arrive. A tap that turned into a scroll sends none.
+const CLICK_WAIT_MS = 600
+
+// Stops the click that a tap is about to send, once.
+function swallowNextClick(): void {
+  const swallow = (event: MouseEvent): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    stop()
+  }
+  const timer = window.setTimeout(() => stop(), CLICK_WAIT_MS)
+  const stop = (): void => {
+    window.clearTimeout(timer)
+    window.removeEventListener('click', swallow, true)
+  }
+  window.addEventListener('click', swallow, true)
+}
 
 // A right-click menu at the pointer. It stays inside the window, closes on Escape or a click elsewhere,
 // and the arrow keys move between items.
@@ -35,7 +52,11 @@ export function ContextMenu({ label, x, y, entries, onClose }: ContextMenuProps)
 
   useEffect(() => {
     const closeOutside = (event: PointerEvent): void => {
-      if (!menu.current?.contains(event.target as Node)) onClose()
+      if (menu.current?.contains(event.target as Node)) return
+      // On a touch screen a tap outside only closes the menu, as phones do, so tapping another song to dismiss it
+      // doesn't play that song too. A mouse click still goes through to what it's on.
+      if (event.pointerType !== 'mouse') swallowNextClick()
+      onClose()
     }
     window.addEventListener('pointerdown', closeOutside, true)
     window.addEventListener('blur', onClose)

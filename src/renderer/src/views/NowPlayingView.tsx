@@ -2,10 +2,12 @@ import { useEffect, type CSSProperties } from 'react'
 import type { Track } from '@shared/api'
 import { artworkUrl } from '@/host'
 import { Artwork } from '@/components/Artwork/Artwork'
-import { ChevronDownIcon, CloseIcon, MusicIcon } from '@/components/icons'
+import { ChevronDownIcon, CloseIcon, MusicIcon, VolumeIcon, VolumeMutedIcon } from '@/components/icons'
+import { usePhoneLayout } from '@/hooks/usePhoneLayout'
 import { formatDuration } from '@/lib/format'
 import { UNKNOWN_ARTIST } from '@/lib/library'
 import { songMenuHint } from '@/lib/touch'
+import { volumeAdjustable } from '@/lib/volume'
 import { player, usePlayer } from '@/player/player'
 import styles from './NowPlayingView.module.css'
 
@@ -14,7 +16,10 @@ const UPCOMING_SHOWN = 40
 
 // The big view of the playing song, with what's coming up beside it. Escape or the arrow closes it.
 export function NowPlayingView({ onClose }: { onClose: () => void }) {
-  const { track, sourceName, position, duration, queued, upcoming } = usePlayer()
+  const { track, sourceName, position, duration, queued, upcoming, volume, muted } = usePlayer()
+  // The phone dock has no room for the volume, so it lives here, wherever the page is allowed to set it.
+  const showVolume = usePhoneLayout() && volumeAdjustable()
+  const level = muted ? 0 : volume
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -81,6 +86,25 @@ export function NowPlayingView({ onClose }: { onClose: () => void }) {
           />
           <span className={styles.time}>{formatDuration(track ? duration : 0)}</span>
         </div>
+
+        {showVolume && (
+          <div className={styles.volume}>
+            <button className={styles.mute} aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => player.toggleMute()}>
+              {level === 0 ? <VolumeMutedIcon size={18} /> : <VolumeIcon size={18} />}
+            </button>
+            <input
+              type="range"
+              className={styles.seek}
+              aria-label="Volume"
+              min={0}
+              max={1}
+              step={0.01}
+              value={level}
+              style={{ '--fill': `${level * 100}%` } as CSSProperties}
+              onChange={(event) => player.setVolume(Number(event.target.value))}
+            />
+          </div>
+        )}
       </section>
 
       <aside className={styles.upNext} aria-label="Up next">

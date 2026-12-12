@@ -195,8 +195,9 @@ export function TrackList({ label, tracks, queueSource, queueName, numbered = fa
                 dragFrom.current = null
                 setDropAt(null)
               }}
-              onDoubleClick={() => play(index)}
-              // A touch screen has no double-click, so a tap on the row plays it. Taps on its own buttons do their own thing.
+              onDoubleClick={() => !touchScreen() && play(index)}
+              // A touch screen has no double-click, so a tap on the row plays it. Taps on its own buttons do their own
+              // thing, and a quick double tap doesn't start the song over again.
               onClick={(event) => {
                 if (touchScreen() && !(event.target as HTMLElement).closest('button')) play(index)
               }}

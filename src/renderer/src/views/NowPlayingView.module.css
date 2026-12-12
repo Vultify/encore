@@ -352,8 +352,12 @@
 
 /* A screen without hover always shows the seek handle and the queue's remove buttons. */
 @media (hover: none) {
-  .seek::-webkit-slider-thumb,
   .remove {
+    opacity: 1;
+  }
+
+  /* Its own rule, since a browser that doesn't know this selector drops the whole rule it's in. */
+  .seek::-webkit-slider-thumb {
     opacity: 1;
   }
 }
@@ -403,5 +407,28 @@
 
   .upNextList {
     overflow: visible;
+  }
+
+  /* The volume, under the progress bar, since the phone dock has no room for it. */
+  .volume {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: -6px;
+    /* Lines the slider's right end up with the progress bar's. */
+    padding-right: 54px;
+  }
+
+  .mute {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin-left: 6px;
+    border-radius: 50%;
+    color: var(--text-3);
   }
 }

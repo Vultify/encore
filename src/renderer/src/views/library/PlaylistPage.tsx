@@ -7,7 +7,7 @@ import { TrackList } from '@/components/TrackList/TrackList'
 import { HeartIcon, MusicIcon, PencilIcon, TrashIcon } from '@/components/icons'
 import { collectionSummary } from '@/lib/library'
 import { likedTracks, playlistArtwork, playlistTracks } from '@/lib/playlists'
-import { songMenuHint } from '@/lib/touch'
+import { songMenuHint, touchScreen } from '@/lib/touch'
 import { player } from '@/player/player'
 import { library } from '@/store/library'
 import { notify } from '@/store/notice'
@@ -124,7 +124,9 @@ export function LikedPage({ tracks, onBack }: { tracks: Track[]; onBack: () => v
         <TrackList label="Liked Songs" tracks={liked} queueSource={LIKED_QUEUE} queueName="Liked Songs" />
       ) : (
         <EmptyState icon={<HeartIcon size={26} />} title="No liked songs yet">
-          Tap the heart in the player, or right-click a song and choose Like.
+          {touchScreen()
+            ? 'Tap the heart in Now Playing, or tap ⋯ on a song and choose Like.'
+            : 'Tap the heart in the player, or right-click a song and choose Like.'}
         </EmptyState>
       )}
     </div>
