@@ -99,3 +99,12 @@
     transform: rotate(360deg);
   }
 }
+
+/* On a phone the panel fills the screen's width, with less padding so lists get the room. */
+@media (max-width: 720px) {
+  .panel {
+    gap: 16px;
+    padding: 14px 12px 12px;
+    border-radius: 22px;
+  }
+}

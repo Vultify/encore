@@ -123,6 +123,17 @@ test('signing in, with a wrong password first, and the page served with the righ
   expect(asset.ok()).toBe(true)
   expect(asset.headers()['cache-control']).toContain('immutable')
   expect((await request.get(`${server.url}/assets/missing.js`)).status()).toBe(404)
+
+  // A phone adding the page to its home screen gets Encore's icon, before anyone signs in on it.
+  expect(await home.text()).toContain('rel="apple-touch-icon" href="/icons/apple-touch-icon.png"')
+  const manifest = await request.get(`${server.url}/manifest.webmanifest`)
+  expect(manifest.headers()['content-type']).toContain('application/manifest+json')
+  const icons = ((await manifest.json()) as { icons: { src: string }[] }).icons.map((icon) => icon.src)
+  for (const icon of [...icons, '/icons/apple-touch-icon.png', '/icons/favicon.svg']) {
+    const response = await request.get(`${server.url}${icon}`)
+    expect(response.ok(), icon).toBe(true)
+    expect(response.headers()['content-type']).toMatch(/^image\//)
+  }
 })
 
 test('a device signed out from elsewhere goes back to the sign-in screen', async ({ page }) => {
@@ -179,4 +190,50 @@ test('a second device setting up a server someone just set up is sent to sign in
   await page.getByLabel('Type it again').fill(PASSWORD)
   await page.getByRole('button', { name: 'Set password' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('the layout fits the screen, a tap plays a song, and the ⋯ button opens its menu', async ({ page }) => {
+    await setUp(page)
+    // Nothing sticks out sideways, and the big album steps aside for the view.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await expect(page.getByRole('region', { name: 'Now playing' })).toBeHidden()
+
+    const library = page.getByRole('region', { name: 'Library' })
+    await library.getByRole('tab', { name: 'Local files' }).tap()
+    const numb = library.getByRole('list', { name: 'Local files' }).getByRole('listitem').filter({ hasText: 'Numb' })
+    await numb.getByText('Numb', { exact: true }).tap()
+    const dock = page.getByRole('region', { name: 'Player' })
+    await expect(dock.getByRole('button', { name: 'Pause' })).toBeVisible()
+    await expect(dock.getByRole('button', { name: 'Next song' })).toBeVisible()
+    // The dock keeps to the song, play, and next. The rest wait in Now Playing.
+    await expect(dock.getByRole('button', { name: 'Shuffle' })).toBeHidden()
+    await expect(dock.getByRole('button', { name: 'Mute' })).toBeHidden()
+
+    // With no right-click, the ⋯ button is always there. Tapping another song to close the menu only closes it.
+    const faint = library.getByRole('list', { name: 'Local files' }).getByRole('listitem').filter({ hasText: 'Faint' })
+    await numb.getByRole('button', { name: 'More options for Numb' }).tap()
+    await faint.getByText('Faint', { exact: true }).tap()
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    // A song that wrongly started would take a moment to show in the dock, so this waits before checking.
+    await page.waitForTimeout(500)
+    expect(await dock.getByRole('button', { name: 'Open Now Playing' }).textContent()).toContain('Numb')
+    await numb.getByRole('button', { name: 'More options for Numb' }).tap()
+    await page.getByRole('menuitem', { name: 'Play next' }).tap()
+    await expect(page.getByText('Numb plays next')).toBeVisible()
+
+    await dock.getByRole('button', { name: 'Open Now Playing' }).tap()
+    await expect(page.getByRole('region', { name: 'Now Playing' })).toBeVisible()
+    await expect(dock.getByRole('button', { name: 'Shuffle' })).toBeVisible()
+    await expect(dock.getByRole('button', { name: 'Equalizer' })).toBeVisible()
+    // The volume the dock had no room for is here.
+    const nowPlaying = page.getByRole('region', { name: 'Now Playing' })
+    await nowPlaying.getByRole('button', { name: 'Mute' }).tap()
+    await expect(dock.getByRole('button', { name: 'Pause' })).toBeVisible()
+    await expect(nowPlaying.getByRole('button', { name: 'Unmute' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await page.screenshot({ path: 'test-results/web-phone-now-playing.png' })
+  })
 })

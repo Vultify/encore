@@ -133,3 +133,18 @@
 .item[data-drop='after']::after {
   right: -9px;
 }
+
+/* Two covers across on a phone. A screen without hover always shows the play button. */
+@media (max-width: 720px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 16px 12px;
+  }
+}
+
+@media (hover: none), (any-pointer: coarse) {
+  .play {
+    opacity: 1;
+    transform: none;
+  }
+}

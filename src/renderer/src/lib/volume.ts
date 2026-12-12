@@ -7,3 +7,16 @@ export function wheelVolume(volume: number, muted: boolean, deltaY: number): num
   if (deltaY === 0 || (muted && deltaY > 0)) return null
   return Math.round(Math.min(1, Math.max(0, volume - Math.sign(deltaY) * WHEEL_STEP)) * 100) / 100
 }
+
+let adjustable: boolean | undefined
+
+// False on an iPhone or iPad, where a web page can't set the volume (only the side buttons can), so a volume control
+// there would do nothing. Checked once, the first time it's asked.
+export function volumeAdjustable(): boolean {
+  if (adjustable === undefined) {
+    const probe = new Audio()
+    probe.volume = 0.5
+    adjustable = probe.volume === 0.5
+  }
+  return adjustable
+}

@@ -343,3 +343,31 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* On a phone a control too wide to sit beside its description, like a set of choices, moves under it. A switch still
+   fits beside. */
+@media (max-width: 720px) {
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    padding: 16px;
+  }
+
+  .rowText {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+
+  .control {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .rowBody {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+}

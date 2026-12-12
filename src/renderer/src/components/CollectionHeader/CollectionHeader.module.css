@@ -106,3 +106,28 @@
   letter-spacing: -0.03em;
 }
 
+
+@media (max-width: 720px) {
+  .body {
+    flex-wrap: wrap;
+    gap: 14px 16px;
+  }
+
+  .cover {
+    width: 96px;
+    height: 96px;
+  }
+
+  .info {
+    flex-basis: calc(100% - 112px);
+  }
+
+  .title,
+  .nameField {
+    font-size: 22px;
+  }
+
+  .actions {
+    width: 100%;
+  }
+}

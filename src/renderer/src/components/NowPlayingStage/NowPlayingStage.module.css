@@ -104,3 +104,10 @@ button.artFrame:hover {
   line-height: 1.5;
   color: var(--text-3);
 }
+
+/* A phone has no room beside the view for the big album. The dock already shows the song and opens Now Playing. */
+@media (max-width: 720px) {
+  .stage {
+    display: none;
+  }
+}

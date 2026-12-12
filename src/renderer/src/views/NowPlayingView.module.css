@@ -349,3 +349,86 @@
   line-height: 1.5;
   color: var(--text-3);
 }
+
+/* A screen without hover always shows the seek handle and the queue's remove buttons. */
+@media (hover: none), (any-pointer: coarse) {
+  .remove {
+    opacity: 1;
+  }
+
+  /* Its own rule, since a browser that doesn't know this selector drops the whole rule it's in. */
+  .seek::-webkit-slider-thumb {
+    opacity: 1;
+  }
+}
+
+/* On a phone the song fills the screen and Up next follows below it, all in one scroll. */
+@media (max-width: 720px) {
+  .view {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 28px;
+    padding: 4px 16px calc(var(--dock-height) + 28px + var(--safe-bottom));
+    overflow-y: auto;
+  }
+
+  .close {
+    position: static;
+    flex: none;
+    margin: 0 0 -16px -8px;
+  }
+
+  .stage {
+    flex: none;
+    height: auto;
+    gap: 20px;
+  }
+
+  .art {
+    width: min(100%, 360px, calc(100dvh - 400px));
+    min-width: 200px;
+  }
+
+  .title {
+    font-size: 30px;
+    letter-spacing: -0.03em;
+  }
+
+  .byline {
+    font-size: 15px;
+  }
+
+  .upNext {
+    flex: none;
+    max-width: none;
+    padding: 16px 8px 8px;
+  }
+
+  .upNextList {
+    overflow: visible;
+  }
+
+  /* The volume, under the progress bar, since the phone dock has no room for it. */
+  .volume {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: -6px;
+    /* Lines the slider's right end up with the progress bar's. */
+    padding-right: 54px;
+  }
+
+  .mute {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin-left: 6px;
+    border-radius: 50%;
+    color: var(--text-3);
+  }
+}

@@ -117,3 +117,25 @@
   background: var(--danger-bg);
   color: var(--danger-text);
 }
+
+/* On a phone, or a desktop window tiled very narrow, the logo mark stands alone and the nav pill tightens up. */
+@media (max-width: 720px) {
+  .bar {
+    height: calc(60px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 8px 0 14px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+
+  .wordmark {
+    display: none;
+  }
+
+  .nav {
+    justify-self: end;
+  }
+
+  .tab {
+    padding: 0 14px;
+  }
+}

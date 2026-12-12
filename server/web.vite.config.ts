@@ -16,6 +16,8 @@ export default defineConfig({
       '@shared': resolve('src/shared')
     }
   },
+  // The icons and manifest a phone reads when the web app is added to its home screen, copied as they are.
+  publicDir: resolve('src/renderer/web-public'),
   plugins: [react()],
   define: { __APP_VERSION__: JSON.stringify(version) },
   build: {

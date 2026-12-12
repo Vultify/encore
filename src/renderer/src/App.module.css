@@ -26,3 +26,17 @@
   gap: 40px;
   padding: 20px 40px 132px;
 }
+
+/* On a phone the current view takes the whole width, with room under it for the dock. */
+@media (max-width: 720px) {
+  .glow {
+    left: -30%;
+    width: 120%;
+    height: 60%;
+  }
+
+  .content {
+    gap: 0;
+    padding: 4px 8px calc(var(--dock-height) + 20px + var(--safe-bottom));
+  }
+}

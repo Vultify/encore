@@ -3,7 +3,8 @@
   z-index: 60;
   min-width: 220px;
   max-width: 300px;
-  max-height: calc(100vh - 16px);
+  /* The height that's actually showing, which on a phone leaves out the browser's toolbars. */
+  max-height: calc(100dvh - 16px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;

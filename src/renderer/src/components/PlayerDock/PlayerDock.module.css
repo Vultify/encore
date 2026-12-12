@@ -178,3 +178,41 @@
 .dock[data-compact] .controls {
   flex: 0 0 auto;
 }
+
+/* On a phone the dock spans the screen above the home bar. It holds the song, play, and next, and the seek line only
+   shows progress, so a thumb resting on the dock can't jump the song. Now Playing brings back the other controls, and
+   the phone's own buttons set the volume. */
+@media (max-width: 720px) {
+  .dock {
+    bottom: calc(10px + var(--safe-bottom));
+    width: calc(100% - 16px);
+    height: var(--dock-height);
+    gap: 4px;
+    padding: 0 8px 0 5px;
+  }
+
+  .nowPlaying {
+    flex: 1 1 auto;
+  }
+
+  .dock:not([data-compact]) .extra,
+  .time,
+  .volume {
+    display: none;
+  }
+
+  .controls {
+    flex: 0 0 auto;
+  }
+
+  .seekTrack {
+    left: 28px;
+    right: 28px;
+    pointer-events: none;
+  }
+
+  .dock[data-compact] {
+    width: calc(100% - 16px);
+    justify-content: space-between;
+  }
+}
