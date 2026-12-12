@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import styles from './ContextMenu.module.css'
 
@@ -49,15 +49,20 @@ export function ContextMenu({ label, x, y, entries, onClose }: ContextMenuProps)
   const menu = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState({ left: x, top: y })
 
-  useLayoutEffect(() => {
+  // Keeps the menu inside the window, from where it was opened.
+  const fit = useCallback(() => {
     const box = menu.current?.getBoundingClientRect()
     if (!box) return
     setPosition({
       left: Math.max(EDGE, Math.min(x, window.innerWidth - box.width - EDGE)),
       top: Math.max(EDGE, Math.min(y, window.innerHeight - box.height - EDGE))
     })
-    menu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus()
   }, [x, y])
+
+  useLayoutEffect(() => {
+    fit()
+    menu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus()
+  }, [fit])
 
   useEffect(() => {
     const closeOutside = (event: PointerEvent): void => {
@@ -67,10 +72,12 @@ export function ContextMenu({ label, x, y, entries, onClose }: ContextMenuProps)
       if (event.pointerType !== 'mouse') swallowTapClick()
       onClose()
     }
-    // A phone's toolbar sliding in or out while the menu scrolls changes only the height, so that keeps it open.
+    // A phone's toolbar sliding in or out while the menu scrolls changes only the height, so that keeps it open and
+    // just fits it to the new height.
     const width = window.innerWidth
     const closeOnResize = (): void => {
       if (window.innerWidth !== width) onClose()
+      else fit()
     }
     window.addEventListener('pointerdown', closeOutside, true)
     window.addEventListener('blur', onClose)
@@ -80,7 +87,7 @@ export function ContextMenu({ label, x, y, entries, onClose }: ContextMenuProps)
       window.removeEventListener('blur', onClose)
       window.removeEventListener('resize', closeOnResize)
     }
-  }, [onClose])
+  }, [onClose, fit])
 
   const onKeyDown = (event: KeyboardEvent): void => {
     const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])]

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Encore Server, the first piece of self-hosting Encore on a NAS or homelab: a Docker image for Intel/AMD and ARM with a password, music streaming with seeking, and a scan of your music folder on first run. It's API only for now; the web app comes next. See `server/README.md`.
-- The web app for Encore Server: the same interface as the desktop app, in any browser at the server's address. A new server asks you to choose a password on first visit, then shows the first scan's progress. Each browser keeps its own look, volume, equalizer and queue, and Settings has a Sign out button. Desktop-only parts like the mini player, music folders and updates are left out. It's laid out for a computer screen for now.
+- The web app for Encore Server: the same interface as the desktop app, in any browser at the server's address. A new server asks you to choose a password on first visit, then shows the first scan's progress. Each browser keeps its own look, volume, equalizer and queue, and Settings has a Sign out button. Desktop-only parts like the mini player, music folders and updates are left out.
 - A phone layout for the web app. The view fills the screen, the player bar keeps the song, play and next, and Now Playing has the rest of the controls plus volume (where the phone allows it). Tap a song to play it, and tap ⋯ for its menu. Adding the page to your home screen uses Encore's logo.
 
 ### Fixed

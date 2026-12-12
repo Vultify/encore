@@ -90,7 +90,7 @@ export function NowPlayingView({ onClose }: { onClose: () => void }) {
         {showVolume && (
           <div className={styles.volume}>
             <button className={styles.mute} aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => player.toggleMute()}>
-              {level === 0 ? <VolumeMutedIcon size={18} /> : <VolumeIcon size={18} />}
+              {muted ? <VolumeMutedIcon size={18} /> : <VolumeIcon size={18} />}
             </button>
             <input
               type="range"
