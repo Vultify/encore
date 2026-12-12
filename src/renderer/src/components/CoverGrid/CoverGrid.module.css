@@ -142,7 +142,7 @@
   }
 }
 
-@media (hover: none) {
+@media (hover: none), (any-pointer: coarse) {
   .play {
     opacity: 1;
     transform: none;

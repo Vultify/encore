@@ -16,22 +16,31 @@ interface ContextMenuProps {
 }
 
 const EDGE = 8
-// How long after the tap that closed a menu its click may still arrive. A tap that turned into a scroll sends none.
-const CLICK_WAIT_MS = 600
+// How long after a finger lifts its tap's click may still arrive.
+const CLICK_WAIT_MS = 400
 
-// Stops the click that a tap is about to send, once.
-function swallowNextClick(): void {
+// Stops the click the tap that's under way is about to send, however long the finger stays down. A tap that turns
+// into a scroll sends no click, so then nothing is stopped and the next tap works as usual.
+function swallowTapClick(): void {
+  let timer = 0
   const swallow = (event: MouseEvent): void => {
     event.preventDefault()
     event.stopPropagation()
     stop()
   }
-  const timer = window.setTimeout(() => stop(), CLICK_WAIT_MS)
+  const lifted = (): void => {
+    window.removeEventListener('pointerup', lifted, true)
+    timer = window.setTimeout(stop, CLICK_WAIT_MS)
+  }
   const stop = (): void => {
     window.clearTimeout(timer)
     window.removeEventListener('click', swallow, true)
+    window.removeEventListener('pointerup', lifted, true)
+    window.removeEventListener('pointercancel', stop, true)
   }
   window.addEventListener('click', swallow, true)
+  window.addEventListener('pointerup', lifted, true)
+  window.addEventListener('pointercancel', stop, true)
 }
 
 // A right-click menu at the pointer. It stays inside the window, closes on Escape or a click elsewhere,
@@ -55,16 +64,21 @@ export function ContextMenu({ label, x, y, entries, onClose }: ContextMenuProps)
       if (menu.current?.contains(event.target as Node)) return
       // On a touch screen a tap outside only closes the menu, as phones do, so tapping another song to dismiss it
       // doesn't play that song too. A mouse click still goes through to what it's on.
-      if (event.pointerType !== 'mouse') swallowNextClick()
+      if (event.pointerType !== 'mouse') swallowTapClick()
       onClose()
+    }
+    // A phone's toolbar sliding in or out while the menu scrolls changes only the height, so that keeps it open.
+    const width = window.innerWidth
+    const closeOnResize = (): void => {
+      if (window.innerWidth !== width) onClose()
     }
     window.addEventListener('pointerdown', closeOutside, true)
     window.addEventListener('blur', onClose)
-    window.addEventListener('resize', onClose)
+    window.addEventListener('resize', closeOnResize)
     return () => {
       window.removeEventListener('pointerdown', closeOutside, true)
       window.removeEventListener('blur', onClose)
-      window.removeEventListener('resize', onClose)
+      window.removeEventListener('resize', closeOnResize)
     }
   }, [onClose])
 

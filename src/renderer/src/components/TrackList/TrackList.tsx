@@ -8,7 +8,7 @@ import { notify } from '@/store/notice'
 import { formatDuration } from '@/lib/format'
 import { UNKNOWN_ARTIST } from '@/lib/library'
 import { nextPlaylistName } from '@/lib/playlists'
-import { touchScreen } from '@/lib/touch'
+import { isTap } from '@/lib/touch'
 import { ContextMenu, type MenuEntry } from '../ContextMenu/ContextMenu'
 import { ConfirmDialog, NameDialog } from '../Dialog/Dialog'
 import { SaveToFileDialog } from '../Dialog/SaveToFileDialog'
@@ -71,6 +71,9 @@ export function TrackList({ label, tracks, queueSource, queueName, numbered = fa
     notify(`Removed ${track.title} from your library`)
   }
   useEffect(() => player.syncQueue(queueSource, tracks), [queueSource, tracks])
+
+  // The kind of pointer that last pressed a row, since a click doesn't say whether it came from a finger.
+  const pointer = useRef('mouse')
 
   // Drag to reorder: remembers the row being dragged and where it would land.
   const dragFrom = useRef<number | null>(null)
@@ -195,11 +198,15 @@ export function TrackList({ label, tracks, queueSource, queueName, numbered = fa
                 dragFrom.current = null
                 setDropAt(null)
               }}
-              onDoubleClick={() => !touchScreen() && play(index)}
-              // A touch screen has no double-click, so a tap on the row plays it. Taps on its own buttons do their own
-              // thing, and a quick double tap doesn't start the song over again.
+              onPointerDown={(event) => (pointer.current = event.pointerType)}
+              onDoubleClick={() => !isTap(pointer.current) && play(index)}
+              // A finger has no double-click, so a tap on the row plays it, or carries on with it if it's the paused
+              // current song. Tapping the song that's already playing does nothing, so a quick double tap doesn't start
+              // it over. Taps on the row's own buttons do their own thing.
               onClick={(event) => {
-                if (touchScreen() && !(event.target as HTMLElement).closest('button')) play(index)
+                if (!isTap(pointer.current) || (event.target as HTMLElement).closest('button')) return
+                if (!isCurrent) play(index)
+                else if (!playing) player.toggle()
               }}
               onContextMenu={(event) => {
                 event.preventDefault()

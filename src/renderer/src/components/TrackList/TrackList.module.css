@@ -197,7 +197,7 @@
 }
 
 /* A screen without hover always shows the ⋯ button, since there's no right-click either. */
-@media (hover: none) {
+@media (hover: none), (any-pointer: coarse) {
   .more {
     width: 40px;
     height: 40px;

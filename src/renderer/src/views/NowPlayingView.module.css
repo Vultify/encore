@@ -351,7 +351,7 @@
 }
 
 /* A screen without hover always shows the seek handle and the queue's remove buttons. */
-@media (hover: none) {
+@media (hover: none), (any-pointer: coarse) {
   .remove {
     opacity: 1;
   }
