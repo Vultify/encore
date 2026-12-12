@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { CANDIDATE_ID, type MatchCandidate } from '../src/shared/api'
-import { coreTitle, creditedArtists, sharedWithOthers, looksOriginal, needsDeeperLook, preferLocalSpelling, rankCandidates, searchTerm } from '../src/main/identify/match'
+import { coreTitle, creditedArtists, sharedWithOthers, looksOriginal, needsDeeperLook, preferLocalSpelling, rankCandidates, searchTerm } from '../src/core/identify/match'
 
 let nextId = 1
 const result = (title: string, artist: string, album: string, seconds: number, extra: Partial<MatchCandidate> = {}): MatchCandidate => ({

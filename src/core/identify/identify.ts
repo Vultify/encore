@@ -1,12 +1,10 @@
-import { ipcMain, type WebContents } from 'electron'
-import { CANDIDATE_ID, Channels, type IdentifyProgress, type IdentifyResult, type MatchCandidate, type Track } from '../../shared/api'
-import { clearMatch, saveMatch, trackById } from '../library/database'
+import { CANDIDATE_ID, type IdentifyProgress, type IdentifyResult, type MatchCandidate, type Track } from '../../shared/api'
+import { saveMatch, trackById } from '../library/database'
 import { saveArtwork } from '../library/artwork'
 import { fetchImage, foundCandidate, LookupError, type FoundCandidate } from './candidates'
 import { artistSongs, findArtistId, searchSongs } from './itunes'
 import { matchBySound } from './acoustid'
 import { creditedArtists, needsDeeperLook, preferLocalSpelling, rankCandidates, sameArtist, searchTerm, sharedWithOthers, type SongClues } from './match'
-import { isId, isIdList } from '../validate'
 import { normalize } from '../../shared/text'
 
 // The run in progress, if any. Only one runs at a time, and stopping it ends it after the current song.
@@ -74,15 +72,22 @@ async function findMatches(path: string, clues: SongClues, catalogs: ArtistCatal
   return bySound.length > 0 ? bySound : byName
 }
 
+// Where a run sends each song's matches and how far along it is.
+export interface IdentifyListener {
+  onResult: (result: IdentifyResult) => void
+  onProgress: (progress: IdentifyProgress) => void
+}
+
+// Ends the run in progress after the song it's on.
+export function stopIdentify(): void {
+  if (current) current.stopped = true
+}
+
 // Looks each song up in turn, sending its best matches as soon as they're ready.
-async function identify(trackIds: number[], sender: WebContents): Promise<void> {
+export async function identify(trackIds: number[], { onResult, onProgress }: IdentifyListener): Promise<void> {
   if (current) throw new Error('Songs are already being identified')
   const run = { stopped: false }
   current = run
-
-  const send = (channel: string, payload: IdentifyResult | IdentifyProgress): void => {
-    if (!sender.isDestroyed()) sender.send(channel, payload)
-  }
 
   const total = trackIds.length
   const catalogs: ArtistCatalogs = new Map()
@@ -96,14 +101,14 @@ async function identify(trackIds: number[], sender: WebContents): Promise<void> 
         try {
           candidates = await findMatches(track.path, { title: track.title, artist: track.artist, duration: track.duration }, catalogs)
         } catch (error) {
-          send(Channels.identifyProgress, { done, total, error: error instanceof LookupError ? error.message : "Couldn't look songs up." })
+          onProgress({ done, total, error: error instanceof LookupError ? error.message : "Couldn't look songs up." })
           return
         }
       }
       if (run.stopped) break
       done += 1
-      send(Channels.identifyResult, { trackId, candidates: candidates.map(forInterface) })
-      send(Channels.identifyProgress, { done, total })
+      onResult({ trackId, candidates: candidates.map(forInterface) })
+      onProgress({ done, total })
     }
   } finally {
     if (current === run) current = null
@@ -112,7 +117,7 @@ async function identify(trackIds: number[], sender: WebContents): Promise<void> 
 
 // Saves a picked match with its cover. The album artist falls back to the artist so songs from one album
 // group together even when they sit in different folders.
-async function apply(trackId: number, candidateId: string): Promise<Track | null> {
+export async function applyMatch(trackId: number, candidateId: string): Promise<Track | null> {
   const candidate = foundCandidate(candidateId)
   const track = trackById(trackId)
   if (!candidate || !track) return null
@@ -142,18 +147,4 @@ export async function servePreview(request: Request): Promise<Response> {
   const image = candidate?.thumbnailUrl ? await fetchImage(candidate.thumbnailUrl) : null
   if (!image) return new Response(null, { status: 404 })
   return new Response(image.data, { headers: { 'Content-Type': image.type, 'Cache-Control': 'max-age=86400' } })
-}
-
-export function registerIdentifyHandlers(): void {
-  ipcMain.handle(Channels.identifyStart, (event, trackIds: unknown) => {
-    if (!isIdList(trackIds) || trackIds.length === 0) return
-    return identify(trackIds, event.sender)
-  })
-  ipcMain.on(Channels.identifyStop, () => {
-    if (current) current.stopped = true
-  })
-  ipcMain.handle(Channels.identifyApply, (_event, trackId: unknown, candidateId: unknown) =>
-    isId(trackId) && typeof candidateId === 'string' && CANDIDATE_ID.test(candidateId) ? apply(trackId, candidateId) : null
-  )
-  ipcMain.handle(Channels.identifyRestore, (_event, trackId: unknown) => (isId(trackId) ? clearMatch(trackId) : null))
 }

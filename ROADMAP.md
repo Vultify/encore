@@ -67,6 +67,16 @@ Build order for Encore. Each phase ends with a working, tested checkpoint that g
 - [ ] Put the privacy page live at vultify.dev/encore/privacy. The domain doesn't resolve yet, so the Privacy link in Settings goes nowhere
 - [ ] winget: submit `Vultify.Encore` to Microsoft's winget catalog
 
+## Phase 8: Encore Server
+Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for movies, and listen from a browser, the desktop app, or a phone. Using Encore on your own computer stays exactly as it is. Each step ships something usable on its own.
+- [x] Split the library, database, scanning, identify, and playlist code into an Electron-free core (`src/core`), with no visible changes
+- [ ] Encore Server as a Docker image for Intel/AMD and ARM on `ghcr.io/vultify/encore-server`: HTTP API, password sign-in, streaming with seeking, and first-run setup with scan progress
+- [ ] Web app: the same interface in any browser, with desktop-only parts (tray, mini player, global shortcut, folder picker, window buttons) hidden
+- [ ] OpenSubsonic API, so phone apps like Symfonium, Amperfy, and Substreamer, and players like Feishin, work from day one
+- [ ] "Connect to server" in the desktop app's Settings, to use a server's library instead of a local one
+- [ ] Docs: Docker setup, Tailscale for listening away from home, and NAS drive spin-down
+- [ ] Later, if there's demand: our own phone app (Expo), multiple users, and transcoding with ffmpeg to save mobile data
+
 ## Later
 - [ ] Code signing (Azure Trusted Signing, about $10 a month), so Windows stops warning about an unknown publisher
 - [ ] Apple Music source (needs the $99/year Apple developer account)
@@ -79,6 +89,7 @@ Build order for Encore. Each phase ends with a working, tested checkpoint that g
 - [ ] AUR: publish an `encore-bin` package (or whatever name is free) once AUR sign-ups reopen. Copies from a package already leave updates to the package manager
 
 ## Notes
+- **Encore Server is Docker only.** Nearly every NAS runs Docker (Synology, QNAP, Unraid, TrueNAS Scale, and more). One user with a password to start. Remote access is left to Tailscale or a reverse proxy and documented, not built in, so nothing is exposed to the internet by default.
 - **Releases never need the Windows PC.** Pushing a version tag has GitHub test everything on Windows and build the installer into a draft release, and `npm run release:linux` adds the AppImage to the same draft. The draft is published by hand once both are there. Installers are never committed, and their file names have no version, so the latest download links never change.
 - **Local files are the only music source for now.** The library already records where each song comes from, so a second source like Apple Music has a place to go. Its shared source interface gets designed when that work starts, with the second source in hand, since playing protected streams likely needs a different path than local files.
 - **Spotify was left out on purpose.** A test in November 2026 showed Spotify can play inside Encore using the castlabs build of Electron, signed through castlabs. But it needs a Premium subscription, re-signing after every Electron update, and Spotify's API keeps shrinking, so Encore stays local music only.

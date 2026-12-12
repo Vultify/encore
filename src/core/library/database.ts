@@ -1,7 +1,7 @@
 import { renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { app } from 'electron'
+import { coreHost } from '../host'
 import type { AudioFormat, NewTrack, Track } from '../../shared/api'
 import { locationKey } from './paths'
 
@@ -158,7 +158,7 @@ function migrate(database: DatabaseSync): void {
   }
 }
 
-const libraryPath = (): string => join(app.getPath('userData'), 'library.db')
+const libraryPath = (): string => join(coreHost().dataDir, 'library.db')
 
 // Opens library.db in Encore's data folder, creating or upgrading it as needed.
 export function openLibrary(): void {
@@ -183,7 +183,7 @@ export const isDamagedLibrary = (error: unknown): boolean =>
 export function setAsideLibrary(): string {
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')
   const kept = `library.damaged-${stamp}.db`
-  const keptPath = join(app.getPath('userData'), kept)
+  const keptPath = join(coreHost().dataDir, kept)
   renameSync(libraryPath(), keptPath)
   for (const suffix of ['-wal', '-shm']) {
     try {

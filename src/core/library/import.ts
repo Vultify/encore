@@ -1,39 +1,12 @@
 import { stat } from 'node:fs/promises'
-import { ipcMain } from 'electron'
-import { Channels, STATS_BUCKETS, type ImportProgress, type ImportResult, type NewTrack, type Playlist, type SaveToFilesResult } from '../../shared/api'
-import {
-  allTracks,
-  clearMatch,
-  forgetRemoved,
-  removedLocations,
-  removeTracks,
-  saveTracks,
-  setLiked,
-  storedTracks,
-  trackById,
-  trackLocations,
-  type FileStamp
-} from './database'
+import type { ImportProgress, ImportResult, NewTrack, SaveToFilesResult } from '../../shared/api'
+import { clearMatch, forgetRemoved, removedLocations, saveTracks, storedTracks, trackById, trackLocations, type FileStamp } from './database'
 import { locationKey } from './paths'
 import { artworkPath } from './artwork'
 import { writeTags, WriteError } from './writeTags'
-import {
-  addTracks,
-  allPlaylists,
-  createPlaylist,
-  moveEntry,
-  removeEntries,
-  removePlaylist,
-  renamePlaylist,
-  reorderPlaylists
-} from './playlists'
 import { findAudioFiles } from './scan'
-import { accentForArtwork } from './accent'
 import { readTrack } from './tags'
 import { createFolderCoverLookup } from './fallbacks'
-import { preferences } from '../settings'
-import { isId, isIdList, isOneOf, isText, MAX_KEY } from '../validate'
-import { listeningStats, startListen, updateListen } from './history'
 
 // How many files are read at once, and how often progress is sent to the interface.
 const READ_CONCURRENCY = 8
@@ -115,44 +88,9 @@ async function importPaths(paths: string[], { onProgress, automatic = false }: I
   }
 }
 
-const isIndex = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
-// A single listen can't be longer than a day; anything else is a mistake.
-const isListenLength = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 86_400
-
-export function registerLibraryHandlers(): void {
-  ipcMain.handle(Channels.getTracks, () => allTracks())
-  ipcMain.handle(Channels.importPaths, (event, paths: unknown) => {
-    if (!Array.isArray(paths) || !paths.every((p) => typeof p === 'string' && p.length > 0)) {
-      return { found: 0, added: [], updated: [] }
-    }
-    return importMusic(paths, {
-      onProgress: (progress) => {
-        if (!event.sender.isDestroyed()) event.sender.send(Channels.importProgress, progress)
-      }
-    })
-  })
-  ipcMain.handle(Channels.scanMusicFolders, () => importMusic(preferences().musicFolders, { automatic: true }))
-  ipcMain.handle(Channels.startListen, (_event, trackId: unknown, sourceKey: unknown) =>
-    isId(trackId) && (sourceKey === null || isText(sourceKey, MAX_KEY)) ? startListen(trackId, sourceKey) : null
-  )
-  ipcMain.on(Channels.updateListen, (_event, listenId: unknown, seconds: unknown, counted: unknown) => {
-    if (isId(listenId) && isListenLength(seconds) && typeof counted === 'boolean') updateListen(listenId, seconds, counted)
-  })
-  ipcMain.handle(Channels.listeningStats, (_event, since: unknown, bucket: unknown) =>
-    typeof since === 'number' && Number.isFinite(since) && isOneOf(STATS_BUCKETS, bucket) ? listeningStats(since, bucket) : null
-  )
-  ipcMain.handle(Channels.setLiked, (_event, trackIds: unknown, liked: unknown) =>
-    isIdList(trackIds) && typeof liked === 'boolean' ? setLiked(trackIds, liked) : []
-  )
-  ipcMain.handle(Channels.removeTracks, (_event, trackIds: unknown) => (isIdList(trackIds) ? removeTracks(trackIds) : []))
-  ipcMain.handle(Channels.findMissing, () => findMissing())
-  ipcMain.handle(Channels.accentColor, (_event, artworkId: unknown) => (typeof artworkId === 'string' ? accentForArtwork(artworkId) : null))
-  ipcMain.handle(Channels.saveToFiles, (_event, trackIds: unknown) => (isIdList(trackIds) ? saveToFiles(trackIds) : { saved: [], failed: [] }))
-}
-
 // Writes identified songs' tags into their files one at a time. Once a file carries the match itself, it's read
 // again so the library matches what's on disk, and the match is dropped since the file now says the same thing.
-async function saveToFiles(trackIds: number[]): Promise<SaveToFilesResult> {
+export async function saveToFiles(trackIds: number[]): Promise<SaveToFilesResult> {
   const folderCover = createFolderCoverLookup()
   const result: SaveToFilesResult = { saved: [], failed: [] }
   for (const trackId of trackIds) {
@@ -178,7 +116,7 @@ async function saveToFiles(trackIds: number[]): Promise<SaveToFilesResult> {
 }
 
 // Checks every song's file, a batch at a time so a big library doesn't open thousands of handles at once.
-async function findMissing(): Promise<number[]> {
+export async function findMissing(): Promise<number[]> {
   const songs = trackLocations()
   const missing: number[] = []
   for (let start = 0; start < songs.length; start += STAT_BATCH) {
@@ -189,34 +127,4 @@ async function findMissing(): Promise<number[]> {
     })
   }
   return missing
-}
-
-// Each handler checks its input, makes the change, and answers with every playlist as it is now.
-export function registerPlaylistHandlers(): void {
-  const answer = (valid: boolean, change: () => void): Playlist[] => {
-    if (valid) change()
-    return allPlaylists()
-  }
-
-  ipcMain.handle(Channels.listPlaylists, () => allPlaylists())
-  ipcMain.handle(Channels.createPlaylist, (_event, name: unknown, trackIds: unknown = []) => {
-    if (!isText(name) || !isIdList(trackIds)) throw new Error('Invalid playlist')
-    const id = createPlaylist(name, trackIds)
-    const playlists = allPlaylists()
-    return { created: playlists.find((playlist) => playlist.id === id)!, playlists }
-  })
-  ipcMain.handle(Channels.renamePlaylist, (_event, id: unknown, name: unknown) =>
-    answer(isId(id) && isText(name), () => renamePlaylist(id as number, name as string))
-  )
-  ipcMain.handle(Channels.removePlaylist, (_event, id: unknown) => answer(isId(id), () => removePlaylist(id as number)))
-  ipcMain.handle(Channels.reorderPlaylists, (_event, ids: unknown) => answer(isIdList(ids), () => reorderPlaylists(ids as number[])))
-  ipcMain.handle(Channels.addToPlaylist, (_event, id: unknown, trackIds: unknown) =>
-    answer(isId(id) && isIdList(trackIds), () => addTracks(id as number, trackIds as number[]))
-  )
-  ipcMain.handle(Channels.removeFromPlaylist, (_event, id: unknown, entryIds: unknown) =>
-    answer(isId(id) && isIdList(entryIds), () => removeEntries(id as number, entryIds as number[]))
-  )
-  ipcMain.handle(Channels.movePlaylistEntry, (_event, id: unknown, entryId: unknown, toIndex: unknown) =>
-    answer(isId(id) && isId(entryId) && isIndex(toIndex), () => moveEntry(id as number, entryId as number, toIndex as number))
-  )
 }

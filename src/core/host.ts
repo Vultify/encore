@@ -1,0 +1,36 @@
+// Encore's core (the library, scanning, identifying and playlists) runs in the desktop app today and in Encore Server
+// later, so it never imports Electron. What differs between the two is handed in here once at startup.
+
+// A cover image opened for resizing or sampling its colors.
+export interface CoverImage {
+  width: number
+  // A smaller copy at this width, keeping the shape, as PNG or JPEG bytes.
+  resized: (width: number, encoding: 'png' | 'jpeg') => Uint8Array
+  // The image squashed to size x size, four bytes a pixel, in the byte order given.
+  pixels: (size: number) => { data: Uint8Array; order: 'bgra' | 'rgba' }
+}
+
+export interface CoreHost {
+  // The folder holding library.db and the saved covers.
+  dataDir: string
+  // Every request to Apple, AcoustID and the Cover Art Archive. The desktop app uses Electron's, which follows the
+  // system's proxy settings.
+  fetch: typeof fetch
+  // Opens a cover from disk, or null when it can't be read.
+  openImage: (path: string) => CoverImage | null
+  // The AcoustID key used for identify by sound, or null to skip it.
+  soundKey: () => string | null
+  // Chromaprint's fpcalc program, which fingerprints a song for identify by sound.
+  fpcalcPath: string
+}
+
+let current: CoreHost | null = null
+
+export function setCoreHost(next: CoreHost): void {
+  current = next
+}
+
+export function coreHost(): CoreHost {
+  if (!current) throw new Error('Encore core was used before setCoreHost was called')
+  return current
+}

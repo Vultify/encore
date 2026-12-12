@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { parseFile } from 'music-metadata'
 import type { Track } from '../src/shared/api'
-import { writeTags } from '../src/main/library/writeTags'
+import { writeTags } from '../src/core/library/writeTags'
 import { makeMp3 } from './fixtures/audio'
 
 let dir: string

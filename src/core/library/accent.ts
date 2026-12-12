@@ -1,6 +1,6 @@
-import { join } from 'node:path'
-import { app, nativeImage } from 'electron'
 import { ARTWORK_ID } from '../../shared/api'
+import { coreHost } from '../host'
+import { artworkPath } from './artwork'
 import { pickAccent } from './palette'
 
 // A small copy of the cover is plenty to find its main color, and quick to read.
@@ -13,8 +13,8 @@ export function accentForArtwork(artworkId: string): string | null {
   if (!ARTWORK_ID.test(artworkId)) return null
   if (accents.has(artworkId)) return accents.get(artworkId)!
 
-  const image = nativeImage.createFromPath(join(app.getPath('userData'), 'artwork', artworkId))
-  const accent = image.isEmpty() ? null : pickAccent(image.resize({ width: SAMPLE_SIZE, height: SAMPLE_SIZE, quality: 'good' }).toBitmap())
+  const sample = coreHost().openImage(artworkPath(artworkId))?.pixels(SAMPLE_SIZE)
+  const accent = sample ? pickAccent(sample.data, sample.order) : null
   accents.set(artworkId, accent)
   return accent
 }
