@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
+import { PASSWORD_LENGTH } from '../../src/shared/api'
 
 // The server's one password and its signed-in browsers and apps, kept in server.db beside the library. Deleting
 // server.db while the server is stopped resets the password without touching the library.
@@ -12,8 +13,8 @@ const hash = promisify(scrypt) as (password: string, salt: Buffer, length: numbe
 const SCRYPT = { N: 16_384, r: 8, p: 1 }
 const KEY_LENGTH = 64
 
-export const PASSWORD_MIN = 8
-export const PASSWORD_MAX = 1024
+export const PASSWORD_MIN = PASSWORD_LENGTH.min
+export const PASSWORD_MAX = PASSWORD_LENGTH.max
 
 // A device stays signed in until it goes this long without using the server.
 export const SESSION_IDLE_MS = 180 * 24 * 60 * 60 * 1000

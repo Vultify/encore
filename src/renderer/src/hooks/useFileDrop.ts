@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 
 const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes('Files') ?? false
 
-// Listens for files dragged over the whole window. Returns true while a drag is over it.
-export function useFileDrop(onDrop: (files: File[]) => void): boolean {
+// Listens for files dragged over the whole window. Returns true while a drag is over it. Without onDrop it doesn't
+// listen, for the web app, where a dropped file has no path on the server to read.
+export function useFileDrop(onDrop: ((files: File[]) => void) | null): boolean {
   const [dragging, setDragging] = useState(false)
 
   useEffect(() => {
+    if (!onDrop) return
     // dragenter and dragleave fire for every child element, so count them to know when the drag truly leaves.
     let depth = 0
 

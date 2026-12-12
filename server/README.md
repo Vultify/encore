@@ -2,7 +2,7 @@
 
 Encore's library, streaming and song identifying, run on a NAS or homelab instead of your own computer. It shares its core with the desktop app (`src/core`).
 
-It's a work in progress. Right now it's the HTTP API only. The web app, phone app support and the desktop app's "Connect to server" are coming next (see [ROADMAP.md](../ROADMAP.md)).
+It's a work in progress. It has the HTTP API and the web app. Phone app support and the desktop app's "Connect to server" are coming next (see [ROADMAP.md](../ROADMAP.md)).
 
 ## Running it
 
@@ -28,13 +28,21 @@ The image runs as user 1000, so the `encore-data` folder has to be writable by t
 | `ENCORE_ACOUSTID_KEY` | none | A free key from [AcoustID](https://acoustid.org/new-application) turns on identifying songs by their sound. |
 | `ENCORE_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, Nginx), so wrong passwords are counted per visitor instead of locking everyone out together. Only when the server can't be reached except through the proxy. |
 
-The first person to open a new server picks its password, so set it up straight away.
+Open `http://<server-address>:4533` in a browser. The first person to open a new server picks its password, so set it up straight away. After that the server reads the music folder, showing its progress, and the library opens.
+
+## The web app
+
+The same interface as the desktop app, in any browser. A few things only the desktop app can do are left out: the tray, the mini player and its shortcut, window buttons, picking music folders, dropping files in, starting at sign-in, and updates (the server updates when a new image is pulled). New songs in the music folder show up by themselves.
+
+Each browser keeps its own look, volume, equalizer and queue. The library, playlists, listening history and identified songs live on the server and are shared by every device.
+
+It's laid out for a computer screen. A layout for phones comes later. Until then, phone apps that speak Subsonic are the way to listen on a phone, once the server supports them.
 
 Forgot the password? Stop the server, delete `server.db` from the data folder, and start it again. Your library stays, and the next visit picks a new password.
 
 ## The API
 
-Everything except `GET /api/status`, `POST /api/setup` and `POST /api/sign-in` needs the sign-in cookie.
+Everything except the web app's page and files, `GET /api/status`, `POST /api/setup` and `POST /api/sign-in` needs the sign-in cookie.
 
 | Request | What it does |
 |---|---|
@@ -50,10 +58,12 @@ Everything except `GET /api/status`, `POST /api/setup` and `POST /api/sign-in` n
 ## Building and testing
 
 ```
-npm run build:server        # builds server/dist/index.mjs
-npm run server              # runs it (set ENCORE_MUSIC_DIR and ENCORE_DATA_DIR)
-npx playwright test server  # tests the built server
+npm run build:server            # builds server/dist/index.mjs and the web app into server/dist/web
+npm run server                  # runs it (set ENCORE_MUSIC_DIR and ENCORE_DATA_DIR)
+npx playwright test server web  # tests the built server, and the web app in Chromium
 docker build -t encore-server .
 ```
+
+The web app tests need Playwright's Chromium (`npx playwright install chromium`), or set `CHROMIUM_PATH` to a Chromium that's already installed.
 
 The image builds for both Intel/AMD and ARM with `docker buildx build --platform linux/amd64,linux/arm64 .`. GitHub Actions builds and checks both on every branch, and publishes to `ghcr.io/vultify/encore-server` when a version tag is pushed.

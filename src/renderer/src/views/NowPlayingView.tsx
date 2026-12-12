@@ -1,5 +1,6 @@
 import { useEffect, type CSSProperties } from 'react'
-import { artworkUrl, type Track } from '@shared/api'
+import type { Track } from '@shared/api'
+import { artworkUrl } from '@/host'
 import { Artwork } from '@/components/Artwork/Artwork'
 import { ChevronDownIcon, CloseIcon, MusicIcon } from '@/components/icons'
 import { formatDuration } from '@/lib/format'

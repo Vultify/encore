@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { streamSSE } from 'hono/streaming'
 import { getConnInfo } from '@hono/node-server/conninfo'
+import { serveStatic } from '@hono/node-server/serve-static'
 import { ARTWORK_SCHEME, MEDIA_SCHEME } from '../../src/shared/api'
 import { InvalidRequest, type Handler } from '../../src/core/handlers'
 import { serveMedia } from '../../src/core/library/media'
@@ -19,6 +20,8 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024
 // A comment line keeps quiet event streams open through proxies that drop idle connections.
 const KEEP_ALIVE_MS = 25_000
 const MAX_QUEUED_EVENTS = 1000
+// The web app's page, as server/web.vite.config.ts builds it.
+const WEB_PAGE = 'web.html'
 
 export interface AppOptions {
   version: string
@@ -29,6 +32,8 @@ export interface AppOptions {
   scanner: Scanner
   // The core's messages this server answers, by channel.
   handlers: Record<string, Handler>
+  // The built web app (server/dist/web), or null when it isn't there, which leaves only the API.
+  webDir: string | null
 }
 
 // Where a request came from, for counting password tries. Behind a reverse proxy every request arrives from the
@@ -67,7 +72,7 @@ function coreRequest(c: Context, url: string): Request {
   return new Request(url, { headers: range ? { Range: range } : {} })
 }
 
-export function createApp({ version, trustProxy, auth, events, scanner, handlers }: AppOptions): Hono {
+export function createApp({ version, trustProxy, auth, events, scanner, handlers, webDir }: AppOptions): Hono {
   const app = new Hono()
   const limiter = createSignInLimiter()
   // Checks the request's session, and sends the cookie again now and then so a device in use stays signed in.
@@ -198,6 +203,17 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
     if (!Object.hasOwn(coverKinds, kind)) return new Response(null, { status: 404 })
     return coverKinds[kind](coreRequest(c, `${ARTWORK_SCHEME}://${kind}/${encodeURIComponent(c.req.param('id'))}`))
   })
+
+  // The web app is open to anyone, since it's the page that signs in. Its scripts, styles and fonts have a hash of
+  // their contents in their names, so browsers keep them for good. The page itself is always checked again, so an
+  // updated server's page is picked up straight away.
+  if (webDir) {
+    app.get(
+      '/assets/*',
+      serveStatic({ root: webDir, onFound: (_path, c) => c.header('Cache-Control', 'public, max-age=31536000, immutable') })
+    )
+    app.get('/', serveStatic({ root: webDir, path: WEB_PAGE, onFound: (_path, c) => c.header('Cache-Control', 'no-cache') }))
+  }
 
   app.notFound((c) => c.json({ error: 'Not found' }, 404))
   return app

@@ -1,0 +1,134 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { makeMp3 } from './fixtures/audio'
+import { makePng } from './fixtures/png'
+import { startServer, type RunningServer } from './fixtures/server'
+
+// Encore Server's web app in a real browser, served by the built server (npm run build:server).
+
+const PASSWORD = 'correct horse battery'
+
+let dir: string
+let server: RunningServer
+
+test.beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'encore-web-'))
+  mkdirSync(join(dir, 'music', 'Meteora'), { recursive: true })
+  writeFileSync(
+    join(dir, 'music', 'Meteora', 'numb.mp3'),
+    makeMp3(4, { title: 'Numb', artist: 'Linkin Park', album: 'Meteora', cover: makePng(64, 64, [220, 40, 40]) })
+  )
+  writeFileSync(join(dir, 'music', 'Meteora', 'faint.mp3'), makeMp3(4, { title: 'Faint', artist: 'Linkin Park', album: 'Meteora' }))
+  server = await startServer(dir)
+})
+
+test.afterEach(async () => {
+  await server.stop()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+async function setUp(page: Page): Promise<void> {
+  await page.goto(server.url)
+  await expect(page.getByRole('heading', { name: 'Welcome to Encore Server' })).toBeVisible()
+  await page.getByLabel('New password').fill(PASSWORD)
+  await page.getByLabel('Type it again').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Set password' }).click()
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+}
+
+test('a new server picks a password, then plays the library in the browser without the desktop-only parts', async ({ page }) => {
+  await page.goto(server.url)
+  await expect(page).toHaveTitle('Encore')
+  await expect(page.getByRole('heading', { name: 'Welcome to Encore Server' })).toBeVisible()
+
+  // Mistakes are caught before anything is sent.
+  await page.getByLabel('New password').fill('short')
+  await page.getByLabel('Type it again').fill('short')
+  await page.getByRole('button', { name: 'Set password' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Use at least 8 characters.')
+  await page.getByLabel('New password').fill(PASSWORD)
+  await page.getByLabel('Type it again').fill(`${PASSWORD}!`)
+  await page.getByRole('button', { name: 'Set password' }).click()
+  await expect(page.getByRole('alert')).toHaveText("The passwords don't match.")
+
+  await page.getByLabel('Type it again').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Set password' }).click()
+
+  // The library the server scanned is there, with its covers.
+  const library = page.getByRole('region', { name: 'Library' })
+  await library.getByRole('tab', { name: 'Local files' }).click()
+  const songs = library.getByRole('list', { name: 'Local files' }).getByRole('listitem')
+  await expect(songs).toHaveCount(2)
+  await expect(songs.filter({ hasText: 'Numb' }).locator('img')).toHaveJSProperty('complete', true)
+  expect(await songs.filter({ hasText: 'Numb' }).locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+
+  // A browser has its own window buttons, no mini player, and nothing to drop.
+  await expect(page.getByRole('button', { name: 'Minimize' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Close to tray' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Pop out to mini player' })).toHaveCount(0)
+  await expect(page.getByText('Drop music files anywhere')).toHaveCount(0)
+
+  // Songs stream from the server.
+  const streamed = page.waitForResponse((response) => response.url().includes('/media/track/') && response.ok())
+  await songs.filter({ hasText: 'Numb' }).dblclick()
+  await streamed
+  const dock = page.getByRole('region', { name: 'Player' })
+  await expect(dock.getByRole('button', { name: 'Pause' })).toBeVisible()
+  // The seek bar moving on means the song really is playing, not just asked for.
+  await expect.poll(async () => Number(await dock.getByLabel('Seek').inputValue())).toBeGreaterThan(0)
+
+  // Settings keeps what a browser can use, and adds signing out.
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+  const settings = page.getByRole('region', { name: 'Settings' })
+  await expect(settings.getByRole('region', { name: 'Look' })).toBeVisible()
+  await expect(settings.getByRole('region', { name: 'Mini player' })).toHaveCount(0)
+  await expect(settings.getByRole('region', { name: 'Startup' })).toHaveCount(0)
+  await expect(settings.getByText('Music folders')).toHaveCount(0)
+  await expect(settings.getByText('Check for updates automatically')).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/web-settings.png' })
+
+  // Preferences stay in this browser.
+  await settings.getByRole('radio', { name: 'Violet' }).click()
+  await page.reload()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+  await expect(settings.getByRole('radio', { name: 'Violet' })).toHaveAttribute('aria-checked', 'true')
+
+  await settings.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
+})
+
+test('signing in, with a wrong password first, and the page served with the right headers', async ({ page, request }) => {
+  await setUp(page)
+  await page.context().clearCookies()
+  await page.reload()
+
+  await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
+  await page.getByLabel('Password').fill('not the password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Wrong password')
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  await page.screenshot({ path: 'test-results/web-library.png' })
+
+  // The page is always checked again, so an updated server's page shows straight away. Its scripts are kept for good,
+  // since their names change with their contents.
+  const home = await request.get(server.url)
+  expect(home.headers()['cache-control']).toBe('no-cache')
+  expect(home.headers()['x-frame-options']).toBe('DENY')
+  const script = (await home.text()).match(/src="(\/assets\/[^"]+\.js)"/)![1]
+  const asset = await request.get(`${server.url}${script}`)
+  expect(asset.ok()).toBe(true)
+  expect(asset.headers()['cache-control']).toContain('immutable')
+  expect((await request.get(`${server.url}/assets/missing.js`)).status()).toBe(404)
+})
+
+test('a device signed out from elsewhere goes back to the sign-in screen', async ({ page }) => {
+  await setUp(page)
+  // The session ends without this page knowing, as when it runs out or the password is reset.
+  await page.evaluate(() => fetch('/api/sign-out', { method: 'POST' }))
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
+})

@@ -19,6 +19,7 @@ import { identify, useIdentify } from './store/identify'
 import { clearNotice, notify, useNotice } from './store/notice'
 import { shouldAnnounce, useUpdateStatus } from './store/updates'
 import { songCount } from './lib/format'
+import { inBrowser } from './host'
 import { HomeView } from './views/home/HomeView'
 import type { StatsSpan } from './lib/stats'
 import { IDENTIFY_KEY, LibraryView, type LibraryLocation } from './views/library/LibraryView'
@@ -121,8 +122,9 @@ export default function App() {
     const forgetPlayer = rememberPlayer(loaded)
     // A library that had to start over says so after the music folders are read back in, so that news doesn't
     // replace it.
+    // Encore Server catches up on its music folder by itself when it starts, so the web app doesn't ask again.
     void loaded
-      .then(() => window.encore.library.scanMusicFolders().catch(() => null))
+      .then(() => (inBrowser ? null : window.encore.library.scanMusicFolders().catch(() => null)))
       .then(addFolderSongs)
       .then(() => window.encore.library.setAsideLibrary())
       .then((kept) => {
@@ -167,7 +169,7 @@ export default function App() {
     setLocation({ tab: 'Local files', key: null })
   }, [showView])
 
-  const dragging = useFileDrop(addDroppedFiles)
+  const dragging = useFileDrop(inBrowser ? null : addDroppedFiles)
 
   const goToLibrary = useCallback(
     (next: LibraryLocation) => {

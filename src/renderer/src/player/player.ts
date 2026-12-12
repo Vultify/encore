@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { DEFAULT_VOLUME, mediaUrl, type PlayerSession, type RepeatMode, type Track } from '@shared/api'
+import { DEFAULT_VOLUME, type PlayerSession, type RepeatMode, type Track } from '@shared/api'
+import { mediaUrl } from '@/host'
 import { clampGain, DEFAULT_EQUALIZER, equalizerGains, type EqChoice, type EqualizerSettings } from '@shared/equalizer'
 import { EqualizerChain } from './equalizer'
 

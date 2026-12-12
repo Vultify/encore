@@ -2,16 +2,14 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, ipcMain, safeStorage } from 'electron'
 import {
-  ACCENT_PRESETS,
   Channels,
   DEFAULT_PREFERENCES,
   DEFAULT_VOLUME,
-  MOTION_CHOICES,
+  isAccentChoice,
+  isMixSize,
+  isMotionChoice,
   REPEAT_MODES,
   SOUND_KEY,
-  roundMixSize,
-  type AccentChoice,
-  type MotionChoice,
   type PlayerPreferences,
   type PlayerSession,
   type Preferences
@@ -106,13 +104,6 @@ export function rememberWindow(state: WindowState): void {
   settings.window = state
   saveSoon()
 }
-
-export const isAccentChoice = (value: unknown): value is AccentChoice =>
-  value === 'album' || ACCENT_PRESETS.some((preset) => preset.color === value)
-
-export const isMixSize = (value: unknown): value is number => typeof value === 'number' && roundMixSize(value) === value
-
-export const isMotionChoice = (value: unknown): value is MotionChoice => isOneOf(MOTION_CHOICES, value)
 
 const isFolder = (value: unknown): value is string => isText(value) && value.length > 0
 

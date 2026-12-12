@@ -9,7 +9,8 @@ export interface ScanState {
 }
 
 // Reads the music folder into the library, showing its progress to anyone listening. A scan asked for while one
-// is running joins that one instead of starting another.
+// is running joins that one instead of starting another. Songs it adds or changes are sent to open browsers the same
+// way as songs the folder watcher finds, so a library already on screen picks them up.
 export function createScanner(musicDir: string, events: Events) {
   let state: ScanState = { scanning: false, done: 0, total: 0 }
   let running: Promise<ImportResult> | null = null
@@ -25,10 +26,15 @@ export function createScanner(musicDir: string, events: Events) {
           state = { scanning: true, ...progress }
           events.send(Channels.importProgress, progress)
         }
-      }).finally(() => {
-        state = { ...state, scanning: false }
-        running = null
       })
+        .then((result) => {
+          if (result.added.length > 0 || result.updated.length > 0) events.send(Channels.folderImport, result)
+          return result
+        })
+        .finally(() => {
+          state = { ...state, scanning: false }
+          running = null
+        })
       return running
     }
   }

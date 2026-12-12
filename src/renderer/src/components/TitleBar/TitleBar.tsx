@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { hasNewVersion } from '@shared/api'
 import { useUpdateStatus } from '@/store/updates'
+import { inBrowser } from '@/host'
 import { CloseIcon, LogoMark, MaximizeIcon, MinimizeIcon, RestoreIcon, SearchIcon, SettingsIcon } from '../icons'
 import styles from './TitleBar.module.css'
 
@@ -12,6 +13,7 @@ interface TitleBarProps {
 }
 
 // The top bar doubles as the window's drag area: logo on the left, nav pill in the middle, window buttons on the right.
+// A browser has its own window buttons, so the web app leaves them out.
 export function TitleBar({ view, onViewChange }: TitleBarProps) {
   // A small dot on the gear says a new version is waiting, without interrupting anything.
   const updateWaiting = hasNewVersion(useUpdateStatus())
@@ -47,7 +49,7 @@ export function TitleBar({ view, onViewChange }: TitleBarProps) {
       </nav>
 
       <div className={styles.end}>
-        <WindowButtons />
+        {!inBrowser && <WindowButtons />}
       </div>
     </header>
   )

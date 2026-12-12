@@ -71,7 +71,8 @@ Build order for Encore. Each phase ends with a working, tested checkpoint that g
 Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for movies, and listen from a browser, the desktop app, or a phone. Using Encore on your own computer stays exactly as it is. Each step ships something usable on its own.
 - [x] Split the library, database, scanning, identify, and playlist code into an Electron-free core (`src/core`), with no visible changes
 - [x] Encore Server as a Docker image for Intel/AMD and ARM on `ghcr.io/vultify/encore-server`: HTTP API, password sign-in, streaming with seeking, and first-run setup with scan progress. The setup screens come with the web app
-- [ ] Web app: the same interface in any browser, with desktop-only parts (tray, mini player, global shortcut, folder picker, window buttons) hidden
+- [x] Web app: the same interface in any browser, with desktop-only parts (tray, mini player, global shortcut, folder picker, window buttons) hidden, and the first-run setup, sign-in and scan progress screens
+- [ ] A phone layout for the web app, with taps in place of double-clicks and right-clicks
 - [ ] OpenSubsonic API, so phone apps like Symfonium, Amperfy, and Substreamer, and players like Feishin, work from day one
 - [ ] "Connect to server" in the desktop app's Settings, to use a server's library instead of a local one
 - [ ] Docs: Docker setup, Tailscale for listening away from home, and NAS drive spin-down

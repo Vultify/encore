@@ -1,60 +1,16 @@
-import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { Channels, type Playlist, type Track } from '../src/shared/api'
 import { makeMp3 } from './fixtures/audio'
 import { makePng } from './fixtures/png'
+import { startServer, type RunningServer } from './fixtures/server'
 
 // Runs the built Encore Server (npm run build:server) as its own process, the way the Docker image does, and talks
 // to it over HTTP like a browser would.
 
 const PASSWORD = 'correct horse battery'
-
-const freePort = (): Promise<number> =>
-  new Promise((done) => {
-    const probe = createServer().listen(0, () => {
-      const { port } = probe.address() as { port: number }
-      probe.close(() => done(port))
-    })
-  })
-
-interface RunningServer {
-  url: string
-  process: ChildProcess
-  stop: () => Promise<void>
-}
-
-async function startServer(dir: string): Promise<RunningServer> {
-  const port = await freePort()
-  const child = spawn(process.execPath, [resolve('server/dist/index.mjs')], {
-    env: { ...process.env, PORT: String(port), ENCORE_DATA_DIR: join(dir, 'data'), ENCORE_MUSIC_DIR: join(dir, 'music') },
-    // Its output is read as it comes, so a full pipe can't stall it, and kept to explain a failed start.
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
-  let output = ''
-  child.stdout!.on('data', (chunk) => (output += chunk))
-  child.stderr!.on('data', (chunk) => (output += chunk))
-  const url = `http://127.0.0.1:${port}`
-  for (let tries = 0; ; tries++) {
-    const ready = await fetch(`${url}/api/status`).then((response) => response.ok, () => false)
-    if (ready) break
-    if (tries > 100 || child.exitCode !== null) throw new Error(`Encore Server did not start:\n${output}`)
-    await new Promise((wait) => setTimeout(wait, 100))
-  }
-  return {
-    url,
-    process: child,
-    stop: () =>
-      new Promise((done) => {
-        if (child.exitCode !== null) return done()
-        child.once('exit', () => done())
-        child.kill('SIGTERM')
-      })
-  }
-}
 
 // A browser holding one signed-in cookie.
 function browser(url: string) {

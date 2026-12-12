@@ -73,7 +73,7 @@ npm install
 npm run dev
 ```
 
-- `npm test` checks the types, builds the app, and runs the app tests.
+- `npm test` checks the types, builds the app and Encore Server, and runs the app tests. The web app tests need Playwright's Chromium once: `npx playwright install chromium`.
 - `npm run dist` builds the Windows installer into `dist`, and `npm run dist:linux` builds the AppImage. Each one needs to be built on its own system.
 - To try identifying by sound while developing, copy `.env.example` to `.env` and add your AcoustID key there, or save one in Settings.
 

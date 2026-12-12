@@ -22,6 +22,8 @@ import { CloseIcon, FolderIcon } from '@/components/icons'
 import { identify } from '@/store/identify'
 import { library } from '@/store/library'
 import { usePreferences } from '@/store/preferences'
+import { inBrowser } from '@/host'
+import { signOut } from '@/web/client'
 import { useUpdateStatus } from '@/store/updates'
 import views from '../views.module.css'
 import styles from './settings.module.css'
@@ -36,7 +38,8 @@ const SYSTEM_NAME = onWindows ? 'Windows' : 'your system'
 // The key with the Windows logo, which Linux calls Super.
 const SUPER_KEY = onWindows ? 'Win' : 'Super'
 
-// Everything Encore lets you set, in a few short groups.
+// Everything Encore lets you set, in a few short groups. The web app keeps only what a browser can do: no mini
+// player, music folders, start at sign-in, or updates, which Encore Server handles by itself.
 export function SettingsView() {
   const { miniPlayerShortcut, accent, motion, musicFolders, identifyNewSongs, startWithWindows, topMixSize, checkForUpdates } =
     usePreferences()
@@ -47,10 +50,12 @@ export function SettingsView() {
     <Panel label="Settings" header={<h2 className={views.heading}>Settings</h2>}>
       <div className={styles.page}>
         {hasNewVersion(updateStatus) && <UpdateCard update={updateStatus} />}
-        <Section title="Mini player">
-          {miniPlayerCommand === null && <ShortcutSetting shortcut={miniPlayerShortcut} />}
-          {miniPlayerCommand && <ShortcutCommandSetting command={miniPlayerCommand} />}
-        </Section>
+        {!inBrowser && (
+          <Section title="Mini player">
+            {miniPlayerCommand === null && <ShortcutSetting shortcut={miniPlayerShortcut} />}
+            {miniPlayerCommand && <ShortcutCommandSetting command={miniPlayerCommand} />}
+          </Section>
+        )}
         <Section title="Look">
           <AccentSetting accent={accent} />
           <MotionSetting motion={motion} />
@@ -59,22 +64,25 @@ export function SettingsView() {
           <MixSizeSetting size={topMixSize} />
         </Section>
         <Section title="Music">
-          <FolderSetting folders={musicFolders} />
+          {!inBrowser && <FolderSetting folders={musicFolders} />}
           <SwitchSetting
             title="Identify new songs automatically"
             description="Looks up new songs that are missing an album or cover. You still review every match in Local files."
             checked={identifyNewSongs}
             onChange={(on) => update({ identifyNewSongs: on })}
           />
-          <SoundKeySetting />
+          {!inBrowser && <SoundKeySetting />}
         </Section>
-        <Section title="Startup">
-          <StartupSetting on={startWithWindows} />
-        </Section>
+        {!inBrowser && (
+          <Section title="Startup">
+            <StartupSetting on={startWithWindows} />
+          </Section>
+        )}
         <Section title="About">
           <AboutRow />
-          <UpdatesRow update={updateStatus} automatic={checkForUpdates} />
-          {updateStatus.state !== 'managed' && (
+          {inBrowser && <SignOutRow />}
+          {!inBrowser && <UpdatesRow update={updateStatus} automatic={checkForUpdates} />}
+          {!inBrowser && updateStatus.state !== 'managed' && (
             <SwitchSetting
               title="Check for updates automatically"
               description="Looks for a new version when Encore opens and every few hours. Nothing downloads until you say so."
@@ -317,7 +325,7 @@ function MotionSetting({ motion }: { motion: MotionChoice }) {
     <Row
       title="Motion"
       titleId={titleId}
-      description={`Covers fading in, views easing in, and long song names scrolling in the mini player. ${
+      description={`${inBrowser ? 'Covers fading in and views easing in.' : 'Covers fading in, views easing in, and long song names scrolling in the mini player.'} ${
         onWindows ? 'Match Windows follows its Animation effects setting.' : "Match system follows your desktop's animation setting."
       }`}
       control={
@@ -508,7 +516,11 @@ function AboutRow() {
   return (
     <Row
       title={`Encore ${__APP_VERSION__}`}
-      description="A free, open-source player for the music on your computer, made by Vultify."
+      description={
+        inBrowser
+          ? 'A free, open-source player for your own music, running on your own server. Made by Vultify.'
+          : 'A free, open-source player for the music on your computer, made by Vultify.'
+      }
       control={
         <nav className={styles.links} aria-label="About Encore">
           {ABOUT_LINKS.map((link) => (
@@ -516,10 +528,35 @@ function AboutRow() {
               {link.label}
             </a>
           ))}
-          <button className={styles.link} title="Opens the folder with Encore's log, to attach to a bug report" onClick={window.encore.settings.openLogFolder}>
-            Error log
-          </button>
+          {!inBrowser && (
+            <button className={styles.link} title="Opens the folder with Encore's log, to attach to a bug report" onClick={window.encore.settings.openLogFolder}>
+              Error log
+            </button>
+          )}
         </nav>
+      }
+    />
+  )
+}
+
+// Signs this browser out of Encore Server. Other devices stay signed in.
+function SignOutRow() {
+  const [busy, setBusy] = useState(false)
+  return (
+    <Row
+      title="Signed in to Encore Server"
+      description="Signing out only affects this browser. Your other devices stay signed in."
+      control={
+        <Button
+          size="small"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true)
+            void signOut()
+          }}
+        >
+          Sign out
+        </Button>
       }
     />
   )

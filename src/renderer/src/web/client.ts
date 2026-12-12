@@ -1,0 +1,101 @@
+// Talks to Encore Server over HTTP from the web app: the setup and sign-in requests, the same messages the desktop
+// app sends over IPC, and one stream of server-sent events for progress and results.
+
+export interface ScanState {
+  scanning: boolean
+  done: number
+  total: number
+}
+
+export interface ServerStatus {
+  version: string
+  needsSetup: boolean
+  signedIn: boolean
+  scan: ScanState
+  // How many songs are in the library, or null when signed out.
+  songs: number | null
+}
+
+// A request the server turned down, with the reason it gave in plain words.
+export class ServerError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message)
+  }
+}
+
+async function send<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    // Never answered from the browser's cache, since the status changes as the server scans.
+    cache: 'no-store'
+  })
+  const answer = (await response.json().catch(() => null)) as (T & { error?: string }) | null
+  if (!response.ok) throw new ServerError(answer?.error ?? "Couldn't reach Encore Server", response.status)
+  return answer as T
+}
+
+export const serverStatus = (): Promise<ServerStatus> => send('/api/status')
+export const setUpPassword = (password: string): Promise<unknown> => send('/api/setup', { password })
+export const signIn = (password: string): Promise<unknown> => send('/api/sign-in', { password })
+
+// Signing out starts the page over, which brings back the sign-in screen.
+export async function signOut(): Promise<void> {
+  await send('/api/sign-out', {}).catch(() => {})
+  location.reload()
+}
+
+// A device whose session ran out, or was signed out elsewhere, goes back to the sign-in screen. Only once, however
+// many requests fail together.
+let leaving = false
+function signedOutElsewhere(): void {
+  if (leaving) return
+  leaving = true
+  location.reload()
+}
+
+// Sends one of the core's messages, from Channels in src/shared/api.ts, and returns its answer.
+export async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
+  try {
+    return (await send<{ result: T }>(`/api/call/${channel}`, { args })).result
+  } catch (error) {
+    if (error instanceof ServerError && error.status === 401) signedOutElsewhere()
+    throw error
+  }
+}
+
+// Sends a message without waiting for its answer, like the desktop app's one-way IPC messages.
+export function post(channel: string, ...args: unknown[]): void {
+  call(channel, ...args).catch(() => {})
+}
+
+// One event stream is shared by every listener, opened with the first and closed with the last. The browser
+// reconnects it by itself after a dropped connection.
+let events: EventSource | null = null
+let listeners = 0
+
+export function listen<T>(channel: string, listener: (payload: T) => void): () => void {
+  events ??= new EventSource('/api/events')
+  const source = events
+  listeners += 1
+  const handler = (event: MessageEvent<string>): void => {
+    try {
+      listener(JSON.parse(event.data) as T)
+    } catch {
+      // A message that can't be read is skipped rather than stopping the others.
+    }
+  }
+  source.addEventListener(channel, handler)
+  return () => {
+    source.removeEventListener(channel, handler)
+    listeners -= 1
+    if (listeners === 0 && events === source) {
+      source.close()
+      events = null
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { SongButton } from '../PlayerPill/SongButton'
 import type { RepeatMode } from '@shared/api'
 import { player, usePlayer } from '@/player/player'
 import { formatDuration } from '@/lib/format'
+import { inBrowser } from '@/host'
 import { wheelVolume } from '@/lib/volume'
 import { library } from '@/store/library'
 import {
@@ -145,14 +146,16 @@ export function PlayerDock({ compact, onOpenNowPlaying }: PlayerDockProps) {
           </div>
         </div>
 
-        <button
-          className={pill.iconButton}
-          aria-label="Pop out to mini player"
-          title="Switch to the mini player"
-          onClick={() => window.encore.window.popOut()}
-        >
-          <PopOutIcon size={18} />
-        </button>
+        {!inBrowser && (
+          <button
+            className={pill.iconButton}
+            aria-label="Pop out to mini player"
+            title="Switch to the mini player"
+            onClick={() => window.encore.window.popOut()}
+          >
+            <PopOutIcon size={18} />
+          </button>
+        )}
 
         {!compact && (
           <div className={styles.seekTrack} aria-hidden={idle}>

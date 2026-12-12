@@ -4,6 +4,7 @@ import { EmptyState, LoadingState, Panel } from '@/components/Panel/Panel'
 import { TrackList } from '@/components/TrackList/TrackList'
 import { MusicIcon, UploadIcon } from '@/components/icons'
 import { songCount } from '@/lib/format'
+import { inBrowser } from '@/host'
 import { byAlbum } from '@/lib/library'
 import { player } from '@/player/player'
 import { useLibraryGroups } from '@/hooks/useLibraryGroups'
@@ -54,10 +55,12 @@ export function LibraryView({ location, onNavigate }: LibraryViewProps) {
           </button>
         ))}
       </div>
-      <span className={shared.hint}>
-        <UploadIcon size={15} />
-        Drop music files anywhere
-      </span>
+      {!inBrowser && (
+        <span className={shared.hint}>
+          <UploadIcon size={15} />
+          Drop music files anywhere
+        </span>
+      )}
     </>
   )
 
@@ -66,7 +69,9 @@ export function LibraryView({ location, onNavigate }: LibraryViewProps) {
     if (tracks.length === 0) {
       return (
         <EmptyState icon={<UploadIcon size={26} />} title="Your library is empty">
-          Drag songs or whole folders anywhere in this window to add them. MP3, FLAC, WAV, and M4A all work.
+          {inBrowser
+            ? "Put songs in Encore Server's music folder and they show up here by themselves. MP3, FLAC, WAV, and M4A all work."
+            : 'Drag songs or whole folders anywhere in this window to add them. MP3, FLAC, WAV, and M4A all work.'}
         </EmptyState>
       )
     }

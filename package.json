@@ -16,7 +16,7 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "npm run typecheck && npm run build && npm run build:server && playwright test",
-    "build:server": "vite build --config server/vite.config.ts",
+    "build:server": "vite build --config server/vite.config.ts && vite build --config server/web.vite.config.ts",
     "server": "node server/dist/index.mjs",
     "dist": "npm run build && node scripts/check-bundle.mjs && electron-builder --win --publish never",
     "dist:linux": "npm run build && node scripts/check-bundle.mjs && electron-builder --linux --publish never",

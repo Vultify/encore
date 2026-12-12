@@ -24,6 +24,9 @@ test('opens the Stage layout, switches views from the nav pill, and closes to th
   await expect(page.getByRole('region', { name: 'Library' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Player' })).toBeVisible()
   await expect(page.getByText('Your library is empty')).toBeVisible()
+  // The window only appears once its first frame is painted, which can come a moment after the page is ready, and a
+  // hidden window can't be captured.
+  await expect.poll(isVisible).toBe(true)
   await page.screenshot({ path: 'test-results/stage-library.png' })
 
   await nav.getByRole('button', { name: 'Home' }).click()
