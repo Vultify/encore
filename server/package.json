@@ -1,0 +1,9 @@
+{
+  "name": "encore-server-runtime",
+  "private": true,
+  "description": "What the Encore Server image installs beside the built server. Keep sharp's version the same as in the root package.json.",
+  "type": "module",
+  "dependencies": {
+    "sharp": "0.35.5"
+  }
+}

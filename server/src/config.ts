@@ -15,6 +15,9 @@ export const config = {
   musicDir: process.env.ENCORE_MUSIC_DIR || '/music',
   // A free key from acoustid.org turns on identifying songs by their sound.
   acoustidKey: process.env.ENCORE_ACOUSTID_KEY || null,
+  // Set to true when a reverse proxy sits in front of the server, so password tries are counted per visitor rather
+  // than all together under the proxy's address. Only safe when the server can't be reached except through the proxy.
+  trustProxy: process.env.ENCORE_TRUST_PROXY === 'true',
   // Chromaprint's fpcalc, which the image installs.
   fpcalcPath: process.env.ENCORE_FPCALC || 'fpcalc'
 }

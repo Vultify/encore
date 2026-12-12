@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -31,13 +31,17 @@ async function startServer(dir: string): Promise<RunningServer> {
   const port = await freePort()
   const child = spawn(process.execPath, [resolve('server/dist/index.mjs')], {
     env: { ...process.env, PORT: String(port), ENCORE_DATA_DIR: join(dir, 'data'), ENCORE_MUSIC_DIR: join(dir, 'music') },
-    stdio: 'pipe'
+    // Its output is read as it comes, so a full pipe can't stall it, and kept to explain a failed start.
+    stdio: ['ignore', 'pipe', 'pipe']
   })
+  let output = ''
+  child.stdout!.on('data', (chunk) => (output += chunk))
+  child.stderr!.on('data', (chunk) => (output += chunk))
   const url = `http://127.0.0.1:${port}`
   for (let tries = 0; ; tries++) {
     const ready = await fetch(`${url}/api/status`).then((response) => response.ok, () => false)
     if (ready) break
-    if (tries > 100 || child.exitCode !== null) throw new Error('Encore Server did not start')
+    if (tries > 100 || child.exitCode !== null) throw new Error(`Encore Server did not start:\n${output}`)
     await new Promise((wait) => setTimeout(wait, 100))
   }
   return {
@@ -107,7 +111,10 @@ test.describe('Encore Server', () => {
     expect((await client.send('/art/thumb/x')).status).toBe(401)
     expect((await client.post(`/api/call/${Channels.getTracks}`, { args: [] })).status).toBe(401)
 
-    expect((await client.post('/api/setup', { password: 'short' })).status).toBe(401)
+    // Too short is explained rather than called wrong, and doesn't count as a password try.
+    const short = await client.post('/api/setup', { password: 'short' })
+    expect(short.status).toBe(400)
+    expect((await short.json()).error).toContain('8')
     const setUp = await client.post('/api/setup', { password: PASSWORD })
     expect(setUp.status).toBe(200)
     const cookie = setUp.headers.get('set-cookie') ?? ''
@@ -181,6 +188,14 @@ test.describe('Encore Server', () => {
     const again = await fetch(`${server.url}/api/status`, { headers: { Cookie: sameCookie } })
     expect((await again.json()).signedIn).toBe(true)
     expect((await browser(server.url).status()).needsSetup).toBe(false)
+
+    // A restart clears the count. Guesses sent all at once count as they start, so only ten get checked.
+    const crowd = browser(server.url)
+    const statuses = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => crowd.post('/api/sign-in', { password: `guess ${i} xxxx` }).then((response) => response.status))
+    )
+    expect(statuses.filter((status) => status === 401)).toHaveLength(10)
+    expect(statuses.filter((status) => status === 429)).toHaveLength(20)
   })
 
   test('scan progress and new songs reach signed-in browsers as events', async () => {
@@ -204,9 +219,29 @@ test.describe('Encore Server', () => {
 
     await client.call(Channels.scanMusicFolders)
     await until(`event: ${Channels.importProgress}`)
+
+    // Signing out ends the stream at the next event, instead of it carrying on.
+    const signOut = await fetch(`${server.url}/api/sign-out`, { method: 'POST', headers: { Cookie: client.setCookieHeader() } })
+    expect(signOut.status).toBe(200)
+    writeFileSync(join(dir, 'music', 'Meteora', 'somewhere.mp3'), makeMp3(3, { title: 'Somewhere', artist: 'Linkin Park' }))
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      received += value
+    }
+    expect(received).not.toContain('Somewhere')
     controller.abort()
 
     // Signed-out browsers get nothing.
     expect((await fetch(`${server.url}/api/events`)).status).toBe(401)
   })
+})
+
+// The image installs sharp from server/package.json, and the tests use the root one, so they have to be the same.
+test('the server image installs the same sharp the tests use', () => {
+  const root = JSON.parse(readFileSync('package.json', 'utf8'))
+  const image = JSON.parse(readFileSync('server/package.json', 'utf8'))
+  const lock = JSON.parse(readFileSync('server/package-lock.json', 'utf8'))
+  expect(image.dependencies.sharp).toBe(root.devDependencies.sharp)
+  expect(lock.packages['node_modules/sharp'].version).toBe(root.devDependencies.sharp)
 })

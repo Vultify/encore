@@ -11,8 +11,7 @@ COPY tsconfig*.json ./
 COPY src/core src/core
 COPY src/shared src/shared
 COPY server server
-RUN npm run build:server \
-  && node -e "const p = require('./package.json'); require('fs').writeFileSync('server/dist/package.json', JSON.stringify({ private: true, type: 'module', dependencies: { sharp: p.devDependencies.sharp } }))"
+RUN npm run build:server
 
 FROM node:24-slim
 # Chromaprint's fpcalc fingerprints songs for identify by sound.
@@ -21,8 +20,10 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /encore/server/dist ./
-# Sharp is the one package with a program per kind of chip, so it's installed here for the image's own chip.
-RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force \
+# Sharp is the one package with a program per kind of chip, so it's installed here for the image's own chip, from
+# server/package-lock.json so every build gets the same versions.
+COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force \
   && mkdir -p /data /music && chown node:node /data
 
 ENV NODE_ENV=production \

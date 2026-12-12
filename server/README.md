@@ -26,6 +26,7 @@ The image runs as user 1000, so the `encore-data` folder has to be writable by t
 | `ENCORE_MUSIC_DIR` | `/music` | The music folder it reads. |
 | `ENCORE_DATA_DIR` | `/data` | Where the library, covers and sign-in details are kept. |
 | `ENCORE_ACOUSTID_KEY` | none | A free key from [AcoustID](https://acoustid.org/new-application) turns on identifying songs by their sound. |
+| `ENCORE_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, Nginx), so wrong passwords are counted per visitor instead of locking everyone out together. Only when the server can't be reached except through the proxy. |
 
 The first person to open a new server picks its password, so set it up straight away.
 
@@ -39,7 +40,7 @@ Everything except `GET /api/status`, `POST /api/setup` and `POST /api/sign-in` n
 |---|---|
 | `GET /api/status` | Version, whether a password still needs setting, whether you're signed in, and scan progress. |
 | `POST /api/setup` `{ "password": "..." }` | Sets the first password, at least 8 characters, and signs you in. |
-| `POST /api/sign-in` `{ "password": "..." }` | Signs in. Ten wrong tries in 15 minutes locks out that address for a while. |
+| `POST /api/sign-in` `{ "password": "..." }` | Signs in. After ten tries in 15 minutes without the right password, that address has to wait. |
 | `POST /api/sign-out` | Signs this device out. |
 | `POST /api/call/<channel>` `{ "args": [...] }` | The same library, playlist and identify messages the desktop app sends, from `Channels` in `src/shared/api.ts`. Answers `{ "result": ... }`. |
 | `GET /api/events` | Server-sent events for scan progress, new songs and identify results, named by channel. |

@@ -51,7 +51,7 @@ scanner.scan().then(
   (error: unknown) => console.error('Scanning the music folder failed:', error instanceof Error ? error.message : error)
 )
 
-const app = createApp({ version: __APP_VERSION__, auth, events, scanner, handlers })
+const app = createApp({ version: __APP_VERSION__, trustProxy: config.trustProxy, auth, events, scanner, handlers })
 const server = serve({ fetch: app.fetch, port: config.port }, ({ port }) => {
   console.log(`Encore Server ${__APP_VERSION__} is listening on port ${port}`)
   if (auth.needsSetup()) console.log('Open it in a browser to choose a password.')

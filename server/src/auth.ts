@@ -33,7 +33,9 @@ export interface Auth {
   checkPassword: (password: string) => Promise<boolean>
   // A new session token for a device that just signed in.
   startSession: () => string
-  isSignedIn: (token: string | undefined) => boolean
+  // Whether the token belongs to a signed-in device, and whether its cookie should be sent again so the browser
+  // keeps it as long as the server does.
+  checkSession: (token: string | undefined) => { signedIn: boolean; renew: boolean }
   endSession: (token: string) => void
   close: () => void
 }
@@ -56,8 +58,14 @@ export function openAuth(dataDir: string): Auth {
   const stored = (): { salt: Uint8Array; hash: Uint8Array } | undefined =>
     db.prepare('SELECT salt, hash FROM password WHERE id = 1').get() as { salt: Uint8Array; hash: Uint8Array } | undefined
 
-  // Remembered between requests so a signed-in check doesn't read the database each time.
+  // Remembered between requests so a signed-in check doesn't write to the database each time.
   const lastTouched = new Map<string, number>()
+
+  // Sessions whose browsers went quiet for too long, and so never send their cookie again.
+  const dropIdleSessions = (): void => {
+    db.prepare('DELETE FROM sessions WHERE used_at < ?').run(Date.now() - SESSION_IDLE_MS)
+  }
+  dropIdleSessions()
 
   return {
     needsSetup: () => stored() === undefined,
@@ -79,27 +87,31 @@ export function openAuth(dataDir: string): Auth {
     },
 
     startSession() {
+      dropIdleSessions()
       const token = randomBytes(32).toString('base64url')
       const now = Date.now()
       db.prepare('INSERT INTO sessions (token_hash, created_at, used_at) VALUES (?, ?, ?)').run(tokenHash(token), now, now)
       return token
     },
 
-    isSignedIn(token) {
-      if (!token || token.length > 100) return false
+    checkSession(token) {
+      const signedOut = { signedIn: false, renew: false }
+      if (!token || token.length > 100) return signedOut
       const key = tokenHash(token)
       const now = Date.now()
       const row = db.prepare('SELECT used_at FROM sessions WHERE token_hash = ?').get(key) as { used_at: number } | undefined
-      if (!row) return false
+      if (!row) return signedOut
       if (now - row.used_at > SESSION_IDLE_MS) {
         db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(key)
-        return false
+        lastTouched.delete(key)
+        return signedOut
       }
       if (now - (lastTouched.get(key) ?? row.used_at) > TOUCH_EVERY_MS) {
         db.prepare('UPDATE sessions SET used_at = ? WHERE token_hash = ?').run(now, key)
         lastTouched.set(key, now)
+        return { signedIn: true, renew: true }
       }
-      return true
+      return { signedIn: true, renew: false }
     },
 
     endSession(token) {
@@ -112,28 +124,29 @@ export function openAuth(dataDir: string): Auth {
   }
 }
 
-// Counts wrong passwords from each address. After too many in a short time, that address has to wait before trying again.
+// Counts password tries from each address. After too many in a short time, that address has to wait before trying
+// again. Each try counts the moment it starts, before the slow password check, so sending many at once doesn't get
+// more guesses. Only a right password clears the count.
 export function createSignInLimiter({ attempts = 10, windowMs = 15 * 60 * 1000 } = {}) {
-  const failures = new Map<string, number[]>()
-  const recent = (address: string, now: number): number[] => (failures.get(address) ?? []).filter((at) => now - at < windowMs)
+  const tries = new Map<string, number[]>()
+  const recent = (address: string, now: number): number[] => (tries.get(address) ?? []).filter((at) => now - at < windowMs)
 
   return {
-    // Seconds until this address may try again, or 0 if it may try now.
-    waitFor(address: string): number {
+    // Counts a try and returns 0, or returns the seconds this address has to wait without counting it.
+    attempt(address: string): number {
       const now = Date.now()
       const kept = recent(address, now)
-      if (kept.length === 0) failures.delete(address)
-      else failures.set(address, kept)
-      return kept.length >= attempts ? Math.ceil((kept[0] + windowMs - now) / 1000) : 0
-    },
-    failed(address: string): void {
-      const now = Date.now()
-      // Addresses with no recent failures are dropped as others come in, so the list can't grow without end.
-      for (const [other, times] of failures) if (times.every((at) => now - at >= windowMs)) failures.delete(other)
-      failures.set(address, [...recent(address, now), now])
+      if (kept.length >= attempts) {
+        tries.set(address, kept)
+        return Math.ceil((kept[0] + windowMs - now) / 1000)
+      }
+      // Addresses with no recent tries are dropped as others come in, so the list can't grow without end.
+      for (const [other, times] of tries) if (times.every((at) => now - at >= windowMs)) tries.delete(other)
+      tries.set(address, [...kept, now])
+      return 0
     },
     succeeded(address: string): void {
-      failures.delete(address)
+      tries.delete(address)
     }
   }
 }
