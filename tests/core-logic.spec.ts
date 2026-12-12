@@ -17,8 +17,12 @@ test('the core never imports Electron or the desktop app', () => {
   expect(files.length).toBeGreaterThan(10)
   for (const file of files) {
     const source = readFileSync(join(coreDir, file), 'utf8')
-    expect(source, file).not.toMatch(/from 'electron[^']*'/)
-    expect(source, file).not.toMatch(/from '\.\.\/(\.\.\/)?(main|preload|renderer)\b/)
+    // Every way of loading a module: import ... from, a bare import, require() and import().
+    const loaded = [...source.matchAll(/(?:from|import|require\()\s*\(?\s*['"`]([^'"`]+)['"`]/g)].map((match) => match[1])
+    for (const name of loaded) {
+      expect(name, file).not.toMatch(/^electron/)
+      expect(name, file).not.toMatch(/^(\.\.\/)+(main|preload|renderer)\b/)
+    }
     // Vite's build-time values only exist in the desktop app's build.
     expect(source, file).not.toContain('import.meta.env')
   }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync } from 'node:fs'
-import { mkdir, rename, stat, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, open, rename, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { ARTWORK_ID } from '../../shared/api'
@@ -40,11 +40,16 @@ export async function serveArtwork(request: Request): Promise<Response> {
   return serveFile(artworkPath(id), { 'Access-Control-Allow-Origin': '*' })
 }
 
-// Streams an image file from disk, or a 404 when it isn't there.
+// Streams an image file from disk, or a 404 when it isn't there. The file is opened once and both its size and its
+// bytes come from that open file, so a cover replaced or removed meanwhile can't send a size that doesn't match.
 async function serveFile(path: string, headers: Record<string, string> = {}): Promise<Response> {
-  const info = await stat(path).catch(() => null)
-  if (!info?.isFile()) return new Response(null, { status: 404, headers })
-  const body = Readable.toWeb(createReadStream(path)) as ReadableStream
+  const file = await open(path).catch(() => null)
+  const info = await file?.stat().catch(() => null)
+  if (!file || !info?.isFile()) {
+    await file?.close()
+    return new Response(null, { status: 404, headers })
+  }
+  const body = Readable.toWeb(file.createReadStream()) as ReadableStream
   const type = CONTENT_TYPES[extname(path).slice(1).toLowerCase()] ?? 'application/octet-stream'
   return new Response(body, { headers: { ...headers, 'Content-Type': type, 'Content-Length': String(info.size) } })
 }
