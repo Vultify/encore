@@ -107,3 +107,18 @@
 .showAll:hover {
   color: var(--text);
 }
+
+/* On a phone the library's tabs scroll sideways instead of wrapping. */
+@media (max-width: 720px) {
+  .tabs {
+    gap: 18px;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tab {
+    flex: none;
+    white-space: nowrap;
+  }
+}

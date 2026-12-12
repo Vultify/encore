@@ -32,7 +32,8 @@ interface PlayerDockProps {
   onOpenNowPlaying: () => void
 }
 
-// The floating glass pill at the bottom center. Controls wake up once a song is loaded.
+// The floating glass pill at the bottom center. Controls wake up once a song is loaded. On a phone it keeps just the
+// song, play, and next, and the rest come back in the Now Playing view.
 export function PlayerDock({ compact, onOpenNowPlaying }: PlayerDockProps) {
   const { track, playing, position, duration, volume, muted, hasNext, shuffle, repeat, equalizer } = usePlayer()
   const [equalizerOpen, setEqualizerOpen] = useState(false)
@@ -60,7 +61,7 @@ export function PlayerDock({ compact, onOpenNowPlaying }: PlayerDockProps) {
         )}
 
         <button
-          className={`${pill.iconButton} ${styles.toggle}`}
+          className={`${pill.iconButton} ${styles.toggle} ${styles.extra}`}
           aria-label={liked ? 'Remove from Liked Songs' : 'Like'}
           aria-pressed={liked}
           disabled={idle}
@@ -71,7 +72,7 @@ export function PlayerDock({ compact, onOpenNowPlaying }: PlayerDockProps) {
 
         <div className={styles.controls}>
           <button
-            className={`${pill.iconButton} ${styles.toggle}`}
+            className={`${pill.iconButton} ${styles.toggle} ${styles.extra}`}
             aria-label="Shuffle"
             aria-pressed={shuffle}
             disabled={idle}
@@ -79,7 +80,7 @@ export function PlayerDock({ compact, onOpenNowPlaying }: PlayerDockProps) {
           >
             <ShuffleIcon size={18} />
           </button>
-          <button className={pill.iconButton} aria-label="Previous song" disabled={idle} onClick={() => player.previous()}>
+          <button className={`${pill.iconButton} ${styles.extra}`} aria-label="Previous song" disabled={idle} onClick={() => player.previous()}>
             <PreviousIcon size={19} />
           </button>
           <button className={pill.play} aria-label={playing ? 'Pause' : 'Play'} disabled={idle} onClick={() => player.toggle()}>
@@ -89,7 +90,7 @@ export function PlayerDock({ compact, onOpenNowPlaying }: PlayerDockProps) {
             <NextIcon size={19} />
           </button>
           <button
-            className={`${pill.iconButton} ${styles.toggle}`}
+            className={`${pill.iconButton} ${styles.toggle} ${styles.extra}`}
             aria-label={REPEAT_LABELS[repeat]}
             aria-pressed={repeat !== 'off'}
             title="Repeat: off, all, or one"
@@ -108,7 +109,7 @@ export function PlayerDock({ compact, onOpenNowPlaying }: PlayerDockProps) {
 
         <button
           ref={equalizerButton}
-          className={`${pill.iconButton} ${styles.toggle}`}
+          className={`${pill.iconButton} ${styles.toggle} ${styles.extra}`}
           aria-label="Equalizer"
           aria-expanded={equalizerOpen}
           aria-controls={equalizerOpen ? 'equalizer' : undefined}

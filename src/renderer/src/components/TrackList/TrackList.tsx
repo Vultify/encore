@@ -8,6 +8,7 @@ import { notify } from '@/store/notice'
 import { formatDuration } from '@/lib/format'
 import { UNKNOWN_ARTIST } from '@/lib/library'
 import { nextPlaylistName } from '@/lib/playlists'
+import { touchScreen } from '@/lib/touch'
 import { ContextMenu, type MenuEntry } from '../ContextMenu/ContextMenu'
 import { ConfirmDialog, NameDialog } from '../Dialog/Dialog'
 import { SaveToFileDialog } from '../Dialog/SaveToFileDialog'
@@ -195,6 +196,10 @@ export function TrackList({ label, tracks, queueSource, queueName, numbered = fa
                 setDropAt(null)
               }}
               onDoubleClick={() => play(index)}
+              // A touch screen has no double-click, so a tap on the row plays it. Taps on its own buttons do their own thing.
+              onClick={(event) => {
+                if (touchScreen() && !(event.target as HTMLElement).closest('button')) play(index)
+              }}
               onContextMenu={(event) => {
                 event.preventDefault()
                 setMenu({ x: event.clientX, y: event.clientY, index })

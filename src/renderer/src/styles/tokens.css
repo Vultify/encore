@@ -42,3 +42,17 @@
 :root {
   transition: --accent 0.8s ease;
 }
+
+/* The phone layout, used by Encore Server's web app on narrow screens, starts below 720px wide. The desktop app's
+   window never gets that narrow, so it always keeps the full Stage layout. Each stylesheet repeats the width, since
+   a media query can't read a variable. */
+:root {
+  --dock-height: 80px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (max-width: 720px) {
+  :root {
+    --dock-height: 64px;
+  }
+}

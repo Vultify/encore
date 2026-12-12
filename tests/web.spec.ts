@@ -180,3 +180,37 @@ test('a second device setting up a server someone just set up is sent to sign in
   await page.getByRole('button', { name: 'Set password' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
 })
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('the layout fits the screen, a tap plays a song, and the ⋯ button opens its menu', async ({ page }) => {
+    await setUp(page)
+    // Nothing sticks out sideways, and the big album steps aside for the view.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await expect(page.getByRole('region', { name: 'Now playing' })).toBeHidden()
+
+    const library = page.getByRole('region', { name: 'Library' })
+    await library.getByRole('tab', { name: 'Local files' }).tap()
+    const numb = library.getByRole('list', { name: 'Local files' }).getByRole('listitem').filter({ hasText: 'Numb' })
+    await numb.getByText('Numb', { exact: true }).tap()
+    const dock = page.getByRole('region', { name: 'Player' })
+    await expect(dock.getByRole('button', { name: 'Pause' })).toBeVisible()
+    await expect(dock.getByRole('button', { name: 'Next song' })).toBeVisible()
+    // The dock keeps to the song, play, and next. The rest wait in Now Playing.
+    await expect(dock.getByRole('button', { name: 'Shuffle' })).toBeHidden()
+    await expect(dock.getByRole('button', { name: 'Mute' })).toBeHidden()
+
+    // With no right-click, the ⋯ button is always there.
+    await numb.getByRole('button', { name: 'More options for Numb' }).tap()
+    await page.getByRole('menuitem', { name: 'Play next' }).tap()
+    await expect(page.getByText('Numb plays next')).toBeVisible()
+
+    await dock.getByRole('button', { name: 'Open Now Playing' }).tap()
+    await expect(page.getByRole('region', { name: 'Now Playing' })).toBeVisible()
+    await expect(dock.getByRole('button', { name: 'Shuffle' })).toBeVisible()
+    await expect(dock.getByRole('button', { name: 'Equalizer' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await page.screenshot({ path: 'test-results/web-phone-now-playing.png' })
+  })
+})

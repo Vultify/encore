@@ -57,3 +57,10 @@
 .action:hover {
   filter: brightness(1.1);
 }
+
+@media (max-width: 720px) {
+  .toast {
+    bottom: calc(var(--dock-height) + 22px + var(--safe-bottom));
+    max-width: calc(100% - 24px);
+  }
+}

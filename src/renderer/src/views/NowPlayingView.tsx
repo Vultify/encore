@@ -5,6 +5,7 @@ import { Artwork } from '@/components/Artwork/Artwork'
 import { ChevronDownIcon, CloseIcon, MusicIcon } from '@/components/icons'
 import { formatDuration } from '@/lib/format'
 import { UNKNOWN_ARTIST } from '@/lib/library'
+import { songMenuHint } from '@/lib/touch'
 import { player, usePlayer } from '@/player/player'
 import styles from './NowPlayingView.module.css'
 
@@ -94,7 +95,7 @@ export function NowPlayingView({ onClose }: { onClose: () => void }) {
 
         <div className={styles.upNextList}>
           {queued.length === 0 && upcoming.length === 0 && (
-            <p className={styles.empty}>Nothing up next. Right-click a song and choose Play next or Add to queue.</p>
+            <p className={styles.empty}>Nothing up next. {songMenuHint()} a song and choose Play next or Add to queue.</p>
           )}
 
           {queued.length > 0 && (
