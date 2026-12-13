@@ -14,6 +14,8 @@ export interface LibraryState {
 
 const api = (): typeof window.encore => window.encore
 
+export const addedFromFolders = (count: number): string => `Added ${songCount(count)} from your music folders`
+
 // The songs and playlists the interface shows. Changes go to the main process first, then land here.
 class LibraryStore {
   private state: LibraryState = { tracks: [], playlists: [], missing: new Set(), loaded: false }
@@ -68,6 +70,32 @@ class LibraryStore {
     return result
   }
 
+  // Reads the music folders again on request, for Encore Server's Scan now button. Songs it finds are also announced
+  // to every open page, which says the same thing, so the message is the same here. Returns the songs that are new to
+  // this page, for identifying, or null when it failed.
+  async scanMusicFolders(): Promise<Track[] | null> {
+    this.importing = true
+    notify('Looking for new music', { persist: true })
+    const result = await api().library.scanMusicFolders().catch(() => null)
+    this.importing = false
+    if (!result) {
+      notify("Couldn't read the music folder")
+      return null
+    }
+    const fresh = this.applyImport(result)
+    const { added, updated } = result
+    notify(
+      added.length > 0
+        ? addedFromFolders(added.length)
+        : updated.length > 0
+          ? `Updated ${songCount(updated.length)}`
+          : 'No new music in the music folder'
+    )
+    // Songs taken out of the folder show up greyed out.
+    await this.checkFiles().catch(() => {})
+    return fresh
+  }
+
   // Looks for songs whose files have moved or been deleted, and for missing ones that came back.
   async checkFiles(): Promise<void> {
     const missing = await api().library.findMissing()
@@ -91,14 +119,18 @@ class LibraryStore {
     })
   }
 
-  applyImport({ added, updated }: ImportResult): void {
-    if (added.length === 0 && updated.length === 0) return
+  // Returns the added songs that weren't already here, so a song announced twice is only identified once.
+  applyImport({ added, updated }: ImportResult): Track[] {
+    if (added.length === 0 && updated.length === 0) return []
+    const known = new Set(this.state.tracks.map((track) => track.id))
+    const fresh = added.filter((track) => !known.has(track.id))
     this.replaceTracks(updated, added)
     // A song just read from disk is clearly there, even if it was missing before.
     const found = new Set(updated.map((track) => track.id))
     if ([...this.state.missing].some((id) => found.has(id))) {
       this.update({ missing: new Set([...this.state.missing].filter((id) => !found.has(id))) })
     }
+    return fresh
   }
 
   async setLiked(trackIds: number[], liked: boolean): Promise<void> {
@@ -173,9 +205,16 @@ class LibraryStore {
   }
 
   // Swaps in changed songs by id and appends new ones.
+  // A song can be announced as added more than once, as when Encore Server answers a Scan now and also tells every
+  // open page, so one that's already here is replaced rather than listed twice.
   private replaceTracks(changed: Track[], added: Track[] = []): void {
-    const byId = new Map(changed.map((track) => [track.id, track]))
-    this.update({ tracks: [...this.state.tracks.map((track) => byId.get(track.id) ?? track), ...added] })
+    const byId = new Map([...changed, ...added].map((track) => [track.id, track]))
+    const tracks = this.state.tracks.map((track) => {
+      const next = byId.get(track.id)
+      byId.delete(track.id)
+      return next ?? track
+    })
+    this.update({ tracks: [...tracks, ...added.filter((track) => byId.has(track.id))] })
   }
 
   private update(changes: Partial<LibraryState>): void {

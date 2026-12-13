@@ -181,6 +181,23 @@ test('songs the server found while restarting show up once the page reconnects',
   await expect(songs).toHaveCount(3, { timeout: 15_000 })
 })
 
+test('Scan now in Settings reads the music folder on the spot', async ({ page }) => {
+  await setUp(page)
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+  const scanNow = page.getByRole('region', { name: 'Settings' }).getByRole('button', { name: 'Scan now' })
+  await scanNow.click()
+  await expect(page.getByRole('status').filter({ hasText: 'No new music in the music folder' })).toBeVisible()
+
+  // Clicked straight away, before the folder watcher has waited for the copy to settle.
+  writeFileSync(join(dir, 'music', 'Meteora', 'somewhere.mp3'), makeMp3(4, { title: 'Somewhere I Belong', artist: 'Linkin Park', album: 'Meteora' }))
+  await scanNow.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Added 1 song from your music folders' })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
+  const library = page.getByRole('region', { name: 'Library' })
+  await library.getByRole('tab', { name: 'Local files' }).click()
+  await expect(library.getByRole('list', { name: 'Local files' }).getByRole('listitem')).toHaveCount(3)
+})
+
 test('a second device setting up a server someone just set up is sent to sign in', async ({ page, request }) => {
   await page.goto(server.url)
   await expect(page.getByRole('heading', { name: 'Welcome to Encore Server' })).toBeVisible()

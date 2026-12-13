@@ -39,7 +39,8 @@ const SYSTEM_NAME = onWindows ? 'Windows' : 'your system'
 const SUPER_KEY = onWindows ? 'Win' : 'Super'
 
 // Everything Encore lets you set, in a few short groups. The web app keeps only what a browser can do: no mini
-// player, music folders, start at sign-in, or updates, which Encore Server handles by itself.
+// player, music folders, start at sign-in, or updates, which Encore Server handles by itself. It gets a Scan now
+// button for the server's music folder instead.
 export function SettingsView() {
   const { miniPlayerShortcut, accent, motion, musicFolders, identifyNewSongs, startWithWindows, topMixSize, checkForUpdates } =
     usePreferences()
@@ -65,6 +66,7 @@ export function SettingsView() {
         </Section>
         <Section title="Music">
           {!inBrowser && <FolderSetting folders={musicFolders} />}
+          {inBrowser && <ScanSetting />}
           <SwitchSetting
             title="Identify new songs automatically"
             description="Looks up new songs that are missing an album or cover. You still review every match in Local files."
@@ -413,6 +415,30 @@ function FolderSetting({ folders }: { folders: string[] }) {
         </ul>
       )}
     </Row>
+  )
+}
+
+// Encore Server notices new songs by itself, but not always straight away (a network share, say), so this reads the
+// music folder on the spot.
+function ScanSetting() {
+  const [scanning, setScanning] = useState(false)
+  const scan = async (): Promise<void> => {
+    setScanning(true)
+    const fresh = await library.scanMusicFolders()
+    setScanning(false)
+    if (fresh) identify.identifyNewSongs(fresh)
+  }
+
+  return (
+    <Row
+      title="Scan for new music"
+      description="Encore Server checks its music folder by itself. Scan now if you've just added songs and they aren't showing yet."
+      control={
+        <Button size="small" disabled={scanning} onClick={scan}>
+          {scanning ? 'Scanning' : 'Scan now'}
+        </Button>
+      }
+    />
   )
 }
 

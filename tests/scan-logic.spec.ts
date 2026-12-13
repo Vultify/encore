@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { findAudioFiles } from '../src/core/library/scan'
+import { createFolderWatcher } from '../src/core/library/watch'
 
 test("songs in nested folders are found, leaving out other files and a drive's Recycle Bin and system folders", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'encore-scan-'))
@@ -69,6 +70,34 @@ test('two spellings of a path are one song on Windows and two songs on Linux', a
       expect((await findAudioFiles([dir])).map((file) => basename(file.path)).sort()).toEqual(['Song.mp3', 'song.mp3'])
     }
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a music folder deleted and made again is heard again once the watcher restarts', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'encore-watch-'))
+  const music = join(dir, 'music')
+  mkdirSync(music)
+  const heard: string[] = []
+  const watcher = createFolderWatcher((paths) => heard.push(...paths))
+  try {
+    watcher.watch([music])
+    rmSync(music, { recursive: true })
+    mkdirSync(music)
+    watcher.restart()
+    // The restarted watcher may take a moment to start listening, so the song is written again until it's heard,
+    // waiting longer than the watcher's settle time between writes.
+    await expect
+      .poll(
+        () => {
+          writeFileSync(join(music, 'new.mp3'), '')
+          return heard
+        },
+        { timeout: 20_000, intervals: [3000] }
+      )
+      .toContain(join(music, 'new.mp3'))
+  } finally {
+    watcher.close()
     rmSync(dir, { recursive: true, force: true })
   }
 })

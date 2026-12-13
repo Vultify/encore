@@ -193,6 +193,39 @@ test.describe('Encore Server', () => {
   })
 })
 
+test('the server checks its music folder on a timer, and turns down a timer it cannot use', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'encore-server-'))
+  mkdirSync(join(dir, 'music'), { recursive: true })
+  try {
+    const server = await startServer(dir, undefined, { ENCORE_SCAN_MINUTES: '0.01' })
+    try {
+      const client = browser(server.url)
+      await client.post('/api/setup', { password: PASSWORD })
+      await waitForScan(client)
+      const controller = new AbortController()
+      const stream = await fetch(`${server.url}/api/events`, { headers: { Cookie: client.setCookieHeader() }, signal: controller.signal })
+      const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader()
+      let received = ''
+      // Nobody asks for a scan, but its progress still arrives.
+      while (!received.includes(`event: ${Channels.importProgress}`)) {
+        const { done, value } = await reader.read()
+        if (done) throw new Error(`The event stream ended before a timed scan:\n${received}`)
+        received += value
+      }
+      controller.abort()
+    } finally {
+      await server.stop()
+    }
+
+    // Blank, not a number, or so long a timer would fire straight away.
+    for (const minutes of [' ', 'hourly', '100000']) {
+      await expect(startServer(dir, undefined, { ENCORE_SCAN_MINUTES: minutes })).rejects.toThrow('ENCORE_SCAN_MINUTES')
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 // The image installs sharp from server/package.json, and the tests use the root one, so they have to be the same.
 test('the server image installs the same sharp the tests use', () => {
   const root = JSON.parse(readFileSync('package.json', 'utf8'))
