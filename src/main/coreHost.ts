@@ -31,6 +31,7 @@ export function startCore(): void {
     fetch: (input, init) => net.fetch(input instanceof URL ? input.toString() : input, init),
     openImage,
     soundKey: () => soundKey() ?? (FALLBACK_KEY || null),
+    soundKeyFromConnecting: () => soundKey() !== null,
     saveSoundKey,
     // AcoustID shows this when the person approves connecting, so they can tell which computer asked.
     deviceName: hostname() || 'Encore',

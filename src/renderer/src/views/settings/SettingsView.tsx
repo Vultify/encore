@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   ACCENT_PRESETS,
   DEFAULT_MINI_PLAYER_SHORTCUT,
@@ -466,35 +466,43 @@ function SoundSetting() {
   const { preferences } = window.encore
   const waiting = connection?.state === 'waiting'
 
-  // Checked once when Settings opens, then every few seconds while waiting for approval in the browser. Not again
-  // when the wait ends, which would replace the reason it ended.
-  useEffect(() => {
-    let current = true
-    preferences.soundConnection().then(
-      (next) => current && setConnection(next),
-      () => current && setConnection({ state: 'off' })
-    )
-    return () => {
-      current = false
-    }
-  }, [preferences])
+  // Counts the person's clicks, so a check that was already on its way when they clicked can't undo what they did.
+  const clicks = useRef(0)
 
+  // Checked once when Settings opens, then every few seconds while waiting for approval in the browser. Not again
+  // when the wait ends, which would replace the reason it ended. One check at a time.
   useEffect(() => {
-    if (!waiting) return
     let current = true
-    const timer = setInterval(() => {
-      preferences.soundConnection().then(
-        (next) => current && setConnection(next),
-        () => {}
-      )
-    }, SOUND_CHECK_MS)
+    let checking = false
+    const check = (fallback: SoundConnection | null): void => {
+      if (checking) return
+      checking = true
+      const clicksBefore = clicks.current
+      preferences
+        .soundConnection()
+        .then(
+          (next) => current && clicks.current === clicksBefore && setConnection(next),
+          () => current && fallback && setConnection(fallback)
+        )
+        .finally(() => (checking = false))
+    }
+    if (!waiting) {
+      if (connection === null) check({ state: 'off' })
+      return () => {
+        current = false
+      }
+    }
+    const timer = setInterval(() => check(null), SOUND_CHECK_MS)
     return () => {
       current = false
       clearInterval(timer)
     }
+    // Only opening Settings and starting or ending a wait matter here, not every answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preferences, waiting])
 
   const act = async (action: () => Promise<SoundConnection>): Promise<void> => {
+    clicks.current += 1
     setBusy(true)
     setConnection(await action().catch((): SoundConnection => ({ state: 'off', reason: 'unreachable' })))
     setBusy(false)

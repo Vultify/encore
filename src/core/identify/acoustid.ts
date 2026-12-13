@@ -69,8 +69,9 @@ export async function matchBySound(path: string, songLength: number | null): Pro
   if (answer.status !== 'ok') {
     const code = answer.error?.code
     if (code === INVALID_USER_KEY || code === USER_KEY_REQUIRED) {
-      // Disconnected at acoustid.org, or the key stopped working, so Settings offers to connect again.
-      coreHost().saveSoundKey(null)
+      // Disconnected at acoustid.org, or the key stopped working, so Settings offers to connect again. Only this key
+      // is forgotten, not a new one connected while this song was being looked up.
+      if (coreHost().soundKey() === user && coreHost().soundKeyFromConnecting()) coreHost().saveSoundKey(null)
       throw new LookupError('Encore is no longer connected to AcoustID. Connect it again under Music in Settings.')
     }
     if (code === INVALID_APP_KEY) throw new LookupError("AcoustID isn't accepting this version of Encore. Updating Encore should fix it.")

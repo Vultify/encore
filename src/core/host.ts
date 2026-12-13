@@ -21,6 +21,8 @@ export interface CoreHost {
   openImage: (path: string) => Promise<CoverImage | null>
   // The person's own AcoustID key, from connecting Encore to their account, or null to skip identify by sound.
   soundKey: () => string | null
+  // Whether the key came from connecting, which AcoustID can be asked about, rather than one handed in for testing.
+  soundKeyFromConnecting: () => boolean
   // Keeps the key, or forgets it with null. False when it can't be kept safely.
   saveSoundKey: (key: string | null) => boolean
   // What AcoustID shows the person when they approve connecting, like the computer's name.

@@ -4,10 +4,12 @@ import { ACOUSTID_API, APP_KEY } from './acoustidKeys'
 
 // Connecting Encore to someone's AcoustID account, which identify by sound needs from 1 January 2027. Encore asks
 // AcoustID for a key and a short code, the person approves the code at acoustid.org, and the key starts working.
-// The key belongs to them, so it's kept like a password and only ever sent to AcoustID.
+// The key belongs to them, so it's only ever sent to AcoustID. The desktop app keeps it encrypted, and Encore Server
+// keeps it in server.db beside the sign-in details.
 
 // AcoustID shows at most this much of the device name.
 const DEVICE_NAME_MAX = 100
+const INVALID_USER_KEY = 6
 
 // A request waiting for approval. Kept in memory only: if Encore closes first, connecting simply starts over.
 let waiting: { key: string; code: string; url: string; expires: number } | null = null
@@ -24,6 +26,8 @@ async function ask(method: string, params: Record<string, string>): Promise<Reco
 // What AcoustID says about a key: pending, approved, declined, expired, revoked or unknown. Null if it can't be asked.
 async function keyState(key: string): Promise<string | null> {
   const answer = await ask('user/link_status', { user: key })
+  // AcoustID's error for a key it won't accept, in case it answers that way rather than with a state.
+  if (answer?.status === 'error' && (answer.error as { code?: unknown } | undefined)?.code === INVALID_USER_KEY) return 'unknown'
   const state = (answer?.key as { state?: unknown } | undefined)?.state
   return answer?.status === 'ok' && typeof state === 'string' ? state : null
 }
@@ -61,8 +65,12 @@ export async function soundConnection(): Promise<SoundConnection> {
 
   const key = coreHost().soundKey()
   if (!key) return off()
+  // A key handed in for testing never came from connecting, so there's nothing to ask AcoustID about.
+  if (!coreHost().soundKeyFromConnecting()) return { state: 'connected' }
   const state = await keyState(key)
   if (state === null || state === 'approved') return { state: 'connected' }
+  // Connected again while this was being checked, so the new key stays.
+  if (coreHost().soundKey() !== key) return soundConnection()
   coreHost().saveSoundKey(null)
   return off('disconnected')
 }

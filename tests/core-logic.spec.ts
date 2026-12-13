@@ -35,7 +35,7 @@ test.describe('the core in plain Node', () => {
     dir = mkdtempSync(join(tmpdir(), 'encore-core-'))
     mkdirSync(join(dir, 'data'))
     mkdirSync(join(dir, 'music'))
-    setCoreHost({ dataDir: join(dir, 'data'), fetch, openImage: async () => null, soundKey: () => null, saveSoundKey: () => true, deviceName: 'test', fpcalcPath: 'fpcalc' })
+    setCoreHost({ dataDir: join(dir, 'data'), fetch, openImage: async () => null, soundKey: () => null, soundKeyFromConnecting: () => false, saveSoundKey: () => true, deviceName: 'test', fpcalcPath: 'fpcalc' })
     openLibrary()
   })
 

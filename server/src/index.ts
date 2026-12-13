@@ -25,12 +25,17 @@ if (!statSync(config.musicDir, { throwIfNoEntry: false })?.isDirectory()) {
 }
 
 const settings = openSettings(config.dataDir)
+// Before connecting existed, a key was set with ENCORE_ACOUSTID_KEY. It can't stand in for the person's own key.
+if (process.env.ENCORE_ACOUSTID_KEY && !settings.soundKey()) {
+  console.warn('ENCORE_ACOUSTID_KEY is no longer used. To identify songs by their sound, connect to AcoustID under Music in the web app\'s Settings.')
+}
 setCoreHost({
   dataDir: config.dataDir,
   fetch,
   openImage,
   // From connecting to AcoustID in the web app's Settings, kept in server.db.
   soundKey: settings.soundKey,
+  soundKeyFromConnecting: () => true,
   saveSoundKey: settings.saveSoundKey,
   deviceName: 'Encore Server',
   fpcalcPath: config.fpcalcPath

@@ -1,4 +1,5 @@
 import { ipcMain, type WebContents } from 'electron'
+import { Channels } from '../shared/api'
 import { coreHandlers, ONE_WAY_CHANNELS, type Reply } from '../core/handlers'
 import { preferences } from './settings'
 
@@ -9,11 +10,20 @@ const replyTo =
     if (!sender.isDestroyed()) sender.send(channel, payload)
   }
 
+// Connecting to AcoustID belongs to Settings, so only the main window may do it, not the mini player.
+const MAIN_WINDOW_ONLY: ReadonlySet<string> = new Set([Channels.soundConnection, Channels.connectSound, Channels.disconnectSound])
+
 // The library, playlist and identify messages, answered by the core.
-export function registerCoreHandlers(): void {
+export function registerCoreHandlers(isMainWindow: (sender: WebContents) => boolean): void {
   const handlers = coreHandlers({ musicFolders: () => preferences().musicFolders })
   for (const [channel, handle] of Object.entries(handlers)) {
-    if (ONE_WAY_CHANNELS.has(channel)) ipcMain.on(channel, (event, ...args) => void handle(args, replyTo(event.sender)))
-    else ipcMain.handle(channel, (event, ...args) => handle(args, replyTo(event.sender)))
+    const allowed = (sender: WebContents): boolean => !MAIN_WINDOW_ONLY.has(channel) || isMainWindow(sender)
+    if (ONE_WAY_CHANNELS.has(channel)) {
+      ipcMain.on(channel, (event, ...args) => {
+        if (allowed(event.sender)) void handle(args, replyTo(event.sender))
+      })
+    } else {
+      ipcMain.handle(channel, (event, ...args) => (allowed(event.sender) ? handle(args, replyTo(event.sender)) : null))
+    }
   }
 }
