@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { Button } from '@/components/Button/Button'
 import { songCount } from '@/lib/format'
-import { identify, needsIdentifying, useIdentify } from '@/store/identify'
+import { needsIdentifying } from '@shared/identify'
+import { identify, useIdentify } from '@/store/identify'
 import { useLibrary } from '@/store/library'
 import styles from './identify.module.css'
 

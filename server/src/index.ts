@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { Channels } from '../../src/shared/api'
 import { setCoreHost } from '../../src/core/host'
-import { coreHandlers } from '../../src/core/handlers'
+import { coreHandlers, InvalidRequest } from '../../src/core/handlers'
 import { closeLibrary, openLibrary } from '../../src/core/library/database'
 import { importMusic } from '../../src/core/library/import'
 import { createFolderWatcher } from '../../src/core/library/watch'
@@ -12,6 +12,8 @@ import { openImage } from './images'
 import { openAuth } from './auth'
 import { createEvents } from './events'
 import { createScanner } from './scan'
+import { openSettings } from './settings'
+import { createAutoIdentify } from './identify'
 import { createApp } from './app'
 
 declare const __APP_VERSION__: string
@@ -30,7 +32,9 @@ setCoreHost({
 })
 openLibrary()
 const auth = openAuth(config.dataDir)
+const settings = openSettings(config.dataDir)
 const events = createEvents()
+const autoIdentify = createAutoIdentify({ events, enabled: settings.identifyNewSongs })
 
 // Songs added to the music folder while the server runs show up without a rescan, as long as the folder is on the
 // server's own drives. A network share or Docker Desktop doesn't pass changes on, so the folder is also read again
@@ -38,15 +42,30 @@ const events = createEvents()
 const watcher = createFolderWatcher(async (paths) => {
   const result = await importMusic(paths, { automatic: true }).catch(() => null)
   if (result && (result.added.length > 0 || result.updated.length > 0)) events.send(Channels.folderImport, result)
+  if (result) autoIdentify.add(result.added)
 })
 watcher.watch([config.musicDir])
-const scanner = createScanner(config.musicDir, events, () => watcher.restart())
+const scanner = createScanner(config.musicDir, events, {
+  beforeScan: () => watcher.restart(),
+  afterScan: (result) => autoIdentify.add(result.added)
+})
 
 const handlers = coreHandlers({ musicFolders: () => [config.musicDir] })
 // Importing reads any path it's given, which is only safe from the desktop app's own drag and drop. The server
 // only ever reads its music folder.
 delete handlers[Channels.importPaths]
 handlers[Channels.scanMusicFolders] = () => scanner.scan()
+// A lookup from a browser goes ahead of the server's own lookups for new songs.
+const identifyStart = handlers[Channels.identifyStart]
+handlers[Channels.identifyStart] = (args, reply) => autoIdentify.giveWay(async () => identifyStart(args, reply))
+// Whether the server looks up new songs by itself is one setting for every browser, kept on the server.
+handlers[Channels.serverIdentifyNewSongs] = () => settings.identifyNewSongs()
+handlers[Channels.setServerIdentifyNewSongs] = ([on]) => {
+  if (typeof on !== 'boolean') throw new InvalidRequest('Expected on or off')
+  settings.setIdentifyNewSongs(on)
+  if (!on) autoIdentify.turnedOff()
+  return on
+}
 
 // Every start catches up on what changed while the server was off. The first one reads the whole music folder.
 scanner.scan().then(
@@ -87,8 +106,10 @@ const server = serve({ fetch: app.fetch, port: config.port }, ({ port }) => {
 function stop(): void {
   if (scanTimer) clearInterval(scanTimer)
   watcher.close()
+  autoIdentify.close()
   server.close()
   auth.close()
+  settings.close()
   closeLibrary()
   process.exit(0)
 }

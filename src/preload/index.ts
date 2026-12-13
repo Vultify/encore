@@ -48,7 +48,10 @@ const api: EncoreApi = {
     onResult: (listener) => listen(Channels.identifyResult, listener),
     onProgress: (listener) => listen(Channels.identifyProgress, listener),
     apply: (trackId, candidateId) => ipcRenderer.invoke(Channels.identifyApply, trackId, candidateId),
-    restore: (trackId) => ipcRenderer.invoke(Channels.identifyRestore, trackId)
+    restore: (trackId) => ipcRenderer.invoke(Channels.identifyRestore, trackId),
+    saved: () => ipcRenderer.invoke(Channels.identifySaved),
+    onFound: (listener) => listen(Channels.identifyFound, listener),
+    dismiss: (trackId) => ipcRenderer.send(Channels.identifyDismiss, trackId)
   },
   remote: {
     report: (nowPlaying) => ipcRenderer.send(Channels.nowPlaying, nowPlaying),

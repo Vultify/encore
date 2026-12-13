@@ -1,7 +1,8 @@
-import { CANDIDATE_ID, type IdentifyProgress, type IdentifyResult, type MatchCandidate, type Track } from '../../shared/api'
+import { CANDIDATE_ID, type IdentifyProgress, type IdentifyResult, type Track } from '../../shared/api'
 import { saveMatch, trackById } from '../library/database'
 import { saveArtwork } from '../library/artwork'
-import { fetchImage, foundCandidate, LookupError, type FoundCandidate } from './candidates'
+import { fetchImage, forInterface, foundCandidate, LookupError, type FoundCandidate } from './candidates'
+import { dropSaved } from './saved'
 import { artistSongs, findArtistId, searchSongs } from './itunes'
 import { matchBySound } from './acoustid'
 import { creditedArtists, needsDeeperLook, preferLocalSpelling, rankCandidates, sameArtist, searchTerm, sharedWithOthers, type SongClues } from './match'
@@ -9,10 +10,6 @@ import { normalize } from '../../shared/text'
 
 // The run in progress, if any. Only one runs at a time, and stopping it ends it after the current song.
 let current: { stopped: boolean } | null = null
-
-// The interface only needs what it shows. Cover links and catalog numbers stay here.
-const forInterface = ({ coverUrl: _cover, thumbnailUrl: _thumbnail, artistId: _artist, ...candidate }: FoundCandidate): MatchCandidate =>
-  candidate
 
 // An artist's songs, fetched once per run however many of their songs are being identified. Null when Apple
 // has no artist by that name.
@@ -83,6 +80,8 @@ export function stopIdentify(): void {
   if (current) current.stopped = true
 }
 
+export const identifying = (): boolean => current !== null
+
 // Looks each song up in turn, sending its best matches as soon as they're ready.
 export async function identify(trackIds: number[], { onResult, onProgress }: IdentifyListener): Promise<void> {
   if (current) throw new Error('Songs are already being identified')
@@ -126,6 +125,8 @@ export async function applyMatch(trackId: number, candidateId: string): Promise<
   const artworkId = image ? await saveArtwork(image.data, image.type) : null
   const artist = preferLocalSpelling(track.artist, candidate.artist)
 
+  // A picked song no longer waits for review anywhere.
+  dropSaved(trackId)
   return saveMatch(trackId, {
     source: 'itunes',
     sourceId: candidate.id,

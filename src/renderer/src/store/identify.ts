@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import { MAX_IDS_PER_REQUEST, type MatchCandidate, type Track } from '@shared/api'
+import { MAX_IDS_PER_REQUEST, type IdentifyResult, type MatchCandidate, type Track } from '@shared/api'
+import { needsIdentifying } from '@shared/identify'
+import { inBrowser } from '@/host'
 import { library } from './library'
 import { notify } from './notice'
 import { preferences } from './preferences'
@@ -82,9 +84,10 @@ class IdentifyStore {
   }
 
   // With "Identify new songs automatically" on, looks up just-added songs that are missing an album or cover,
-  // quietly. Their matches wait in Local files for review.
+  // quietly. Their matches wait in Local files for review. Encore Server does this by itself instead, so the web app
+  // leaves it to the server.
   identifyNewSongs(added: Track[]): void {
-    if (!preferences.getState().identifyNewSongs) return
+    if (inBrowser || !preferences.getState().identifyNewSongs) return
     void this.start(needsIdentifying(added, library.getState().missing), { review: false })
   }
 
@@ -107,7 +110,27 @@ class IdentifyStore {
   }
 
   skip(trackId: number): void {
+    api().dismiss(trackId)
     this.decide(trackId, 'skipped')
+  }
+
+  // Matches Encore Server found by itself wait for review like any others. These are read once the library is
+  // loaded, so every song they're for is known. In the desktop app there are none.
+  loadSaved(): void {
+    api().saved().then((results) => results.forEach((result) => this.addSaved(result)), () => {})
+  }
+
+  // Matches the server finds while the page is open arrive one at a time.
+  watchFound(): () => void {
+    return api().onFound((result) => this.addSaved(result))
+  }
+
+  // A song already waiting for review keeps the match it has.
+  private addSaved(result: IdentifyResult): void {
+    if (this.state.items.some((item) => item.trackId === result.trackId && item.decision === 'pending')) return
+    this.update({
+      items: [...this.state.items.filter((item) => item.trackId !== result.trackId), { ...result, decision: 'pending' }]
+    })
   }
 
   // Clears a finished review so the next one starts fresh.
@@ -143,7 +166,3 @@ class IdentifyStore {
 export const identify = new IdentifyStore()
 
 export const useIdentify = (): IdentifyState => useSyncExternalStore(identify.subscribe, identify.getState)
-
-// Songs worth looking up: no album or no cover, not already identified, and with their file in place.
-export const needsIdentifying = (tracks: { id: number; album: string | null; artworkId: string | null; identified: boolean }[], missing: ReadonlySet<number>): number[] =>
-  tracks.filter((track) => !track.identified && (!track.album || !track.artworkId) && !missing.has(track.id)).map((track) => track.id)
