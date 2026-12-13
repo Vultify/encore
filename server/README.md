@@ -37,9 +37,11 @@ The same interface as the desktop app, in any browser. A few things only the des
 
 Each browser keeps its own look, volume, equalizer and queue. The library, playlists, listening history and identified songs live on the server and are shared by every device.
 
+With "Identify new songs automatically" on in Settings, the server looks up new songs that are missing an album or cover by itself, even with no browser open. That switch is kept on the server, so it's the same in every browser. Matches are never applied on their own: they wait in Local files until you pick or skip each one, from any device.
+
 On a phone it switches to a phone layout: tap a song to play it, and tap ⋯ for its menu. Adding the page to your home screen uses Encore's logo.
 
-Forgot the password? Stop the server, delete `server.db` from the data folder, and start it again. Your library stays, and the next visit picks a new password.
+Forgot the password? Stop the server, delete `server.db` from the data folder, and start it again. Your library stays, and the next visit picks a new password. "Identify new songs automatically" is also kept in `server.db`, so it goes back to off, and any new songs still waiting to be looked up are dropped.
 
 ## The API
 

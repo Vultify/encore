@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { makeMp3 } from './fixtures/audio'
 import { makePng } from './fixtures/png'
 import { startServer, type RunningServer } from './fixtures/server'
+import { startLookupServer } from './fixtures/lookup-server'
 
 // Encore Server's web app in a real browser, served by the built server (npm run build:server).
 
@@ -196,6 +197,63 @@ test('Scan now in Settings reads the music folder on the spot', async ({ page })
   const library = page.getByRole('region', { name: 'Library' })
   await library.getByRole('tab', { name: 'Local files' }).click()
   await expect(library.getByRole('list', { name: 'Local files' }).getByRole('listitem')).toHaveCount(3)
+})
+
+test('Identify new songs automatically is kept on the server, and its matches wait for review in any browser', async ({ page }) => {
+  const lookup = await startLookupServer({
+    papercut: [{ trackId: 4, trackName: 'Papercut', artistName: 'LINKIN PARK', collectionName: 'Hybrid Theory', trackNumber: 1, releaseDate: '2000-10-24T08:00:00Z', trackTimeMillis: 4000 }]
+  })
+  try {
+    await server.stop()
+    server = await startServer(dir, undefined, { ENCORE_LOOKUP_URL: lookup.url, ENCORE_LOOKUP_GAP_MS: '0' })
+    await setUp(page)
+    const main = page.getByRole('navigation', { name: 'Main' })
+    await main.getByRole('button', { name: 'Settings' }).click()
+    const settings = page.getByRole('region', { name: 'Settings' })
+    const toggle = settings.getByRole('switch', { name: 'Identify new songs automatically' })
+    await expect(toggle).toHaveAttribute('aria-checked', 'false')
+    await expect(settings).toContainText('even with no browser open')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-checked', 'true')
+
+    // A new browser sees the server's setting, not one of its own.
+    const other = await page.context().browser()!.newContext()
+    const otherPage = await other.newPage()
+    await otherPage.goto(server.url)
+    await otherPage.getByLabel('Password').fill(PASSWORD)
+    await otherPage.getByRole('button', { name: 'Sign in' }).click()
+    await otherPage.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+    await expect(otherPage.getByRole('switch', { name: 'Identify new songs automatically' })).toHaveAttribute('aria-checked', 'true')
+    // Changing it in one browser changes it in the other, without reloading.
+    await toggle.click()
+    await expect(otherPage.getByRole('switch', { name: 'Identify new songs automatically' })).toHaveAttribute('aria-checked', 'false')
+    await toggle.click()
+    await expect(otherPage.getByRole('switch', { name: 'Identify new songs automatically' })).toHaveAttribute('aria-checked', 'true')
+
+    // The server finds a match while both pages are open, and it reaches them without asking.
+    writeFileSync(join(dir, 'music', 'papercut.mp3'), makeMp3(4, { title: 'Papercut', artist: 'Linkin Park' }))
+    await otherPage.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
+    const otherLibrary = otherPage.getByRole('region', { name: 'Library' })
+    await otherLibrary.getByRole('tab', { name: 'Local files' }).click()
+    await expect(otherLibrary.getByRole('region', { name: 'Identify songs' })).toContainText('1 match is ready to review', { timeout: 15_000 })
+    await other.close()
+
+    // A page opened later still has it, and picking it saves the album.
+    await page.reload()
+    const library = page.getByRole('region', { name: 'Library' })
+    await library.getByRole('tab', { name: 'Local files' }).click()
+    const banner = library.getByRole('region', { name: 'Identify songs' })
+    await expect(banner).toContainText('1 match is ready to review')
+    await banner.getByRole('button', { name: 'Review match' }).click()
+    await library.getByRole('button', { name: 'Use this match' }).click()
+    await library.getByRole('button', { name: 'Back to Local files' }).click()
+    await expect(library.getByRole('list', { name: 'Local files' }).getByRole('listitem').filter({ hasText: 'Papercut' })).toContainText('Hybrid Theory')
+    await page.reload()
+    await library.getByRole('tab', { name: 'Local files' }).click()
+    await expect(library.getByRole('region', { name: 'Identify songs' })).not.toContainText('ready to review')
+  } finally {
+    await lookup.close()
+  }
 })
 
 test('a second device setting up a server someone just set up is sent to sign in', async ({ page, request }) => {

@@ -1,0 +1,64 @@
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import type { IdentifyQueue } from './identify'
+
+// Settings that belong to the server rather than to one browser, changed from the web app's Settings and kept in
+// server.db beside the sign-in details.
+
+export interface ServerSettings {
+  identifyNewSongs: () => boolean
+  setIdentifyNewSongs: (on: boolean) => void
+  // Songs the server still has to look up by itself.
+  identifyQueue: IdentifyQueue
+  close: () => void
+}
+
+export function openSettings(dataDir: string): ServerSettings {
+  const db = new DatabaseSync(join(dataDir, 'server.db'))
+  db.exec('PRAGMA journal_mode = WAL')
+  db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+  // The line is kept in order of position, so a song moved to the back gets the next position.
+  db.exec('CREATE TABLE IF NOT EXISTS identify_queue (track_id INTEGER PRIMARY KEY, position INTEGER NOT NULL)')
+  const lastPosition = (): number =>
+    (db.prepare('SELECT COALESCE(MAX(position), 0) AS last FROM identify_queue').get() as { last: number }).last
+  // Many songs at once are written together, rather than one write each.
+  const together = (work: () => void): void => {
+    db.exec('BEGIN')
+    try {
+      work()
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+  const read = (key: string): string | null =>
+    (db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined)?.value ?? null
+  const write = (key: string, value: string): void => {
+    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, value)
+  }
+
+  return {
+    // Off until it's switched on, like the desktop app's setting.
+    identifyNewSongs: () => read('identifyNewSongs') === 'true',
+    setIdentifyNewSongs: (on) => write('identifyNewSongs', String(on)),
+    identifyQueue: {
+      load: () => (db.prepare('SELECT track_id FROM identify_queue ORDER BY position').all() as { track_id: number }[]).map((row) => row.track_id),
+      add: (ids) =>
+        together(() => {
+          const insert = db.prepare('INSERT OR IGNORE INTO identify_queue (track_id, position) VALUES (?, ?)')
+          let position = lastPosition()
+          for (const id of ids) insert.run(id, ++position)
+        }),
+      remove: (ids) =>
+        together(() => {
+          const remove = db.prepare('DELETE FROM identify_queue WHERE track_id = ?')
+          for (const id of ids) remove.run(id)
+        }),
+      moveToBack: (id) => {
+        db.prepare('UPDATE identify_queue SET position = ? WHERE track_id = ?').run(lastPosition() + 1, id)
+      }
+    },
+    close: () => db.close()
+  }
+}

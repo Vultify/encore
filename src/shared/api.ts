@@ -160,6 +160,12 @@ export interface IdentifyControls {
   apply: (trackId: number, candidateId: string) => Promise<Track | null>
   // Drops a song's match so it shows the file's own tags again.
   restore: (trackId: number) => Promise<Track | null>
+  // Matches Encore Server found on its own for new songs, waiting for review. Always empty in the desktop app.
+  saved: () => Promise<IdentifyResult[]>
+  // Called with each match the server finds on its own while the page is open.
+  onFound: (listener: (result: IdentifyResult) => void) => () => void
+  // Forgets a song's saved matches once it's skipped.
+  dismiss: (trackId: number) => void
 }
 
 // Every call that changes a playlist returns all playlists as they are afterward, in order.
@@ -432,6 +438,11 @@ export const Channels = {
   identifyProgress: 'identify:progress',
   identifyApply: 'identify:apply',
   identifyRestore: 'identify:restore',
+  identifySaved: 'identify:saved',
+  identifyFound: 'identify:found',
+  identifyDismiss: 'identify:dismiss',
+  serverIdentifyNewSongs: 'server:identify-new-songs',
+  setServerIdentifyNewSongs: 'server:set-identify-new-songs',
   nowPlaying: 'player:now-playing',
   playerCommand: 'player:command',
   nowPlayingChanged: 'player:now-playing-changed',

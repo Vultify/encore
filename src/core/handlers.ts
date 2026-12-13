@@ -14,6 +14,7 @@ import {
 import { accentForArtwork } from './library/accent'
 import { listeningStats, startListen, updateListen } from './library/history'
 import { applyMatch, identify, stopIdentify } from './identify/identify'
+import { dropSaved, savedResults } from './identify/saved'
 import { isId, isIdList, isOneOf, isText, MAX_KEY } from './validate'
 
 // The messages the interface sends about the library, playlists and identifying, answered the same way whether they
@@ -34,7 +35,7 @@ export interface HandlerOptions {
 }
 
 // Messages sent without waiting for an answer. Electron listens for these with ipcMain.on rather than handle.
-export const ONE_WAY_CHANNELS: ReadonlySet<string> = new Set([Channels.updateListen, Channels.identifyStop])
+export const ONE_WAY_CHANNELS: ReadonlySet<string> = new Set([Channels.updateListen, Channels.identifyStop, Channels.identifyDismiss])
 
 const isIndex = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
 // A single listen can't be longer than a day; anything else is a mistake.
@@ -97,6 +98,10 @@ export function coreHandlers({ musicFolders }: HandlerOptions): Record<string, H
     [Channels.identifyStop]: () => stopIdentify(),
     [Channels.identifyApply]: ([trackId, candidateId]) =>
       isId(trackId) && typeof candidateId === 'string' && CANDIDATE_ID.test(candidateId) ? applyMatch(trackId, candidateId) : null,
-    [Channels.identifyRestore]: ([trackId]) => (isId(trackId) ? clearMatch(trackId) : null)
+    [Channels.identifyRestore]: ([trackId]) => (isId(trackId) ? clearMatch(trackId) : null),
+    [Channels.identifySaved]: () => savedResults(),
+    [Channels.identifyDismiss]: ([trackId]) => {
+      if (isId(trackId)) dropSaved(trackId)
+    }
   }
 }

@@ -1,7 +1,8 @@
-import { CANDIDATE_ID, type IdentifyProgress, type IdentifyResult, type MatchCandidate, type Track } from '../../shared/api'
+import { CANDIDATE_ID, type IdentifyProgress, type IdentifyResult, type Track } from '../../shared/api'
 import { saveMatch, trackById } from '../library/database'
 import { saveArtwork } from '../library/artwork'
-import { fetchImage, foundCandidate, LookupError, type FoundCandidate } from './candidates'
+import { fetchImage, forInterface, foundCandidate, LookupError, type FoundCandidate } from './candidates'
+import { dropSaved, savedCandidate, savedCandidateById } from './saved'
 import { artistSongs, findArtistId, searchSongs } from './itunes'
 import { matchBySound } from './acoustid'
 import { creditedArtists, needsDeeperLook, preferLocalSpelling, rankCandidates, sameArtist, searchTerm, sharedWithOthers, type SongClues } from './match'
@@ -9,10 +10,6 @@ import { normalize } from '../../shared/text'
 
 // The run in progress, if any. Only one runs at a time, and stopping it ends it after the current song.
 let current: { stopped: boolean } | null = null
-
-// The interface only needs what it shows. Cover links and catalog numbers stay here.
-const forInterface = ({ coverUrl: _cover, thumbnailUrl: _thumbnail, artistId: _artist, ...candidate }: FoundCandidate): MatchCandidate =>
-  candidate
 
 // An artist's songs, fetched once per run however many of their songs are being identified. Null when Apple
 // has no artist by that name.
@@ -72,6 +69,9 @@ async function findMatches(path: string, clues: SongClues, catalogs: ArtistCatal
   return bySound.length > 0 ? bySound : byName
 }
 
+// What a run reports for an error that isn't a lookup service failing, which can come from the song itself.
+export const SONG_LOOKUP_ERROR = "Couldn't look songs up."
+
 // Where a run sends each song's matches and how far along it is.
 export interface IdentifyListener {
   onResult: (result: IdentifyResult) => void
@@ -101,11 +101,11 @@ export async function identify(trackIds: number[], { onResult, onProgress }: Ide
         try {
           candidates = await findMatches(track.path, { title: track.title, artist: track.artist, duration: track.duration }, catalogs)
         } catch (error) {
-          onProgress({ done, total, error: error instanceof LookupError ? error.message : "Couldn't look songs up." })
+          onProgress({ done, total, error: error instanceof LookupError ? error.message : SONG_LOOKUP_ERROR })
           return
         }
       }
-      if (run.stopped) break
+      // A song already looked up when the run was stopped still sends its matches, rather than wasting the lookup.
       done += 1
       onResult({ trackId, candidates: candidates.map(forInterface) })
       onProgress({ done, total })
@@ -118,7 +118,8 @@ export async function identify(trackIds: number[], { onResult, onProgress }: Ide
 // Saves a picked match with its cover. The album artist falls back to the artist so songs from one album
 // group together even when they sit in different folders.
 export async function applyMatch(trackId: number, candidateId: string): Promise<Track | null> {
-  const candidate = foundCandidate(candidateId)
+  // A match the server saved a while ago may have left the in-memory list, so the song's saved matches are checked too.
+  const candidate = foundCandidate(candidateId) ?? savedCandidate(trackId, candidateId)
   const track = trackById(trackId)
   if (!candidate || !track) return null
 
@@ -126,7 +127,7 @@ export async function applyMatch(trackId: number, candidateId: string): Promise<
   const artworkId = image ? await saveArtwork(image.data, image.type) : null
   const artist = preferLocalSpelling(track.artist, candidate.artist)
 
-  return saveMatch(trackId, {
+  const saved = saveMatch(trackId, {
     source: 'itunes',
     sourceId: candidate.id,
     title: candidate.title,
@@ -138,12 +139,15 @@ export async function applyMatch(trackId: number, candidateId: string): Promise<
     year: candidate.year,
     artworkId
   })
+  // A picked song no longer waits for review anywhere.
+  if (saved) dropSaved(trackId)
+  return saved
 }
 
 // Serves encore-art://preview/<candidate id>: a match's cover, fetched here so the page never loads outside images.
 export async function servePreview(request: Request): Promise<Response> {
   const id = new URL(request.url).pathname.slice(1)
-  const candidate = CANDIDATE_ID.test(id) ? foundCandidate(id) : undefined
+  const candidate = CANDIDATE_ID.test(id) ? (foundCandidate(id) ?? savedCandidateById(id)) : undefined
   const image = candidate?.thumbnailUrl ? await fetchImage(candidate.thumbnailUrl) : null
   if (!image) return new Response(null, { status: 404 })
   return new Response(image.data, { headers: { 'Content-Type': image.type, 'Cache-Control': 'max-age=86400' } })

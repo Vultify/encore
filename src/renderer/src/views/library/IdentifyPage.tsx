@@ -173,7 +173,7 @@ function MatchCard({ candidate, best, sameLength, picked, onPick }: MatchCardPro
 
 // Moves past a song that left the library mid-review.
 function SkipGone({ trackId }: { trackId: number }) {
-  useEffect(() => identify.skip(trackId), [trackId])
+  useEffect(() => identify.passOver(trackId), [trackId])
   return null
 }
 

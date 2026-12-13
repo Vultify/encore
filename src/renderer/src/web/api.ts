@@ -12,11 +12,12 @@ import {
   type Preferences
 } from '@shared/api'
 import { DEFAULT_EQUALIZER, isEqualizerSettings } from '@shared/equalizer'
-import { call, listen, post } from './client'
+import { call, listen, onReconnect, post } from './client'
 
 // The web app's stand-in for the desktop app's preload script. The library, playlists, listening history and
 // identify go to Encore Server, the same messages the desktop app sends over IPC. Preferences and where listening
-// left off stay in this browser, so each device keeps its own look, volume and queue. Window, tray, mini player and
+// left off stay in this browser, so each device keeps its own look, volume and queue. The one exception is
+// Identify new songs automatically, which the server does by itself, so it's kept on the server. Window, tray, mini player and
 // update controls do nothing, since a browser tab has none of them.
 
 const PREFERENCES_KEY = 'encore.preferences'
@@ -48,7 +49,6 @@ function storedPreferences(): Preferences {
     ...DEFAULT_PREFERENCES,
     accent: isAccentChoice(saved.accent) ? saved.accent : DEFAULT_PREFERENCES.accent,
     motion: isMotionChoice(saved.motion) ? saved.motion : DEFAULT_PREFERENCES.motion,
-    identifyNewSongs: typeof saved.identifyNewSongs === 'boolean' ? saved.identifyNewSongs : DEFAULT_PREFERENCES.identifyNewSongs,
     topMixSize: isMixSize(saved.topMixSize) ? saved.topMixSize : DEFAULT_PREFERENCES.topMixSize
   }
 }
@@ -86,6 +86,15 @@ function storedPlayer(): PlayerPreferences {
 }
 
 const preferenceListeners = new Set<(preferences: Preferences) => void>()
+
+// The server's setting as last heard, kept when the server can't be asked so a dropped request doesn't flip the switch.
+let serverIdentifyNewSongs = DEFAULT_PREFERENCES.identifyNewSongs
+
+// This browser's preferences with the server's own setting.
+async function currentPreferences(): Promise<Preferences> {
+  serverIdentifyNewSongs = await call<boolean>(Channels.serverIdentifyNewSongs).catch(() => serverIdentifyNewSongs)
+  return { ...storedPreferences(), identifyNewSongs: serverIdentifyNewSongs }
+}
 
 const nothing = (): void => {}
 const noListener = (): (() => void) => nothing
@@ -143,7 +152,10 @@ export function createWebApi(): EncoreApi {
       onResult: (listener) => listen(Channels.identifyResult, listener),
       onProgress: (listener) => listen(Channels.identifyProgress, listener),
       apply: (trackId, candidateId) => call(Channels.identifyApply, trackId, candidateId),
-      restore: (trackId) => call(Channels.identifyRestore, trackId)
+      restore: (trackId) => call(Channels.identifyRestore, trackId),
+      saved: () => call(Channels.identifySaved),
+      onFound: (listener) => listen(Channels.identifyFound, listener),
+      dismiss: (trackId) => post(Channels.identifyDismiss, trackId)
     },
     // No tray or mini player to tell. The browser's own media controls still work through the Media Session API.
     remote: { report: nothing, onCommand: noListener },
@@ -153,15 +165,28 @@ export function createWebApi(): EncoreApi {
       openLogFolder: nothing
     },
     preferences: {
-      get: async () => storedPreferences(),
+      get: currentPreferences,
       onChange: (listener) => {
         preferenceListeners.add(listener)
-        return () => preferenceListeners.delete(listener)
+        // The server says when Identify new songs automatically is changed from another browser.
+        const stopListening = listen<boolean>(Channels.serverIdentifyNewSongs, (identifyNewSongs) => {
+          serverIdentifyNewSongs = identifyNewSongs
+          listener({ ...storedPreferences(), identifyNewSongs })
+        })
+        // A change made while the connection was down was missed, so the server is asked again.
+        const stopResyncing = onReconnect(() => void currentPreferences().then(listener))
+        return () => {
+          preferenceListeners.delete(listener)
+          stopListening()
+          stopResyncing()
+        }
       },
-      update: async (changes) => {
-        const next = { ...storedPreferences(), ...changes }
-        writeStored(PREFERENCES_KEY, next)
-        const saved = storedPreferences()
+      update: async ({ identifyNewSongs, ...changes }) => {
+        // If the server can't be told, the switch goes back to what the server has.
+        if (identifyNewSongs !== undefined) await call(Channels.setServerIdentifyNewSongs, identifyNewSongs).catch(() => {})
+        writeStored(PREFERENCES_KEY, { ...storedPreferences(), ...changes })
+        // Only a change to the server's setting waits for the server. The rest are this browser's own.
+        const saved = identifyNewSongs === undefined ? { ...storedPreferences(), identifyNewSongs: serverIdentifyNewSongs } : await currentPreferences()
         preferenceListeners.forEach((listener) => listener(saved))
         return saved
       },

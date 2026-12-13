@@ -69,7 +69,11 @@ export function SettingsView() {
           {inBrowser && <ScanSetting />}
           <SwitchSetting
             title="Identify new songs automatically"
-            description="Looks up new songs that are missing an album or cover. You still review every match in Local files."
+            description={
+              inBrowser
+                ? 'Encore Server looks up new songs that are missing an album or cover, even with no browser open. You still review every match in Local files.'
+                : 'Looks up new songs that are missing an album or cover. You still review every match in Local files.'
+            }
             checked={identifyNewSongs}
             onChange={(on) => update({ identifyNewSongs: on })}
           />

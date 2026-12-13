@@ -2,10 +2,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { Channels, type Playlist, type Track } from '../src/shared/api'
+import { Channels, type IdentifyResult, type Playlist, type Track } from '../src/shared/api'
 import { makeMp3 } from './fixtures/audio'
 import { makePng } from './fixtures/png'
 import { startServer, type RunningServer } from './fixtures/server'
+import { startLookupServer } from './fixtures/lookup-server'
 
 // Runs the built Encore Server (npm run build:server) as its own process, the way the Docker image does, and talks
 // to it over HTTP like a browser would.
@@ -222,6 +223,118 @@ test('the server checks its music folder on a timer, and turns down a timer it c
       await expect(startServer(dir, undefined, { ENCORE_SCAN_MINUTES: minutes })).rejects.toThrow('ENCORE_SCAN_MINUTES')
     }
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('with Identify new songs automatically on, the server looks up new songs by itself and keeps the matches for review', async () => {
+  const lookup = await startLookupServer({
+    numb: [{ trackId: 2, trackName: 'Numb', artistName: 'LINKIN PARK', collectionName: 'Meteora', trackNumber: 13, releaseDate: '2003-03-25T08:00:00Z', trackTimeMillis: 3000 }],
+    faint: [{ trackId: 3, trackName: 'Faint', artistName: 'LINKIN PARK', collectionName: 'Meteora', trackNumber: 7, releaseDate: '2003-03-25T08:00:00Z', trackTimeMillis: 3000 }],
+    papercut: [{ trackId: 4, trackName: 'Papercut', artistName: 'LINKIN PARK', collectionName: 'Hybrid Theory', trackNumber: 1, releaseDate: '2000-10-24T08:00:00Z', trackTimeMillis: 3000 }]
+  })
+  const dir = mkdtempSync(join(tmpdir(), 'encore-server-'))
+  mkdirSync(join(dir, 'music'), { recursive: true })
+  const settings = { ENCORE_LOOKUP_URL: lookup.url, ENCORE_LOOKUP_GAP_MS: '0' }
+  let server = await startServer(dir, undefined, settings)
+  try {
+    const client = browser(server.url)
+    await client.post('/api/setup', { password: PASSWORD })
+    await waitForScan(client)
+    const saved = (): Promise<IdentifyResult[]> => client.call<IdentifyResult[]>(Channels.identifySaved)
+
+    // Off to start with, so a new song is only added.
+    expect(await client.call<boolean>(Channels.serverIdentifyNewSongs)).toBe(false)
+    writeFileSync(join(dir, 'music', 'numb.mp3'), makeMp3(3, { title: 'Numb', artist: 'Linkin Park' }))
+    await client.call(Channels.scanMusicFolders)
+    expect(await saved()).toEqual([])
+    expect(lookup.terms).toEqual([])
+
+    // Switched on from any browser, it's kept by the server.
+    expect((await client.post(`/api/call/${Channels.setServerIdentifyNewSongs}`, { args: ['yes'] })).status).toBe(400)
+    await client.call(Channels.setServerIdentifyNewSongs, true)
+    expect(await client.call<boolean>(Channels.serverIdentifyNewSongs)).toBe(true)
+
+    // The next new songs are looked up with no browser asking.
+    writeFileSync(join(dir, 'music', 'faint.mp3'), makeMp3(3, { title: 'Faint', artist: 'Linkin Park' }))
+    writeFileSync(join(dir, 'music', 'papercut.mp3'), makeMp3(3, { title: 'Papercut', artist: 'Linkin Park' }))
+    await client.call(Channels.scanMusicFolders)
+    // Stop in a browser only ends lookups browsers asked for, not the server's own.
+    await client.post(`/api/call/${Channels.identifyStop}`, { args: [] })
+    // A lookup someone starts meanwhile goes ahead instead of being turned away, and the server carries on after.
+    // Its match is kept for review too.
+    const numb = (await client.call<Track[]>(Channels.getTracks)).find((track) => track.title === 'Numb')!
+    await client.call(Channels.identifyStart, [numb.id])
+    await expect.poll(async () => (await saved()).length, { timeout: 10_000 }).toBe(3)
+    // Nothing is applied until it's picked.
+    const tracks = await client.call<Track[]>(Channels.getTracks)
+    expect(tracks.every((track) => !track.identified)).toBe(true)
+    const faint = tracks.find((track) => track.title === 'Faint')!
+    const papercut = tracks.find((track) => track.title === 'Papercut')!
+
+    const faintMatch = (await saved()).find((result) => result.trackId === faint.id)!
+    expect(faintMatch.candidates[0]).toMatchObject({ title: 'Faint', album: 'Meteora' })
+    expect(faintMatch.candidates[0]).not.toHaveProperty('coverUrl')
+
+    // After a restart, a match picked from a page that was already open still saves, without the list being read
+    // again first.
+    const port = Number(new URL(server.url).port)
+    await server.stop()
+    server = await startServer(dir, port, settings)
+    expect(await client.call<boolean>(Channels.serverIdentifyNewSongs)).toBe(true)
+    // Covers on the review page still show, for matches the list hasn't been read for yet.
+    const papercutMatch = (await saved()).find((result) => result.trackId === papercut.id)!
+    expect((await client.send(`/art/preview/${papercutMatch.candidates[0].id}`)).status).toBe(200)
+    const picked = await client.call<Track>(Channels.identifyApply, faint.id, faintMatch.candidates[0].id)
+    expect(picked).toMatchObject({ album: 'Meteora', identified: true })
+    expect(picked.artworkId).toBeTruthy()
+    expect((await saved()).map((result) => result.trackId).sort()).toEqual([numb.id, papercut.id].sort())
+
+    // Skipping forgets the others.
+    await client.post(`/api/call/${Channels.identifyDismiss}`, { args: [papercut.id] })
+    await client.post(`/api/call/${Channels.identifyDismiss}`, { args: [numb.id] })
+    await expect.poll(saved).toEqual([])
+
+    // Switched off, new songs are left alone again.
+    await client.call(Channels.setServerIdentifyNewSongs, false)
+    const searches = lookup.terms.length
+    writeFileSync(join(dir, 'music', 'one-step-closer.mp3'), makeMp3(3, { title: 'One Step Closer', artist: 'Linkin Park' }))
+    await client.call(Channels.scanMusicFolders)
+    expect(await saved()).toEqual([])
+    expect(lookup.terms).toHaveLength(searches)
+  } finally {
+    await server.stop()
+    await lookup.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('new songs the server could not look up while offline are looked up after a restart', async () => {
+  const lookup = await startLookupServer({
+    numb: [{ trackId: 2, trackName: 'Numb', artistName: 'LINKIN PARK', collectionName: 'Meteora', trackNumber: 13, releaseDate: '2003-03-25T08:00:00Z', trackTimeMillis: 3000 }]
+  })
+  const dir = mkdtempSync(join(tmpdir(), 'encore-server-'))
+  mkdirSync(join(dir, 'music'), { recursive: true })
+  // Nothing answers on port 9, like having no internet.
+  let server = await startServer(dir, undefined, { ENCORE_LOOKUP_URL: 'http://127.0.0.1:9/search', ENCORE_LOOKUP_GAP_MS: '0' })
+  try {
+    const client = browser(server.url)
+    await client.post('/api/setup', { password: PASSWORD })
+    await waitForScan(client)
+    await client.call(Channels.setServerIdentifyNewSongs, true)
+    writeFileSync(join(dir, 'music', 'numb.mp3'), makeMp3(3, { title: 'Numb', artist: 'Linkin Park' }))
+    await client.call(Channels.scanMusicFolders)
+    const saved = (): Promise<IdentifyResult[]> => client.call<IdentifyResult[]>(Channels.identifySaved)
+    expect(await saved()).toEqual([])
+
+    // Back online after a restart, the song is still waiting, though the music folder has nothing new.
+    const port = Number(new URL(server.url).port)
+    await server.stop()
+    server = await startServer(dir, port, { ENCORE_LOOKUP_URL: lookup.url, ENCORE_LOOKUP_GAP_MS: '0' })
+    await expect.poll(async () => (await saved()).length, { timeout: 10_000 }).toBe(1)
+  } finally {
+    await server.stop()
+    await lookup.close()
     rmSync(dir, { recursive: true, force: true })
   }
 })

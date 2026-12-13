@@ -76,7 +76,7 @@ Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for mov
 - [ ] Try it as a home server, with the second PC or laptop standing in for a NAS: build the image from this repo there, run it, listen from another computer and a phone over home Wi-Fi, then over mobile data with Tailscale
 - [x] New music shows up without a restart wherever it's stored. Songs on the server's own drives show up within seconds through the folder watcher, which now starts over after an error and before every check. A network share or Docker Desktop doesn't tell the server about new files, so it also checks the music folder every hour (`ENCORE_SCAN_MINUTES`, or 0 for off), and Settings in the web app has a Scan now button. Hourly rather than every few minutes, to wake NAS drives as little as possible
 - [ ] Find out whether the hourly check wakes a NAS's sleeping drives, from a NAS owner or a NAS of our own, and change the default if it does. No NAS to test on yet
-- [ ] Encore Server identifies new songs itself, as one server setting, instead of each browser doing it
+- [x] Encore Server identifies new songs itself, even with no browser open, when "Identify new songs automatically" is on in the web app's Settings. It's one setting kept on the server, and the matches are saved on the server until they're reviewed in any browser
 - [ ] OpenSubsonic API, so phone apps like Symfonium, Amperfy, and Substreamer, and players like Feishin, work from day one
 - [ ] "Connect to server" in the desktop app's Settings, to use a server's library instead of a local one
 - [ ] Load the next song before the current one ends, so there's no gap between songs over a slow connection or while NAS drives wake up

@@ -73,6 +73,13 @@ const MIGRATIONS = [
     location_key TEXT NOT NULL,
     removed_at INTEGER NOT NULL,
     PRIMARY KEY (source, location_key)
+  )`,
+  // Matches Encore Server found on its own for new songs, kept until they're picked or skipped. Each row holds the
+  // song's candidates as JSON, cover links included, so a pick still works after a restart.
+  `CREATE TABLE saved_matches (
+    track_id INTEGER PRIMARY KEY REFERENCES tracks (id) ON DELETE CASCADE,
+    candidates TEXT NOT NULL,
+    found_at INTEGER NOT NULL
   )`
 ]
 

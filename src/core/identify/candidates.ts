@@ -16,6 +16,10 @@ export class LookupError extends Error {}
 // Every candidate handed to the interface is remembered here, so a pick can only ever be one Encore found itself.
 const found = new Map<string, FoundCandidate>()
 
+// The interface only needs what it shows. Cover links and catalog numbers stay here.
+export const forInterface = ({ coverUrl: _cover, thumbnailUrl: _thumbnail, artistId: _artist, ...candidate }: FoundCandidate): MatchCandidate =>
+  candidate
+
 export const foundCandidate = (id: string): FoundCandidate | undefined => found.get(id)
 
 export function remember(candidate: FoundCandidate): void {

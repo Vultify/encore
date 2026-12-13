@@ -120,6 +120,8 @@ export default function App() {
   useEffect(() => {
     const loaded = library.load()
     const forgetPlayer = rememberPlayer(loaded)
+    // Matches Encore Server found by itself, once every song they're for is loaded.
+    void loaded.then(() => identify.loadSaved(), () => {})
     // A library that had to start over says so after the music folders are read back in, so that news doesn't
     // replace it.
     // Encore Server catches up on its music folder by itself when it starts, so the web app doesn't ask again.
@@ -135,15 +137,19 @@ export default function App() {
         })
       })
     const stopWatching = window.encore.library.onFolderImport(addFolderSongs)
+    const stopFound = identify.watchFound()
     // Songs Encore Server found while the web app's connection was down, as when the server restarts, were never
-    // announced, so the library is read again.
-    const stopResyncing = inBrowser ? onReconnect(() => void library.load().catch(() => {})) : () => {}
+    // announced, so the library is read again, and then any matches the server saved meanwhile.
+    const stopResyncing = inBrowser
+      ? onReconnect(() => void library.load().then(() => identify.loadSaved(), () => {}))
+      : () => {}
     const disconnectHistory = connectHistory()
     const disconnectRemote = connectRemote()
     const disconnectMediaSession = connectMediaSession()
     return () => {
       forgetPlayer()
       stopWatching()
+      stopFound()
       stopResyncing()
       disconnectHistory()
       disconnectRemote()
