@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { Channels, type IdentifyResult, type Track } from '../../src/shared/api'
 import { needsIdentifying } from '../../src/shared/identify'
 import type { Reply } from '../../src/core/handlers'
@@ -8,6 +9,8 @@ import type { Events } from './events'
 
 // After a lookup service fails, like with no internet, the new songs still waiting are tried again this much later.
 const RETRY_MS = 15 * 60_000
+// After a song fails on its own, this long passes before the next try, so a passing problem has time to clear.
+const SONG_RETRY_MS = 60_000
 // A new song that keeps failing on its own is given up on after this many tries. It can still be identified from a
 // browser.
 const MOST_SONG_TRIES = 3
@@ -26,6 +29,7 @@ export interface IdentifierOptions {
   enabled: () => boolean
   queue: IdentifyQueue
   retryMs?: number
+  songRetryMs?: number
 }
 
 // A lookup someone asked for from a browser.
@@ -39,7 +43,7 @@ interface Request {
 // browser go first. New songs, with "Identify new songs automatically" on, are looked up after them, even with no
 // browser open. Every match found is saved in the library until it's picked or skipped, so it waits for review in
 // any browser, after a reload or a restart too.
-export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }: IdentifierOptions) {
+export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS, songRetryMs = SONG_RETRY_MS }: IdentifierOptions) {
   const requests: Request[] = []
   const newSongs = new Set<number>(queue.load())
   // Failed tries per song, kept in memory only, so a restart gives a failing song a few more tries.
@@ -110,8 +114,10 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
   // Looks up the new songs waiting, until a browser's request cuts in. Returns whether there's more to do now.
   async function lookUpNewSongs(): Promise<boolean> {
     if (!enabled() || retry) return false
-    // Songs can change while they wait, like when someone identifies them from a browser first.
-    const needed = new Set(needsIdentifying([...newSongs].flatMap((id) => trackById(id) ?? [])))
+    // Songs can change while they wait, like when someone identifies them from a browser first, or their file goes.
+    const tracks = [...newSongs].flatMap((id) => trackById(id) ?? [])
+    const gone = new Set(tracks.filter((track) => !existsSync(track.path)).map((track) => track.id))
+    const needed = new Set(needsIdentifying(tracks, gone))
     forget([...newSongs].filter((id) => !needed.has(id)))
     const ids = [...newSongs]
     if (ids.length === 0) return false
@@ -124,6 +130,8 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
           forget([result.trackId])
           songTries.delete(result.trackId)
           lastFailure = null
+          // Switched off while this song was being looked up.
+          if (!enabled()) return
           const saved = keep(result)
           if (saved) events.send(Channels.identifyFound, saved)
         },
@@ -132,7 +140,9 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
         }
       })
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error)
+      // Anything thrown, rather than reported as a lookup service failing, counts against the song.
+      console.error('Identifying a new song failed:', error instanceof Error ? error.message : error)
+      failure = SONG_LOOKUP_ERROR
     } finally {
       current = null
     }
@@ -141,8 +151,8 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
 
   // A run stops at the first song it can't look up, which goes to the back of the line so it can't hold up the
   // others. A lookup service being down (no internet, Apple not answering, a broken AcoustID key) is waited out
-  // however long it takes. Any other error may come from the song itself, so the rest carry on straight away and the
-  // song is given up on after a few tries. Returns whether to carry on now.
+  // however long it takes. Any other error may come from the song itself, so it's tried again a minute later and given
+  // up on after a few tries. Returns whether to carry on now.
   function failed(ids: number[], reason: string): boolean {
     const songError = reason === SONG_LOOKUP_ERROR
     const stuck = ids.find((id) => newSongs.has(id))
@@ -160,15 +170,19 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
         queue.moveToBack(stuck)
       }
     }
-    if (songError) return true
     // Switched off while the run was finishing, so there's nothing to wait for.
-    if (!enabled()) return false
-    if (reason !== lastFailure) console.error(`Identifying new songs failed, trying again later: ${reason}`)
-    lastFailure = reason
-    retry = setTimeout(() => {
-      retry = null
-      start()
-    }, retryMs)
+    if (!enabled() || newSongs.size === 0) return false
+    if (!songError) {
+      if (reason !== lastFailure) console.error(`Identifying new songs failed, trying again later: ${reason}`)
+      lastFailure = reason
+    }
+    retry = setTimeout(
+      () => {
+        retry = null
+        start()
+      },
+      songError ? songRetryMs : retryMs
+    )
     return false
   }
 
