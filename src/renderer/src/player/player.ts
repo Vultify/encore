@@ -38,6 +38,10 @@ export interface PlayerState {
 const WARM_AHEAD_SECONDS = 30
 // How much of the next song is read to wake it: enough to start playing, small enough not to matter on mobile data.
 const WARM_BYTES = 256 * 1024
+// A drive woken this long ago may be asleep again, say after a long pause near the end of a song, so it's woken again.
+const REWARM_AFTER_MS = 5 * 60_000
+// A read that failed is tried again after this long, rather than on every position update.
+const WARM_RETRY_MS = 5000
 
 // Going back within this many seconds of a song's start skips to the previous song instead of restarting.
 const RESTART_THRESHOLD = 3
@@ -81,6 +85,7 @@ class Player {
   private recovering = false
   // The song whose start was last read ahead of time, and a way to stop that read if plans change.
   private warmedId: number | null = null
+  private warmedAt = 0
   private warming: AbortController | null = null
 
   private state: PlayerState = {
@@ -428,7 +433,8 @@ class Player {
   }
 
   // The song that will play when this one ends by itself, or null when there's none or it can't be known yet (a
-  // shuffled list on repeat all gets its new order only when the lap ends). Follows the same steps as advance.
+  // shuffled list on repeat all gets its new order only when the lap ends). Follows the same steps as advance, so a
+  // change to advance needs the same change here.
   private followingTrack(): Track | null {
     const { queued, repeat, track } = this.state
     if (repeat === 'one') return null
@@ -448,15 +454,22 @@ class Player {
     const remaining = (this.state.duration || this.audio.duration) - this.audio.currentTime
     if (!Number.isFinite(remaining) || remaining > WARM_AHEAD_SECONDS || this.audio.paused) return
     const next = this.followingTrack()
-    if (!next || next.id === this.warmedId) return
+    if (!next || (next.id === this.warmedId && Date.now() - this.warmedAt < REWARM_AFTER_MS)) return
 
     this.warming?.abort()
     const warming = new AbortController()
     this.warming = warming
     this.warmedId = next.id
+    this.warmedAt = Date.now()
     void fetch(mediaUrl(next.id), { headers: { Range: `bytes=0-${WARM_BYTES - 1}` }, signal: warming.signal })
-      .then((response) => response.arrayBuffer())
-      .catch(() => {})
+      .then((response) => {
+        if (!response.ok) throw new Error(`Status ${response.status}`)
+        return response.arrayBuffer()
+      })
+      .catch(() => {
+        // A server still waking up or a brief network drop gets another try soon. A cancelled read is left alone.
+        if (this.warming === warming && !warming.signal.aborted) this.warmedAt = Date.now() - REWARM_AFTER_MS + WARM_RETRY_MS
+      })
       .finally(() => {
         if (this.warming === warming) this.warming = null
       })

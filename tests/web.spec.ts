@@ -191,21 +191,25 @@ test('near the end of a song, the start of the next one is read ahead, so a slee
   const first = (await songs.first().textContent())!.includes('Faint') ? 'Faint' : 'Numb'
   const second = first === 'Faint' ? 'Numb' : 'Faint'
 
-  const playing = page.waitForRequest((request) => request.url().includes('/media/track/'))
+  // The player's own requests for songs, as opposed to the read-ahead, which asks for just the start.
+  const played: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/media/track/') && request.headers().range !== 'bytes=0-262143') played.push(request.url())
+  })
   // The songs are 4 seconds long, well inside the read-ahead window, so the read starts as soon as the first plays.
   const readAhead = page.waitForResponse((response) => response.request().headers().range === 'bytes=0-262143')
   await songs.filter({ hasText: first }).dblclick()
-  const playingUrl = (await playing).url()
   const ahead = await readAhead
-
-  // It's the next song, not the one playing, and it's read while the first song is still on.
-  expect(ahead.url()).toContain('/media/track/')
-  expect(ahead.url()).not.toBe(playingUrl)
   expect(ahead.status()).toBe(206)
+  // It's read while the first song is still on.
   const dock = page.getByRole('region', { name: 'Player' })
   await expect(dock).toContainText(first)
-  // Then the next song plays as usual.
+
+  // Then the next song plays as usual, and it's the very song that was read ahead.
   await expect(dock).toContainText(second, { timeout: 10_000 })
+  await expect.poll(() => new Set(played).size).toBe(2)
+  expect(ahead.url()).toBe(played.at(-1))
+  expect(ahead.url()).not.toBe(played[0])
 })
 
 test('Scan now in Settings reads the music folder on the spot', async ({ page }) => {
