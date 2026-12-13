@@ -134,7 +134,7 @@ class IdentifyStore {
   }
 
   // Takes a song out of this review without deciding anything, like one that isn't in the library on this page, so
-  // its saved match can come back once the song shows up.
+  // its saved match is still on the server and shows up again after the next reload.
   passOver(trackId: number): void {
     this.update({ items: this.state.items.filter((item) => !(item.trackId === trackId && item.decision === 'pending')) })
   }

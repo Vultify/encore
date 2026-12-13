@@ -164,6 +164,7 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS, s
     if (stuck !== undefined) {
       // An outage isn't the song's fault, so it doesn't count toward giving up, or wipe out tries that did.
       const tries = (songTries.get(stuck) ?? 0) + (songError ? 1 : 0)
+      if (songError && tries === 1) console.error(`Identifying song ${stuck} failed, trying it again in a minute.`)
       if (tries >= MOST_SONG_TRIES) {
         songTries.delete(stuck)
         forget([stuck])
