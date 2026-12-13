@@ -32,9 +32,9 @@ The image runs as user 1000, so the `encore-data` folder has to be writable by t
 
 Open `http://<server-address>:4533` in a browser. The first person to open a new server picks its password, so set it up straight away. After that the server reads the music folder, showing its progress, and the library opens.
 
-## Listening away from home
+## Tailscale: HTTPS and listening away from home
 
-Encore doesn't open itself to the internet. To listen on mobile data or somewhere else, use [Tailscale](https://tailscale.com), a free private network between your own devices. Nothing gets port-forwarded, and only devices signed in to your Tailscale account can reach the server.
+Encore doesn't open itself to the internet. Use [Tailscale](https://tailscale.com), a free private network between your own devices, to reach it securely at home and away. Nothing gets port-forwarded, and only devices signed in to your Tailscale account can reach the server.
 
 1. Install Tailscale on the server's machine (not inside the Encore container) and sign in. On a NAS, use its Tailscale app or package. On Arch Linux, for example:
    ```
@@ -45,9 +45,22 @@ Encore doesn't open itself to the internet. To listen on mobile data or somewher
    `tailscale up` prints a link to sign in with.
 2. Get the server's Tailscale address, which starts with `100.`: `tailscale ip -4`.
 3. Install the Tailscale app on your phone or laptop, sign in to the same account, and turn it on.
-4. Open `http://<tailscale-address>:4533`. With MagicDNS, which is on by default, the machine's name works too: `http://<machine-name>:4533`.
+4. Give the server an HTTPS address. In the Tailscale admin console, open DNS and turn on HTTPS Certificates (MagicDNS has to be on too, which it is by default). Then, on the server's machine:
+   ```
+   sudo tailscale serve --bg 4533
+   ```
+   It prints the address, like `https://<machine-name>.<tailnet-name>.ts.net`, and keeps serving it after restarts. `sudo tailscale serve reset` turns it off.
+5. Open that `https://` address on every device, at home and away. Tailscale connects devices on the same network directly, so it's just as fast at home.
 
-Tailscale encrypts everything between your devices, so plain `http://` is fine here. If you'd rather use a domain name with a reverse proxy (Caddy, Traefik, Nginx), put it on HTTPS and set `ENCORE_TRUST_PROXY=true`.
+The certificate is a real one, so the browser shows a padlock with no warnings. Certificates are listed publicly, so the machine and tailnet names in the address can be seen by anyone; pick names you don't mind being public.
+
+The plain `http://<server-address>:4533` address still works too, but on home Wi-Fi without Tailscale it sends your password unencrypted, which is why the browser calls it "Not secure". To allow only the HTTPS address, publish the port to the machine itself, so only Tailscale can reach it:
+```yaml
+    ports:
+      - "127.0.0.1:4533:4533"
+```
+
+If you'd rather use your own domain name with a reverse proxy (Caddy, Traefik, Nginx), put it on HTTPS and set `ENCORE_TRUST_PROXY=true`.
 
 Away from home, how fast songs start depends on the home internet's upload speed. A 320 kbps MP3 needs about 0.3 Mbps and CD-quality FLAC about 1 Mbps, so even a slow upload handles a few at once.
 
