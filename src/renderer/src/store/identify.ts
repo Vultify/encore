@@ -109,10 +109,9 @@ class IdentifyStore {
     this.decide(trackId, 'applied')
   }
 
-  // Skipping forgets a match the server saved, for every device. A song this page can't find is only skipped here,
-  // since the server drops matches for removed songs itself and the song may just not be loaded yet.
-  skip(trackId: number, { forget = true } = {}): void {
-    if (forget) api().dismiss(trackId)
+  // Skipping forgets a match the server saved, for every device.
+  skip(trackId: number): void {
+    api().dismiss(trackId)
     this.decide(trackId, 'skipped')
   }
 
@@ -132,6 +131,12 @@ class IdentifyStore {
   private addSaved(result: IdentifyResult): void {
     if (this.state.items.some((item) => item.trackId === result.trackId)) return
     this.update({ items: [...this.state.items, { ...result, decision: 'pending' }] })
+  }
+
+  // Takes a song out of this review without deciding anything, like one that isn't in the library on this page, so
+  // its saved match can come back once the song shows up.
+  passOver(trackId: number): void {
+    this.update({ items: this.state.items.filter((item) => !(item.trackId === trackId && item.decision === 'pending')) })
   }
 
   // Clears a finished review so the next one starts fresh.

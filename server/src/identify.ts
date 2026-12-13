@@ -85,6 +85,11 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS, s
         // A browser's request that came in while the last new song was failing still goes ahead now.
         else if (!(await lookUpNewSongs()) && requests.length === 0) break
       }
+    } catch (error) {
+      // Something like a database error outside a lookup. The new songs wait for the next scan or restart, and
+      // browsers waiting their turn are answered rather than left hanging.
+      console.error('Identifying songs stopped:', error instanceof Error ? error.message : error)
+      requests.splice(0).forEach((request) => request.finished(error))
     } finally {
       working = false
     }
@@ -149,8 +154,8 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS, s
     return failure === null || failed(ids, failure)
   }
 
-  // A run stops at the first song it can't look up, which goes to the back of the line so it can't hold up the
-  // others. A lookup service being down (no internet, Apple not answering, a broken AcoustID key) is waited out
+  // A run stops at the first song it can't look up, which goes to the back of the line, so the others are looked up
+  // before it's tried again. A lookup service being down (no internet, Apple not answering, a broken AcoustID key) is waited out
   // however long it takes. Any other error may come from the song itself, so it's tried again a minute later and given
   // up on after a few tries. Returns whether to carry on now.
   function failed(ids: number[], reason: string): boolean {
@@ -226,6 +231,7 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS, s
     // The new songs waiting stay saved for the next start.
     close(): void {
       closed = true
+      requests.splice(0).forEach((request) => request.finished())
       if (retry) clearTimeout(retry)
       retry = null
       if (current) stopIdentify()
