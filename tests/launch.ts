@@ -48,6 +48,7 @@ export const OFFLINE_ENV = {
   ENCORE_ACOUSTID_URL: 'http://127.0.0.1:9/v2/lookup',
   ENCORE_COVERART_URL: 'http://127.0.0.1:9',
   ENCORE_ACOUSTID_KEY: '',
+  ENCORE_ACOUSTID_APP_KEY: 'test-app',
   ENCORE_LOOKUP_GAP_MS: '0'
 }
 

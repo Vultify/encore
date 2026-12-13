@@ -328,16 +328,24 @@ export interface PreferenceControls {
   // On Wayland apps can't claim a shortcut, so this is the command to give a key in the desktop's own settings.
   // Null where Encore claims the shortcut itself.
   miniPlayerCommand: () => Promise<string | null>
-  // Your own AcoustID key turns on identifying songs by their sound. Once saved it's never sent back to the window,
-  // only whether there is one. Saving returns false for something that can't be a key, or if the system can't lock it away.
-  hasSoundKey: () => Promise<boolean>
-  setSoundKey: (key: string) => Promise<boolean>
-  removeSoundKey: () => Promise<void>
+  // Identifying songs by their sound needs Encore connected to your AcoustID account. The key AcoustID hands over is
+  // never sent to the window, only how the connection stands.
+  soundConnection: () => Promise<SoundConnection>
+  // Asks AcoustID for a code to approve at acoustid.org. Checking soundConnection afterward picks up the approval.
+  connectSound: () => Promise<SoundConnection>
+  disconnectSound: () => Promise<SoundConnection>
 }
 
-// AcoustID application keys are short runs of letters and digits.
+// How Encore stands with AcoustID. While waiting, the code and link are what to approve. Off can say why: the
+// request was turned down, ran out of time, or was disconnected at acoustid.org, the key couldn't be locked away on
+// this computer, or AcoustID couldn't be reached.
+export type SoundConnection =
+  | { state: 'off'; reason?: 'declined' | 'expired' | 'disconnected' | 'unsafe' | 'unreachable' }
+  | { state: 'waiting'; code: string; url: string }
+  | { state: 'connected' }
+
+// AcoustID keys are short runs of letters and digits.
 export const SOUND_KEY = /^[A-Za-z0-9]{6,64}$/
-export const SOUND_KEY_URL = 'https://acoustid.org/new-application'
 
 export interface SettingsControls {
   getPlayer: () => Promise<PlayerPreferences>
@@ -467,9 +475,9 @@ export const Channels = {
   removeMusicFolder: 'preferences:remove-folder',
   canStartAtSignIn: 'preferences:can-start-at-sign-in',
   miniPlayerCommand: 'preferences:mini-player-command',
-  hasSoundKey: 'preferences:has-sound-key',
-  setSoundKey: 'preferences:set-sound-key',
-  removeSoundKey: 'preferences:remove-sound-key',
+  soundConnection: 'sound:connection',
+  connectSound: 'sound:connect',
+  disconnectSound: 'sound:disconnect',
   savePlayerSettings: 'settings:save-player',
   openLogFolder: 'settings:open-log-folder',
   updateStatus: 'updates:status',

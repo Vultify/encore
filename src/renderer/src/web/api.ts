@@ -196,10 +196,10 @@ export function createWebApi(): EncoreApi {
       removeMusicFolder: async () => {},
       canStartAtSignIn: async () => false,
       miniPlayerCommand: async () => null,
-      // The server's AcoustID key is set where it runs, with ENCORE_ACOUSTID_KEY.
-      hasSoundKey: async () => false,
-      setSoundKey: async () => false,
-      removeSoundKey: async () => {}
+      // Connecting to AcoustID connects the server, which does the identifying.
+      soundConnection: () => call(Channels.soundConnection),
+      connectSound: () => call(Channels.connectSound),
+      disconnectSound: () => call(Channels.disconnectSound)
     },
     // The server updates when a new image is pulled, not from the browser.
     updates: {

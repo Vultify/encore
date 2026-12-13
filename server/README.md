@@ -26,7 +26,6 @@ The image runs as user 1000, so the `encore-data` folder has to be writable by t
 | `ENCORE_MUSIC_DIR` | `/music` | The music folder it reads. |
 | `ENCORE_DATA_DIR` | `/data` | Where the library, covers and sign-in details are kept. |
 | `ENCORE_SCAN_MINUTES` | `60` | How often it checks the music folder for new songs, in minutes, or `0` for never. Songs on the server's own drives show up within seconds anyway, but a network share or Docker Desktop doesn't tell the server about new files. Each check can wake sleeping NAS drives, which is why it's hourly. |
-| `ENCORE_ACOUSTID_KEY` | none | A free key from [AcoustID](https://acoustid.org/new-application) turns on identifying songs by their sound. |
 | `ENCORE_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, Nginx), so wrong passwords are counted per visitor instead of locking everyone out together. Only when the server can't be reached except through the proxy. |
 
 Open `http://<server-address>:4533` in a browser. The first person to open a new server picks its password, so set it up straight away. After that the server reads the music folder, showing its progress, and the library opens.
@@ -38,6 +37,8 @@ The same interface as the desktop app, in any browser. A few things only the des
 Each browser keeps its own look, volume, equalizer and queue. The library, playlists, listening history and identified songs live on the server and are shared by every device.
 
 With "Identify new songs automatically" on in Settings, the server looks up new songs that are missing an album or cover by itself, even with no browser open. That switch is kept on the server, so it's the same in every browser. Matches are never applied on their own: they wait in Local files until you pick or skip each one, from any device.
+
+To identify songs by their sound too, click Connect to AcoustID under Music in Settings and approve the code at acoustid.org with your free AcoustID account. The connection is kept in `server.db`, so deleting it to reset the password also disconnects AcoustID.
 
 On a phone it switches to a phone layout: tap a song to play it, and tap ⋯ for its menu. Adding the page to your home screen uses Encore's logo.
 

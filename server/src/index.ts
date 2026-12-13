@@ -24,22 +24,28 @@ if (!statSync(config.musicDir, { throwIfNoEntry: false })?.isDirectory()) {
   console.warn(`The music folder ${config.musicDir} isn't there. Mount your music there, or set ENCORE_MUSIC_DIR.`)
 }
 
+const settings = openSettings(config.dataDir)
+// Before connecting existed, a key was set with ENCORE_ACOUSTID_KEY. It can't stand in for the person's own key.
+if (process.env.ENCORE_ACOUSTID_KEY && !settings.soundKey()) {
+  console.warn('ENCORE_ACOUSTID_KEY is no longer used. To identify songs by their sound, connect to AcoustID under Music in the web app\'s Settings.')
+}
 setCoreHost({
   dataDir: config.dataDir,
   fetch,
   openImage,
-  soundKey: () => config.acoustidKey,
+  // From connecting to AcoustID in the web app's Settings, kept in server.db.
+  soundKey: settings.soundKey,
+  soundKeyFromConnecting: () => true,
+  canKeepSoundKey: () => true,
+  saveSoundKey: settings.saveSoundKey,
+  deviceName: 'Encore Server',
   fpcalcPath: config.fpcalcPath
 })
 openLibrary()
 const auth = openAuth(config.dataDir)
-const settings = openSettings(config.dataDir)
 const events = createEvents()
 const identifier = createIdentifier({ events, enabled: settings.identifyNewSongs, queue: settings.identifyQueue })
 
-// Songs added to the music folder while the server runs show up without a rescan, as long as the folder is on the
-// server's own drives. A network share or Docker Desktop doesn't pass changes on, so the folder is also read again
-// every so often, and the web app's Scan now button reads it on the spot.
 // New songs are queued for the server's own lookups. A problem queuing them is only logged, since the songs
 // themselves were added fine.
 function lookUpNewSongs(added: Track[]): void {
@@ -50,6 +56,9 @@ function lookUpNewSongs(added: Track[]): void {
   }
 }
 
+// Songs added to the music folder while the server runs show up without a rescan, as long as the folder is on the
+// server's own drives. A network share or Docker Desktop doesn't pass changes on, so the folder is also read again
+// every so often, and the web app's Scan now button reads it on the spot.
 const watcher = createFolderWatcher(async (paths) => {
   const result = await importMusic(paths, { automatic: true }).catch(() => null)
   if (result && (result.added.length > 0 || result.updated.length > 0)) events.send(Channels.folderImport, result)

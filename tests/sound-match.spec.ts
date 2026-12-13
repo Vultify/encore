@@ -70,6 +70,7 @@ test.afterAll(async () => {
 test.beforeEach(async () => {
   musicDir = mkdtempSync(join(tmpdir(), 'encore-sound-'))
   lookup.soundLookups.length = 0
+  lookup.links.length = 0
 })
 
 test.afterEach(async () => {
@@ -78,13 +79,15 @@ test.afterEach(async () => {
   temp.removeAll()
 })
 
-async function start(files: Record<string, Buffer>, key = 'test-key', dataDir?: string): Promise<void> {
+// The key stands in for the one connecting to AcoustID gives, so most tests can skip connecting.
+async function start(files: Record<string, Buffer>, key = 'test-key', dataDir?: string, appKey = 'test-app'): Promise<void> {
   for (const [name, data] of Object.entries(files)) writeFileSync(join(musicDir, name), data)
   const encore = await launchEncore(dataDir, {
     ENCORE_LOOKUP_URL: lookup.url,
     ENCORE_ACOUSTID_URL: lookup.acoustidUrl,
     ENCORE_COVERART_URL: lookup.coverArtUrl,
-    ENCORE_ACOUSTID_KEY: key
+    ENCORE_ACOUSTID_KEY: key,
+    ENCORE_ACOUSTID_APP_KEY: appKey
   })
   app = encore.app
   page = encore.page
@@ -115,11 +118,12 @@ test('a song with a meaningless name is recognized by its sound, clearly marked 
   await page.waitForTimeout(300)
   await page.screenshot({ path: 'test-results/sound-match.png' })
 
-  // Only the fingerprint and the key went to AcoustID, never the audio itself.
+  // Only the fingerprint and the keys went to AcoustID, never the audio itself.
   expect(lookup.soundLookups).toHaveLength(1)
   const sent = lookup.soundLookups[0]
-  expect(Object.keys(sent).sort()).toEqual(['client', 'duration', 'fingerprint', 'format', 'meta'])
-  expect(sent.client).toBe('test-key')
+  expect(Object.keys(sent).sort()).toEqual(['client', 'duration', 'fingerprint', 'format', 'meta', 'user'])
+  expect(sent.client).toBe('test-app')
+  expect(sent.user).toBe('test-key')
   expect(Number(sent.duration)).toBe(20)
   expect(sent.fingerprint.length).toBeGreaterThan(20)
 
@@ -137,68 +141,87 @@ test('a song found by name never needs to be listened to', async () => {
   expect(lookup.soundLookups).toHaveLength(0)
 })
 
-test('a key AcoustID rejects stops the run with a message saying where to fix it', async () => {
+test('a key AcoustID turns down stops the run with a message saying how to fix it', async () => {
   await start({ 'track01.wav': makeTune(20) }, 'bad-key')
   await identify('track01')
-  const message = page.getByRole('status').filter({ hasText: "Your AcoustID key isn't working" })
+  const message = page.getByRole('status').filter({ hasText: 'Encore is no longer connected to AcoustID' })
   await expect(message).toBeVisible()
-  await expect(message).toContainText('Check it under Music in Settings.')
+  await expect(message).toContainText('Connect it again under Music in Settings.')
+  await app.close()
+
+  // Encore's own key being turned down asks for an update instead.
+  await start({}, 'test-key', undefined, 'bad-app')
+  await identify('track01')
+  await expect(page.getByRole('status').filter({ hasText: "AcoustID isn't accepting this version of Encore" })).toBeVisible()
 })
 
-async function soundKeyRow(): Promise<Locator> {
+async function soundRow(): Promise<Locator> {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
   return page.getByRole('region', { name: 'Music' })
 }
 
-test('without a key sound matching is off, and a key saved in Settings turns it on, stays locked away, and can be removed', async () => {
+test('connecting to AcoustID turns sound matching on, keeps the key locked away, and can be undone', async () => {
   const dataDir = temp.keep(makeDataDir())
+  // A key pasted before connecting existed is dropped, since it can't stand in for the person's own.
+  writeFileSync(join(dataDir, 'settings.json'), JSON.stringify({ soundKey: { value: 'old' } }))
   await start({ 'track01.wav': makeTune(20) }, '', dataDir)
+  await expect.poll(() => readFileSync(join(dataDir, 'settings.json'), 'utf8')).not.toContain('soundKey')
 
-  // Without a key, sound matching stays off and nothing is sent to AcoustID.
+  // Not connected, sound matching stays off and nothing is sent to AcoustID.
   await identify('track01')
   await expect(library.getByText('No matches found')).toBeVisible()
   expect(lookup.soundLookups).toHaveLength(0)
 
-  let music = await soundKeyRow()
-  await expect(music.getByRole('link', { name: 'Get a free key' })).toHaveAttribute('href', 'https://acoustid.org/new-application')
-
-  const input = music.getByRole('textbox', { name: 'AcoustID key' })
-  await input.fill('not a key!')
-  await music.getByRole('button', { name: 'Save key' }).click()
-  await expect(music.getByText("That doesn't look like an AcoustID key.")).toBeVisible()
-
-  await input.fill('  MyOwnKey123 ')
-  await music.getByRole('button', { name: 'Save key' }).click()
-
+  let music = await soundRow()
   // Playwright starts Electron with --password-store=basic, which on Linux means no keyring. Encore won't keep the
-  // key then, rather than leave it readable on disk.
+  // key then, rather than leave it readable on disk, so it says so before anyone approves anything.
   if (process.platform === 'linux') {
-    await expect(music.getByText("There's no keyring to lock the key away safely")).toBeVisible()
-    await expect(music.getByRole('textbox', { name: 'AcoustID key' })).toBeVisible()
-    await app.close()
-    expect(readFileSync(join(dataDir, 'settings.json'), { encoding: 'utf8', flag: 'a+' })).not.toContain('soundKey')
+    await music.getByRole('button', { name: 'Connect to AcoustID' }).click()
+    await expect(music.getByText("There's no keyring to lock the connection away safely")).toBeVisible()
+    await expect(music.getByLabel('Code to approve')).toHaveCount(0)
+    expect(lookup.links).toHaveLength(0)
     return
   }
-  await expect(music.getByText('Key saved')).toBeVisible()
-  await expect(music.getByRole('textbox', { name: 'AcoustID key' })).toHaveCount(0)
-  await page.screenshot({ path: 'test-results/settings-sound-key.png' })
+
+  // Turned down at acoustid.org, it says so and offers to connect again.
+  await music.getByRole('button', { name: 'Connect to AcoustID' }).click()
+  await expect(music.getByLabel('Code to approve')).toHaveText('CODE-1')
+  await expect(music.getByRole('link', { name: 'Open acoustid.org' })).toHaveAttribute('href', 'https://acoustid.org/link?code=CODE-1')
+  expect(lookup.links[0].device).not.toBe('')
+  lookup.links[0].state = 'declined'
+  await expect(music.getByText('The connection was turned down at acoustid.org.')).toBeVisible()
+
+  // Approved, Encore notices by itself.
+  await music.getByRole('button', { name: 'Connect to AcoustID' }).click()
+  await expect(music.getByLabel('Code to approve')).toHaveText('CODE-2')
+  lookup.links[1].state = 'approved'
+  await expect(music.getByText('Connected')).toBeVisible()
+  await page.screenshot({ path: 'test-results/settings-sound-connected.png' })
 
   // The key is encrypted on disk, never written out as plain text.
-  await expect.poll(() => readFileSync(join(dataDir, 'settings.json'), 'utf8')).toContain('"soundKey"')
-  expect(readFileSync(join(dataDir, 'settings.json'), 'utf8')).not.toContain('MyOwnKey123')
+  await expect.poll(() => readFileSync(join(dataDir, 'settings.json'), 'utf8')).toContain('"acoustidKey"')
+  expect(readFileSync(join(dataDir, 'settings.json'), 'utf8')).not.toContain('Linked2Key')
 
   // It's still there after a restart, and identifying by sound sends it.
   await app.close()
   await start({}, '', dataDir)
   await identify('track01')
   await expect(matches().nth(0)).toContainText('Closest by sound')
-  expect(lookup.soundLookups.at(-1)?.client).toBe('MyOwnKey123')
+  expect(lookup.soundLookups.at(-1)?.user).toBe('Linked2Key')
 
-  music = await soundKeyRow()
-  await music.getByRole('button', { name: 'Remove' }).click()
-  await expect(music.getByRole('textbox', { name: 'AcoustID key' })).toBeVisible()
+  // Disconnected at acoustid.org, Settings notices and offers to connect again.
+  lookup.links[1].state = 'revoked'
+  music = await soundRow()
+  await expect(music.getByText('Encore was disconnected at acoustid.org.')).toBeVisible()
+  await expect(music.getByRole('button', { name: 'Connect to AcoustID' })).toBeVisible()
+  await expect.poll(() => readFileSync(join(dataDir, 'settings.json'), 'utf8')).not.toContain('acoustidKey')
 
-  // Opened again, so the matches still waiting from before are gone, the song can't be recognized anymore.
+  // Connected again and then disconnected here, it stays off after a restart and nothing is sent.
+  await music.getByRole('button', { name: 'Connect to AcoustID' }).click()
+  lookup.links[2].state = 'approved'
+  await expect(music.getByText('Connected')).toBeVisible()
+  await music.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(music.getByRole('button', { name: 'Connect to AcoustID' })).toBeVisible()
   await app.close()
   lookup.soundLookups.length = 0
   await start({}, '', dataDir)

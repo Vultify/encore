@@ -72,9 +72,9 @@ const api: EncoreApi = {
     removeMusicFolder: (path) => ipcRenderer.invoke(Channels.removeMusicFolder, path),
     canStartAtSignIn: () => ipcRenderer.invoke(Channels.canStartAtSignIn),
     miniPlayerCommand: () => ipcRenderer.invoke(Channels.miniPlayerCommand),
-    hasSoundKey: () => ipcRenderer.invoke(Channels.hasSoundKey),
-    setSoundKey: (key) => ipcRenderer.invoke(Channels.setSoundKey, key),
-    removeSoundKey: () => ipcRenderer.invoke(Channels.removeSoundKey)
+    soundConnection: () => ipcRenderer.invoke(Channels.soundConnection),
+    connectSound: () => ipcRenderer.invoke(Channels.connectSound),
+    disconnectSound: () => ipcRenderer.invoke(Channels.disconnectSound)
   },
   updates: {
     status: () => ipcRenderer.invoke(Channels.updateStatus),

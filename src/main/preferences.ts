@@ -1,8 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
-import { Channels, isAccentChoice, isMixSize, isMotionChoice, SOUND_KEY, type PreferenceChanges, type Preferences } from '../shared/api'
+import { Channels, isAccentChoice, isMixSize, isMotionChoice, type PreferenceChanges, type Preferences } from '../shared/api'
 import { isAllowedShortcut } from '../shared/shortcut'
 import { miniPlayerCommand, pauseMiniPlayerShortcut, setMiniPlayerShortcut } from './miniPlayer'
-import { preferences, savePreferences, saveSoundKey, soundKey } from './settings'
+import { preferences, savePreferences } from './settings'
 import { locationKey } from '../core/library/paths'
 import { refreshStartAtSignIn as refreshSignInEntry, setStartAtSignIn } from './linuxDesktop'
 import { isLinux, isWindows } from './platform'
@@ -99,16 +99,6 @@ export function registerPreferenceHandlers({ getMainWindow, onChange }: Preferen
       change({ ...current, musicFolders: [...current.musicFolders, folder] })
     }
     return folder
-  })
-
-  ipcMain.handle(Channels.hasSoundKey, (event) => fromMainWindow(event.sender) && soundKey() !== null)
-  ipcMain.handle(Channels.setSoundKey, (event, key: unknown) => {
-    if (!fromMainWindow(event.sender) || typeof key !== 'string') return false
-    const trimmed = key.trim()
-    return SOUND_KEY.test(trimmed) && saveSoundKey(trimmed)
-  })
-  ipcMain.handle(Channels.removeSoundKey, (event) => {
-    if (fromMainWindow(event.sender)) saveSoundKey(null)
   })
 
   ipcMain.handle(Channels.removeMusicFolder, (event, folder: unknown) => {

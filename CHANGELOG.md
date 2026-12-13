@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Encore Server checks its music folder every hour for new songs, so music copied onto a network share or into Docker Desktop shows up without a restart. Set `ENCORE_SCAN_MINUTES` to change how often, or `0` to turn it off. The web app's Settings also has a Scan now button for music you've just added.
 - Encore Server identifies new songs by itself, even with no browser open, when "Identify new songs automatically" is on in the web app's Settings. The switch is kept on the server, so it's the same in every browser. Matches wait in Local files until you pick or skip them, from any device, and they're kept across restarts.
 
+### Changed
+- Identify by sound now connects to your AcoustID account with a Connect to AcoustID button in Settings, instead of a key you paste in. Approve the code it shows at acoustid.org and Encore connects by itself. AcoustID requires this from 1 January 2027, so a pasted key is dropped and sound matching stays off until you connect. Encore Server connects the same way from the web app's Settings, replacing `ENCORE_ACOUSTID_KEY`.
+
 ### Fixed
 - A music folder that stops being watched, because it was deleted and made again or its drive dropped out, is watched again: the desktop app tries every minute, and Encore Server also starts over before each check of the folder.
 - Identify finds songs credited to several artists, like "Rarin & Lil Story", by checking each artist's own songs when Apple has no songs under the whole credit.

@@ -1,16 +1,15 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   ACCENT_PRESETS,
   DEFAULT_MINI_PLAYER_SHORTCUT,
   hasNewVersion,
   roundMixSize,
-  SOUND_KEY,
-  SOUND_KEY_URL,
   TOP_MIX,
   type AccentChoice,
   type MotionChoice,
   type NewVersion,
   type PreferenceChanges,
+  type SoundConnection,
   type UpdateStatus
 } from '@shared/api'
 import { shortcutFor, shortcutLabel } from '@shared/shortcut'
@@ -77,7 +76,7 @@ export function SettingsView() {
             checked={identifyNewSongs}
             onChange={(on) => update({ identifyNewSongs: on })}
           />
-          {!inBrowser && <SoundKeySetting />}
+          <SoundSetting />
         </Section>
         {!inBrowser && (
           <Section title="Startup">
@@ -446,91 +445,109 @@ function ScanSetting() {
   )
 }
 
-// Your own AcoustID key turns on identifying songs by sound. Once saved it's never shown again, only that it's there.
-function SoundKeySetting() {
-  const inputId = useId()
-  const [saved, setSaved] = useState<boolean | null>(null)
-  const [text, setText] = useState('')
-  const [message, setMessage] = useState<string | null>(null)
+// While a connection waits for approval at acoustid.org, it's checked this often.
+const SOUND_CHECK_MS = 3000
+
+const SOUND_REASONS: Record<NonNullable<Extract<SoundConnection, { state: 'off' }>['reason']>, string> = {
+  declined: 'The connection was turned down at acoustid.org.',
+  expired: 'The code ran out before it was approved. Connect again for a new one.',
+  disconnected: 'Encore was disconnected at acoustid.org. Connect again to keep identifying by sound.',
+  unsafe: onWindows
+    ? "Windows couldn't lock the connection away safely, so it wasn't kept. Try again after restarting Encore."
+    : "There's no keyring to lock the connection away safely, so it wasn't kept. Install and unlock one, like GNOME Keyring or KWallet, then try again.",
+  unreachable: "Couldn't reach AcoustID. Check your internet connection and try again."
+}
+
+// Identifying songs by sound needs Encore connected to the person's free AcoustID account. Connecting shows a short
+// code to approve at acoustid.org, and Encore notices the approval by itself.
+function SoundSetting() {
+  const [connection, setConnection] = useState<SoundConnection | null>(null)
+  const [busy, setBusy] = useState(false)
   const { preferences } = window.encore
+  const waiting = connection?.state === 'waiting'
 
+  // Counts the person's clicks, so a check that was already on its way when they clicked can't undo what they did.
+  const clicks = useRef(0)
+
+  // Checked once when Settings opens, then every few seconds while waiting for approval in the browser. Not again
+  // when the wait ends, which would replace the reason it ended. One check at a time.
   useEffect(() => {
-    preferences.hasSoundKey().then(setSaved, () => setSaved(false))
-  }, [preferences])
-
-  const save = async (): Promise<void> => {
-    const key = text.trim()
-    if (!SOUND_KEY.test(key)) {
-      setMessage("That doesn't look like an AcoustID key. It's a short mix of letters and numbers, like 8XaBELgH.")
-      return
+    let current = true
+    let checking = false
+    const check = (fallback: SoundConnection | null): void => {
+      if (checking) return
+      checking = true
+      const clicksBefore = clicks.current
+      preferences
+        .soundConnection()
+        .then(
+          (next) => current && clicks.current === clicksBefore && setConnection(next),
+          () => current && fallback && setConnection(fallback)
+        )
+        .finally(() => (checking = false))
     }
-    const stored = await preferences.setSoundKey(key).catch(() => false)
-    if (!stored) {
-      setMessage(
-        onWindows
-          ? "Windows couldn't lock the key away safely, so it wasn't saved. Try again after restarting Encore."
-          : "There's no keyring to lock the key away safely, so it wasn't saved. Install and unlock one, like GNOME Keyring or KWallet, then try again."
+    if (!waiting) {
+      if (connection === null) check({ state: 'off' })
+      return () => {
+        current = false
+      }
+    }
+    const timer = setInterval(() => check(null), SOUND_CHECK_MS)
+    return () => {
+      current = false
+      clearInterval(timer)
+    }
+    // Only opening Settings and starting or ending a wait matter here, not every answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preferences, waiting])
+
+  const act = async (action: () => Promise<SoundConnection>): Promise<void> => {
+    clicks.current += 1
+    setBusy(true)
+    setConnection(await action().catch((): SoundConnection => ({ state: 'off', reason: 'unreachable' })))
+    setBusy(false)
+  }
+
+  const control =
+    connection?.state === 'connected' ? (
+      <>
+        <span className={styles.savedKey}>Connected</span>
+        <Button size="small" disabled={busy} onClick={() => act(preferences.disconnectSound)}>
+          Disconnect
+        </Button>
+      </>
+    ) : connection?.state === 'waiting' ? (
+      <Button size="small" disabled={busy} onClick={() => act(preferences.disconnectSound)}>
+        Cancel
+      </Button>
+    ) : (
+      connection && (
+        <Button size="small" variant="primary" disabled={busy} onClick={() => act(preferences.connectSound)}>
+          Connect to AcoustID
+        </Button>
       )
-      return
-    }
-    setText('')
-    setMessage(null)
-    setSaved(true)
-  }
-
-  const remove = async (): Promise<void> => {
-    await preferences.removeSoundKey()
-    setSaved(false)
-  }
+    )
 
   return (
     <Row
       title="Identify by sound"
-      description="Recognizes songs whose names give nothing to search for, by how they sound. It needs your own free AcoustID key. Only a fingerprint of the song is sent, never the audio."
-      control={
-        saved ? (
-          <>
-            <span className={styles.savedKey}>Key saved</span>
-            <Button size="small" onClick={remove}>
-              Remove
-            </Button>
-          </>
-        ) : (
-          saved === false && <a className={styles.link} href={SOUND_KEY_URL} target="_blank" rel="noreferrer">
-            Get a free key
-          </a>
-        )
-      }
+      description="Recognizes songs whose names give nothing to search for, by how they sound. Connect your free AcoustID account to turn it on. Only a fingerprint of the song is sent, never the audio."
+      control={control}
     >
-      {saved === false && (
-        <form
-          className={styles.keyForm}
-          onSubmit={(event) => {
-            event.preventDefault()
-            void save()
-          }}
-        >
-          <label className="visually-hidden" htmlFor={inputId}>
-            AcoustID key
-          </label>
-          <input
-            id={inputId}
-            className={styles.textInput}
-            value={text}
-            placeholder="Paste your AcoustID key"
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => {
-              setText(event.target.value)
-              setMessage(null)
-            }}
-          />
-          <Button type="submit" size="small" variant="primary" disabled={!text.trim()}>
-            Save key
-          </Button>
-        </form>
+      {connection?.state === 'waiting' && (
+        <div className={styles.soundLink} role="status">
+          <p className={styles.note}>
+            Open acoustid.org, sign in, and approve this code. Encore connects as soon as you do.
+          </p>
+          <span className={styles.soundCode} aria-label="Code to approve">
+            {connection.code}
+          </span>
+          <a className={styles.link} href={connection.url} target="_blank" rel="noreferrer">
+            Open acoustid.org
+          </a>
+        </div>
       )}
-      {message && <p className={styles.note}>{message}</p>}
+      {connection?.state === 'off' && connection.reason && <p className={styles.note}>{SOUND_REASONS[connection.reason]}</p>}
     </Row>
   )
 }

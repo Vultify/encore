@@ -144,7 +144,7 @@ if (!app.requestSingleInstanceLock()) {
     })
     updates = registerUpdates({ getMainWindow: () => mainWindow, onChange: refreshTray })
     updates.setAutomatic(preferences().checkForUpdates)
-    registerCoreHandlers()
+    registerCoreHandlers((sender) => sender === mainWindow?.webContents)
     const miniPlayerOnly = process.argv.includes(MINI_PLAYER_FLAG)
     mainWindow = createMainWindow(() => quitting, miniPlayerOnly || process.argv.includes(STARTED_HIDDEN_FLAG))
     if (miniPlayerOnly) showMiniPlayer()

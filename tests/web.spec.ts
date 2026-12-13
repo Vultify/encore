@@ -256,6 +256,34 @@ test('Identify new songs automatically is kept on the server, and its matches wa
   }
 })
 
+test('the server connects to AcoustID from Settings, and stays connected until disconnected', async ({ page }) => {
+  const lookup = await startLookupServer({})
+  try {
+    await server.stop()
+    server = await startServer(dir, undefined, { ENCORE_ACOUSTID_URL: lookup.acoustidUrl, ENCORE_ACOUSTID_APP_KEY: 'test-app' })
+    await setUp(page)
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+    const music = page.getByRole('region', { name: 'Music' })
+    await music.getByRole('button', { name: 'Connect to AcoustID' }).click()
+    await expect(music.getByLabel('Code to approve')).toHaveText('CODE-1')
+    expect(lookup.links[0].device).toBe('Encore Server')
+    lookup.links[0].state = 'approved'
+    await expect(music.getByText('Connected')).toBeVisible()
+
+    // The server keeps it, so a reload, or any other browser, shows it connected.
+    await page.reload()
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+    await expect(music.getByText('Connected')).toBeVisible()
+    await music.getByRole('button', { name: 'Disconnect' }).click()
+    await expect(music.getByRole('button', { name: 'Connect to AcoustID' })).toBeVisible()
+    await page.reload()
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+    await expect(music.getByRole('button', { name: 'Connect to AcoustID' })).toBeVisible()
+  } finally {
+    await lookup.close()
+  }
+})
+
 test('a second device setting up a server someone just set up is sent to sign in', async ({ page, request }) => {
   await page.goto(server.url)
   await expect(page.getByRole('heading', { name: 'Welcome to Encore Server' })).toBeVisible()

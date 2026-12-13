@@ -32,14 +32,19 @@ export interface LookupServer {
   terms: string[]
   // Every artist number Encore looked up, in order.
   artistLookups: number[]
-  // Every sound lookup Encore sent to AcoustID, exactly as received.
+  // Every sound lookup Encore sent to AcoustID, exactly as received, with the person's key from its header as user.
   soundLookups: Record<string, string>[]
+  // Connecting to AcoustID: every key handed out, its state, which tests change to approve or turn it down, and the
+  // device names Encore sent.
+  links: { key: string; state: string; device: string }[]
   close: () => Promise<void>
 }
 
 // Stands in for Apple's catalog, AcoustID, and the Cover Art Archive. A song search returns every song listed under
 // a key found in the term. An artist search finds artists by name, and a lookup returns an artist's songs.
-// A sound lookup answers with the given AcoustID answer, or a bad-key error for the key "bad-key".
+// A sound lookup answers with the given AcoustID answer, an invalid application key error for the app key "bad-app",
+// or an invalid user key error for a person's key "bad-key" or one that isn't approved. Asking to connect hands
+// out a key and code, and the key's state is whatever the test sets.
 // Any /art/ or /release-group/ path returns a cover.
 export async function startLookupServer(
   catalog: Record<string, CatalogSong[]>,
@@ -50,6 +55,15 @@ export async function startLookupServer(
   const terms: string[] = []
   const artistLookups: number[] = []
   const soundLookups: Record<string, string>[] = []
+  const links: { key: string; state: string; device: string }[] = []
+  const readBody = (request: import('node:http').IncomingMessage): Promise<Record<string, string>> =>
+    new Promise((resolve) => {
+      let body = ''
+      request.on('data', (chunk) => (body += chunk))
+      request.on('end', () => resolve(Object.fromEntries(new URLSearchParams(body))))
+    })
+  const approved = (key: string | undefined): boolean =>
+    !!key && key !== 'bad-key' && (links.find((link) => link.key === key)?.state ?? 'approved') === 'approved'
   let origin = ''
 
   const asResults = (songs: object[]): string => JSON.stringify({ resultCount: songs.length, results: songs })
@@ -67,13 +81,30 @@ export async function startLookupServer(
     if (url.pathname.startsWith('/art/') || url.pathname.startsWith('/release-group/')) {
       response.writeHead(200, { 'Content-Type': 'image/png' }).end(cover)
     } else if (url.pathname === '/v2/lookup' && request.method === 'POST') {
-      let body = ''
-      request.on('data', (chunk) => (body += chunk))
-      request.on('end', () => {
-        const sent = Object.fromEntries(new URLSearchParams(body))
-        soundLookups.push(sent)
-        const answer = sent.client === 'bad-key' ? { status: 'error', error: { code: 4, message: 'invalid API key' } } : soundAnswer
+      void readBody(request).then((sent) => {
+        const user = request.headers['acoustid-user-key'] as string | undefined
+        soundLookups.push({ ...sent, ...(user && { user }) })
+        const answer =
+          sent.client === 'bad-app'
+            ? { status: 'error', error: { code: 4, message: 'invalid API key' } }
+            : !approved(user)
+              ? { status: 'error', error: { code: 6, message: 'invalid user API key' } }
+              : soundAnswer
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer))
+      })
+    } else if (url.pathname === '/v2/user/request_link' && request.method === 'POST') {
+      void readBody(request).then((sent) => {
+        const key = `Linked${links.length + 1}Key`
+        const code = `CODE-${links.length + 1}`
+        links.push({ key, state: 'pending', device: sent.device ?? '' })
+        const expires = new Date(Date.now() + 15 * 60_000).toISOString()
+        const link = { code, url: `https://acoustid.org/link?code=${code}`, expires }
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 'ok', user: { apikey: key, link } }))
+      })
+    } else if (url.pathname === '/v2/user/link_status' && request.method === 'POST') {
+      void readBody(request).then((sent) => {
+        const state = links.find((link) => link.key === sent.user)?.state ?? 'unknown'
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ status: 'ok', key: { state } }))
       })
     } else if (url.pathname === '/lookup') {
       const id = Number(url.searchParams.get('id'))
@@ -108,6 +139,7 @@ export async function startLookupServer(
     terms,
     artistLookups,
     soundLookups,
+    links,
     close: () => new Promise((resolve) => server.close(() => resolve()))
   }
 }

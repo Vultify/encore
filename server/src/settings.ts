@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { SOUND_KEY } from '../../src/shared/api'
 import type { IdentifyQueue } from './identify'
 
 // Settings that belong to the server rather than to one browser, changed from the web app's Settings and kept in
@@ -8,6 +9,9 @@ import type { IdentifyQueue } from './identify'
 export interface ServerSettings {
   identifyNewSongs: () => boolean
   setIdentifyNewSongs: (on: boolean) => void
+  // The AcoustID key from connecting in the web app's Settings, for identifying songs by their sound.
+  soundKey: () => string | null
+  saveSoundKey: (key: string | null) => boolean
   // Songs the server still has to look up by itself.
   identifyQueue: IdentifyQueue
   close: () => void
@@ -42,6 +46,15 @@ export function openSettings(dataDir: string): ServerSettings {
     // Off until it's switched on, like the desktop app's setting.
     identifyNewSongs: () => read('identifyNewSongs') === 'true',
     setIdentifyNewSongs: (on) => write('identifyNewSongs', String(on)),
+    soundKey: () => {
+      const key = read('acoustidKey')
+      return key && SOUND_KEY.test(key) ? key : null
+    },
+    saveSoundKey: (key) => {
+      if (key === null) db.prepare("DELETE FROM settings WHERE key = 'acoustidKey'").run()
+      else write('acoustidKey', key)
+      return true
+    },
     identifyQueue: {
       load: () => (db.prepare('SELECT track_id FROM identify_queue ORDER BY position').all() as { track_id: number }[]).map((row) => row.track_id),
       add: (ids) =>

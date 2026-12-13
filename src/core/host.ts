@@ -19,8 +19,16 @@ export interface CoreHost {
   fetch: typeof fetch
   // Opens a cover from disk, or null when it can't be read.
   openImage: (path: string) => Promise<CoverImage | null>
-  // The AcoustID key used for identify by sound, or null to skip it.
+  // The person's own AcoustID key, from connecting Encore to their account, or null to skip identify by sound.
   soundKey: () => string | null
+  // Whether the key came from connecting, which AcoustID can be asked about, rather than one handed in for testing.
+  soundKeyFromConnecting: () => boolean
+  // Whether a key could be kept safely right now, checked before connecting so nobody approves a key for nothing.
+  canKeepSoundKey: () => boolean
+  // Keeps the key, or forgets it with null. False when it can't be kept safely.
+  saveSoundKey: (key: string | null) => boolean
+  // What AcoustID shows the person when they approve connecting, like the computer's name.
+  deviceName: string
   // Chromaprint's fpcalc program, which fingerprints a song for identify by sound.
   fpcalcPath: string
 }
