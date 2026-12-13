@@ -25,6 +25,7 @@ The image runs as user 1000, so the `encore-data` folder has to be writable by t
 | `PORT` | `4533` | The port it listens on. |
 | `ENCORE_MUSIC_DIR` | `/music` | The music folder it reads. |
 | `ENCORE_DATA_DIR` | `/data` | Where the library, covers and sign-in details are kept. |
+| `ENCORE_SCAN_MINUTES` | `60` | How often it checks the music folder for new songs, in minutes, or `0` for never. Songs on the server's own drives show up within seconds anyway, but a network share or Docker Desktop doesn't tell the server about new files. Each check can wake sleeping NAS drives, which is why it's hourly. |
 | `ENCORE_ACOUSTID_KEY` | none | A free key from [AcoustID](https://acoustid.org/new-application) turns on identifying songs by their sound. |
 | `ENCORE_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, Nginx), so wrong passwords are counted per visitor instead of locking everyone out together. Only when the server can't be reached except through the proxy. |
 
@@ -32,7 +33,7 @@ Open `http://<server-address>:4533` in a browser. The first person to open a new
 
 ## The web app
 
-The same interface as the desktop app, in any browser. A few things only the desktop app can do are left out: the tray, the mini player and its shortcut, window buttons, picking music folders, dropping files in, starting at sign-in, and updates (the server updates when a new image is pulled). New songs in the music folder show up by themselves.
+The same interface as the desktop app, in any browser. A few things only the desktop app can do are left out: the tray, the mini player and its shortcut, window buttons, picking music folders, dropping files in, starting at sign-in, and updates (the server updates when a new image is pulled). New songs in the music folder show up by themselves, and Settings has a Scan now button for when you've just added some and they aren't there yet.
 
 Each browser keeps its own look, volume, equalizer and queue. The library, playlists, listening history and identified songs live on the server and are shared by every device.
 

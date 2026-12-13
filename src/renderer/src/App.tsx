@@ -14,11 +14,10 @@ import { connectHistory } from './player/history'
 import { connectMediaSession } from './player/mediaSession'
 import { rememberPlayer } from './player/memory'
 import { connectRemote } from './player/remote'
-import { library, useLibrary } from './store/library'
+import { addedFromFolders, library, useLibrary } from './store/library'
 import { identify, useIdentify } from './store/identify'
 import { clearNotice, notify, useNotice } from './store/notice'
 import { shouldAnnounce, useUpdateStatus } from './store/updates'
-import { songCount } from './lib/format'
 import { inBrowser } from './host'
 import { onReconnect } from './web/client'
 import { HomeView } from './views/home/HomeView'
@@ -35,7 +34,7 @@ const FILE_CHECK_INTERVAL_MS = 10_000
 function addFolderSongs(result: ImportResult | null): void {
   if (!result) return
   library.applyImport(result)
-  if (result.added.length > 0) notify(`Added ${songCount(result.added.length)} from your music folders`)
+  if (result.added.length > 0) notify(addedFromFolders(result.added.length))
   identify.identifyNewSongs(result.added)
 }
 

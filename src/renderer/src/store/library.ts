@@ -14,6 +14,8 @@ export interface LibraryState {
 
 const api = (): typeof window.encore => window.encore
 
+export const addedFromFolders = (count: number): string => `Added ${songCount(count)} from your music folders`
+
 // The songs and playlists the interface shows. Changes go to the main process first, then land here.
 class LibraryStore {
   private state: LibraryState = { tracks: [], playlists: [], missing: new Set(), loaded: false }
@@ -66,6 +68,31 @@ class LibraryStore {
           : 'Those songs are already in your library'
     )
     return result
+  }
+
+  // Reads the music folders again on request, for Encore Server's Scan now button. Songs it finds are also announced
+  // to every open page, which says the same thing, so the message is the same here. Returns false when it failed.
+  async scanMusicFolders(): Promise<boolean> {
+    this.importing = true
+    notify('Looking for new music', { persist: true })
+    const result = await api().library.scanMusicFolders().catch(() => null)
+    this.importing = false
+    if (!result) {
+      notify("Couldn't read the music folder")
+      return false
+    }
+    this.applyImport(result)
+    const { added, updated } = result
+    notify(
+      added.length > 0
+        ? addedFromFolders(added.length)
+        : updated.length > 0
+          ? `Updated ${songCount(updated.length)}`
+          : 'No new music in the music folder'
+    )
+    // Songs taken out of the folder show up greyed out.
+    await this.checkFiles().catch(() => {})
+    return true
   }
 
   // Looks for songs whose files have moved or been deleted, and for missing ones that came back.
@@ -173,9 +200,16 @@ class LibraryStore {
   }
 
   // Swaps in changed songs by id and appends new ones.
+  // A song can be announced as added more than once, as when Encore Server answers a Scan now and also tells every
+  // open page, so one that's already here is replaced rather than listed twice.
   private replaceTracks(changed: Track[], added: Track[] = []): void {
-    const byId = new Map(changed.map((track) => [track.id, track]))
-    this.update({ tracks: [...this.state.tracks.map((track) => byId.get(track.id) ?? track), ...added] })
+    const byId = new Map([...changed, ...added].map((track) => [track.id, track]))
+    const tracks = this.state.tracks.map((track) => {
+      const next = byId.get(track.id)
+      byId.delete(track.id)
+      return next ?? track
+    })
+    this.update({ tracks: [...tracks, ...added.filter((track) => byId.has(track.id))] })
   }
 
   private update(changes: Partial<LibraryState>): void {

@@ -19,11 +19,11 @@ export interface RunningServer {
   stop: () => Promise<void>
 }
 
-// A port can be given to start the same server again where browsers already know it.
-export async function startServer(dir: string, port?: number): Promise<RunningServer> {
+// A port can be given to start the same server again where browsers already know it, and settings to change it.
+export async function startServer(dir: string, port?: number, settings: Record<string, string> = {}): Promise<RunningServer> {
   port ??= await freePort()
   const child = spawn(process.execPath, [resolve('server/dist/index.mjs')], {
-    env: { ...process.env, PORT: String(port), ENCORE_DATA_DIR: join(dir, 'data'), ENCORE_MUSIC_DIR: join(dir, 'music') },
+    env: { ...process.env, PORT: String(port), ENCORE_DATA_DIR: join(dir, 'data'), ENCORE_MUSIC_DIR: join(dir, 'music'), ...settings },
     // Its output is read as it comes, so a full pipe can't stall it, and kept to explain a failed start.
     stdio: ['ignore', 'pipe', 'pipe']
   })

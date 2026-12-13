@@ -31,7 +31,16 @@ setCoreHost({
 openLibrary()
 const auth = openAuth(config.dataDir)
 const events = createEvents()
-const scanner = createScanner(config.musicDir, events)
+
+// Songs added to the music folder while the server runs show up without a rescan, as long as the folder is on the
+// server's own drives. A network share or Docker Desktop doesn't pass changes on, so the folder is also read again
+// every so often, and the web app's Scan now button reads it on the spot.
+const watcher = createFolderWatcher(async (paths) => {
+  const result = await importMusic(paths, { automatic: true }).catch(() => null)
+  if (result && (result.added.length > 0 || result.updated.length > 0)) events.send(Channels.folderImport, result)
+})
+watcher.watch([config.musicDir])
+const scanner = createScanner(config.musicDir, events, () => watcher.restart())
 
 const handlers = coreHandlers({ musicFolders: () => [config.musicDir] })
 // Importing reads any path it's given, which is only safe from the desktop app's own drag and drop. The server
@@ -39,18 +48,22 @@ const handlers = coreHandlers({ musicFolders: () => [config.musicDir] })
 delete handlers[Channels.importPaths]
 handlers[Channels.scanMusicFolders] = () => scanner.scan()
 
-// Songs added to the music folder while the server runs show up without a rescan.
-const watcher = createFolderWatcher(async (paths) => {
-  const result = await importMusic(paths, { automatic: true }).catch(() => null)
-  if (result && (result.added.length > 0 || result.updated.length > 0)) events.send(Channels.folderImport, result)
-})
-watcher.watch([config.musicDir])
-
 // Every start catches up on what changed while the server was off. The first one reads the whole music folder.
 scanner.scan().then(
   (result) => console.log(`Scanned ${config.musicDir}: ${result.found} songs, ${result.added.length} new`),
   (error: unknown) => console.error('Scanning the music folder failed:', error instanceof Error ? error.message : error)
 )
+const scanTimer =
+  config.scanMinutes > 0
+    ? setInterval(() => {
+        scanner.scan().then(
+          (result) => {
+            if (result.added.length > 0) console.log(`Checked ${config.musicDir}: ${result.added.length} new songs`)
+          },
+          (error: unknown) => console.error('Checking the music folder failed:', error instanceof Error ? error.message : error)
+        )
+      }, config.scanMinutes * 60_000)
+    : null
 
 // The web app is built next to the server, into server/dist/web.
 const webDir = fileURLToPath(new URL('./web', import.meta.url))
@@ -72,6 +85,7 @@ const server = serve({ fetch: app.fetch, port: config.port }, ({ port }) => {
 
 // Docker stops a container with SIGTERM, and the library is closed cleanly before leaving.
 function stop(): void {
+  if (scanTimer) clearInterval(scanTimer)
   watcher.close()
   server.close()
   auth.close()

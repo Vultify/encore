@@ -6,6 +6,8 @@ import { isSystemFolder } from './scan'
 
 // A song being downloaded or copied fires many changes in a row, so files are only read once things go quiet.
 const SETTLE_MS = 2000
+// A watcher that hits an error tries again after this long, in case the folder or drive comes back.
+const RETRY_MS = 60_000
 
 const isSong = (path: string): boolean => AUDIO_FORMATS.includes(extname(path).slice(1).toLowerCase() as AudioFormat)
 
@@ -21,12 +23,17 @@ async function songsOrFolders(paths: string[]): Promise<string[]> {
 export interface FolderWatcher {
   // Watches exactly these folders, starting new ones and stopping ones no longer listed.
   watch: (folders: string[]) => void
+  // Starts every watched folder over. A folder that was deleted and made again, or a drive that dropped out and came
+  // back, can leave its watcher quietly listening to nothing, without an error to say so.
+  restart: () => void
   close: () => void
 }
 
 // Watches music folders, subfolders included, and hands over the song files and folders that appear or change in them.
 export function createFolderWatcher(onSongs: (paths: string[]) => void): FolderWatcher {
   const watchers = new Map<string, FSWatcher>()
+  const retries = new Map<string, NodeJS.Timeout>()
+  let wanted: string[] = []
   const changed = new Set<string>()
   let timer: NodeJS.Timeout | null = null
 
@@ -44,30 +51,58 @@ export function createFolderWatcher(onSongs: (paths: string[]) => void): FolderW
   const stop = (folder: string): void => {
     watchers.get(folder)?.close()
     watchers.delete(folder)
+    clearTimeout(retries.get(folder))
+    retries.delete(folder)
+  }
+
+  // Tries a folder again a little later, for as long as it's still one to watch.
+  const retryLater = (folder: string): void => {
+    retries.set(
+      folder,
+      setTimeout(() => {
+        retries.delete(folder)
+        if (wanted.includes(folder) && !watchers.has(folder)) start(folder)
+      }, RETRY_MS)
+    )
+  }
+
+  const start = (folder: string): void => {
+    try {
+      const watcher = watch(folder, { recursive: true }, (_event, name) => {
+        // A song deleted on a watched drive lands in its Recycle Bin, which isn't music to add.
+        if (!name || name.split(/[\\/]/).some(isSystemFolder)) return
+        changed.add(join(folder, name))
+        settle()
+      })
+      // A folder that's deleted or on a drive that's unplugged is tried again until it's back. An error from a
+      // watcher that was already replaced is left alone.
+      watcher.on('error', () => {
+        if (watchers.get(folder) !== watcher) return
+        stop(folder)
+        retryLater(folder)
+      })
+      watchers.set(folder, watcher)
+    } catch {
+      // The folder isn't there right now.
+      retryLater(folder)
+    }
   }
 
   return {
     watch(folders) {
-      for (const folder of watchers.keys()) if (!folders.includes(folder)) stop(folder)
-      for (const folder of folders) {
-        if (watchers.has(folder)) continue
-        try {
-          const watcher = watch(folder, { recursive: true }, (_event, name) => {
-            // A song deleted on a watched drive lands in its Recycle Bin, which isn't music to add.
-            if (!name || name.split(/[\\/]/).some(isSystemFolder)) return
-            changed.add(join(folder, name))
-            settle()
-          })
-          // A folder that's deleted or on a drive that's unplugged stops being watched until Encore opens again.
-          watcher.on('error', () => stop(folder))
-          watchers.set(folder, watcher)
-        } catch {
-          // The folder isn't there right now.
-        }
+      wanted = [...folders]
+      for (const folder of [...watchers.keys(), ...retries.keys()]) if (!folders.includes(folder)) stop(folder)
+      for (const folder of folders) if (!watchers.has(folder) && !retries.has(folder)) start(folder)
+    },
+    restart() {
+      for (const folder of wanted) {
+        stop(folder)
+        start(folder)
       }
     },
     close() {
-      for (const folder of [...watchers.keys()]) stop(folder)
+      wanted = []
+      for (const folder of [...watchers.keys(), ...retries.keys()]) stop(folder)
       if (timer) clearTimeout(timer)
     }
   }
