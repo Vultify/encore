@@ -2,7 +2,7 @@ import { CANDIDATE_ID, type IdentifyProgress, type IdentifyResult, type Track } 
 import { saveMatch, trackById } from '../library/database'
 import { saveArtwork } from '../library/artwork'
 import { fetchImage, forInterface, foundCandidate, LookupError, type FoundCandidate } from './candidates'
-import { dropSaved } from './saved'
+import { dropSaved, savedCandidate } from './saved'
 import { artistSongs, findArtistId, searchSongs } from './itunes'
 import { matchBySound } from './acoustid'
 import { creditedArtists, needsDeeperLook, preferLocalSpelling, rankCandidates, sameArtist, searchTerm, sharedWithOthers, type SongClues } from './match'
@@ -117,7 +117,8 @@ export async function identify(trackIds: number[], { onResult, onProgress }: Ide
 // Saves a picked match with its cover. The album artist falls back to the artist so songs from one album
 // group together even when they sit in different folders.
 export async function applyMatch(trackId: number, candidateId: string): Promise<Track | null> {
-  const candidate = foundCandidate(candidateId)
+  // A match the server saved a while ago may have left the in-memory list, so the song's saved matches are checked too.
+  const candidate = foundCandidate(candidateId) ?? savedCandidate(trackId, candidateId)
   const track = trackById(trackId)
   if (!candidate || !track) return null
 
@@ -125,9 +126,7 @@ export async function applyMatch(trackId: number, candidateId: string): Promise<
   const artworkId = image ? await saveArtwork(image.data, image.type) : null
   const artist = preferLocalSpelling(track.artist, candidate.artist)
 
-  // A picked song no longer waits for review anywhere.
-  dropSaved(trackId)
-  return saveMatch(trackId, {
+  const saved = saveMatch(trackId, {
     source: 'itunes',
     sourceId: candidate.id,
     title: candidate.title,
@@ -139,6 +138,9 @@ export async function applyMatch(trackId: number, candidateId: string): Promise<
     year: candidate.year,
     artworkId
   })
+  // A picked song no longer waits for review anywhere.
+  if (saved) dropSaved(trackId)
+  return saved
 }
 
 // Serves encore-art://preview/<candidate id>: a match's cover, fetched here so the page never loads outside images.

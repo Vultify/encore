@@ -58,12 +58,15 @@ handlers[Channels.scanMusicFolders] = () => scanner.scan()
 // A lookup from a browser goes ahead of the server's own lookups for new songs.
 const identifyStart = handlers[Channels.identifyStart]
 handlers[Channels.identifyStart] = (args, reply) => autoIdentify.giveWay(async () => identifyStart(args, reply))
+handlers[Channels.identifyStop] = () => autoIdentify.stop()
 // Whether the server looks up new songs by itself is one setting for every browser, kept on the server.
 handlers[Channels.serverIdentifyNewSongs] = () => settings.identifyNewSongs()
 handlers[Channels.setServerIdentifyNewSongs] = ([on]) => {
   if (typeof on !== 'boolean') throw new InvalidRequest('Expected on or off')
   settings.setIdentifyNewSongs(on)
   if (!on) autoIdentify.turnedOff()
+  // Every open browser's switch follows.
+  events.send(Channels.serverIdentifyNewSongs, on)
   return on
 }
 

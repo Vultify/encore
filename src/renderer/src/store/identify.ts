@@ -109,8 +109,10 @@ class IdentifyStore {
     this.decide(trackId, 'applied')
   }
 
-  skip(trackId: number): void {
-    api().dismiss(trackId)
+  // Skipping forgets a match the server saved, for every device. A song this page can't find is only skipped here,
+  // since the server drops matches for removed songs itself and the song may just not be loaded yet.
+  skip(trackId: number, { forget = true } = {}): void {
+    if (forget) api().dismiss(trackId)
     this.decide(trackId, 'skipped')
   }
 

@@ -269,19 +269,20 @@ test('with Identify new songs automatically on, the server looks up new songs by
     const faint = tracks.find((track) => track.title === 'Faint')!
     const papercut = tracks.find((track) => track.title === 'Papercut')!
 
-    // The matches are still there after a restart, and picking one works.
+    const faintMatch = (await saved()).find((result) => result.trackId === faint.id)!
+    expect(faintMatch.candidates[0]).toMatchObject({ title: 'Faint', album: 'Meteora' })
+    expect(faintMatch.candidates[0]).not.toHaveProperty('coverUrl')
+
+    // After a restart, a match picked from a page that was already open still saves, without the list being read
+    // again first.
     const port = Number(new URL(server.url).port)
     await server.stop()
     server = await startServer(dir, port, settings)
     expect(await client.call<boolean>(Channels.serverIdentifyNewSongs)).toBe(true)
-    const afterRestart = await saved()
-    expect(afterRestart.map((result) => result.trackId).sort()).toEqual([faint.id, papercut.id].sort())
-    const faintMatch = afterRestart.find((result) => result.trackId === faint.id)!
-    expect(faintMatch.candidates[0]).toMatchObject({ title: 'Faint', album: 'Meteora' })
-    expect(faintMatch.candidates[0]).not.toHaveProperty('coverUrl')
     const picked = await client.call<Track>(Channels.identifyApply, faint.id, faintMatch.candidates[0].id)
     expect(picked).toMatchObject({ album: 'Meteora', identified: true })
     expect(picked.artworkId).toBeTruthy()
+    expect((await saved()).map((result) => result.trackId)).toEqual([papercut.id])
 
     // Skipping forgets the other.
     await client.post(`/api/call/${Channels.identifyDismiss}`, { args: [papercut.id] })

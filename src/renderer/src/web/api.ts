@@ -165,7 +165,14 @@ export function createWebApi(): EncoreApi {
       get: currentPreferences,
       onChange: (listener) => {
         preferenceListeners.add(listener)
-        return () => preferenceListeners.delete(listener)
+        // The server says when Identify new songs automatically is changed from another browser.
+        const stopListening = listen<boolean>(Channels.serverIdentifyNewSongs, (identifyNewSongs) =>
+          listener({ ...storedPreferences(), identifyNewSongs })
+        )
+        return () => {
+          preferenceListeners.delete(listener)
+          stopListening()
+        }
       },
       update: async ({ identifyNewSongs, ...changes }) => {
         // If the server can't be told, the switch goes back to what the server has.

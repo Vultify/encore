@@ -28,6 +28,23 @@ export function saveFound(result: IdentifyResult): IdentifyResult | null {
   return { trackId: result.trackId, candidates: candidates.map(forInterface) }
 }
 
+// A song's stored candidates, or none if the row is missing or damaged.
+function storedCandidates(json: string): FoundCandidate[] {
+  try {
+    const parsed: unknown = JSON.parse(json)
+    return Array.isArray(parsed) ? parsed.filter(looksLikeCandidate) : []
+  } catch {
+    return []
+  }
+}
+
+// One of a song's saved candidates, for a pick made after it left the in-memory list. Only candidates saved for that
+// song count, so a pick can still only ever be one Encore found itself.
+export function savedCandidate(trackId: number, candidateId: string): FoundCandidate | undefined {
+  const row = library().prepare('SELECT candidates FROM saved_matches WHERE track_id = ?').get(trackId) as { candidates: string } | undefined
+  return row ? storedCandidates(row.candidates).find((candidate) => candidate.id === candidateId) : undefined
+}
+
 // Every saved song's matches, oldest first. Their candidates are remembered again, so a pick works after a restart.
 export function savedResults(): IdentifyResult[] {
   const rows = library().prepare('SELECT track_id, candidates FROM saved_matches ORDER BY found_at, track_id').all() as {
@@ -35,13 +52,7 @@ export function savedResults(): IdentifyResult[] {
     candidates: string
   }[]
   return rows.flatMap((row) => {
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(row.candidates)
-    } catch {
-      return []
-    }
-    const candidates = Array.isArray(parsed) ? parsed.filter(looksLikeCandidate) : []
+    const candidates = storedCandidates(row.candidates)
     if (candidates.length === 0) return []
     candidates.forEach(remember)
     return [{ trackId: row.track_id, candidates: candidates.map(forInterface) }]

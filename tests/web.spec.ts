@@ -224,6 +224,11 @@ test('Identify new songs automatically is kept on the server, and its matches wa
     await otherPage.getByRole('button', { name: 'Sign in' }).click()
     await otherPage.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
     await expect(otherPage.getByRole('switch', { name: 'Identify new songs automatically' })).toHaveAttribute('aria-checked', 'true')
+    // Changing it in one browser changes it in the other, without reloading.
+    await toggle.click()
+    await expect(otherPage.getByRole('switch', { name: 'Identify new songs automatically' })).toHaveAttribute('aria-checked', 'false')
+    await toggle.click()
+    await expect(otherPage.getByRole('switch', { name: 'Identify new songs automatically' })).toHaveAttribute('aria-checked', 'true')
 
     // The server finds a match while both pages are open, and it reaches them without asking.
     writeFileSync(join(dir, 'music', 'papercut.mp3'), makeMp3(4, { title: 'Papercut', artist: 'Linkin Park' }))
