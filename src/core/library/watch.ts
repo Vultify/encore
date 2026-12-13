@@ -61,7 +61,13 @@ export function createFolderWatcher(onSongs: (paths: string[]) => void): FolderW
       folder,
       setTimeout(() => {
         retries.delete(folder)
-        if (wanted.includes(folder) && !watchers.has(folder)) start(folder)
+        if (!wanted.includes(folder) || watchers.has(folder)) return
+        start(folder)
+        // Songs added while it wasn't watched are read in once it's back.
+        if (watchers.has(folder)) {
+          changed.add(folder)
+          settle()
+        }
       }, RETRY_MS)
     )
   }

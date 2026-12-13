@@ -424,8 +424,9 @@ function ScanSetting() {
   const [scanning, setScanning] = useState(false)
   const scan = async (): Promise<void> => {
     setScanning(true)
-    await library.scanMusicFolders()
+    const fresh = await library.scanMusicFolders()
     setScanning(false)
+    if (fresh) identify.identifyNewSongs(fresh)
   }
 
   return (

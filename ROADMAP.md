@@ -73,16 +73,16 @@ Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for mov
 - [x] Encore Server as a Docker image for Intel/AMD and ARM: HTTP API, password sign-in, streaming with seeking, and first-run setup with scan progress. The setup screens come with the web app
 - [x] Web app: the same interface in any browser, with desktop-only parts (tray, mini player, global shortcut, folder picker, window buttons) hidden, and the first-run setup, sign-in and scan progress screens
 - [x] A phone layout for the web app, with taps in place of double-clicks and right-clicks
-- [ ] Try it on a real "NAS": build the image from this repo on the second PC or laptop, run it, listen from another computer and a phone over home Wi-Fi, then over mobile data with Tailscale
+- [ ] Try it as a home server, with the second PC or laptop standing in for a NAS: build the image from this repo there, run it, listen from another computer and a phone over home Wi-Fi, then over mobile data with Tailscale
 - [x] New music shows up without a restart wherever it's stored. Songs on the server's own drives show up within seconds through the folder watcher, which now starts over after an error and before every check. A network share or Docker Desktop doesn't tell the server about new files, so it also checks the music folder every hour (`ENCORE_SCAN_MINUTES`, or 0 for off), and Settings in the web app has a Scan now button. Hourly rather than every few minutes, to wake NAS drives as little as possible
-- [ ] On a real NAS, check whether the hourly check wakes sleeping drives, and change the default if it does
+- [ ] Find out whether the hourly check wakes a NAS's sleeping drives, from a NAS owner or a NAS of our own, and change the default if it does. No NAS to test on yet
 - [ ] Encore Server identifies new songs itself, as one server setting, instead of each browser doing it
 - [ ] OpenSubsonic API, so phone apps like Symfonium, Amperfy, and Substreamer, and players like Feishin, work from day one
 - [ ] "Connect to server" in the desktop app's Settings, to use a server's library instead of a local one
 - [ ] Load the next song before the current one ends, so there's no gap between songs over a slow connection or while NAS drives wake up
 - [ ] Docs: Tailscale for listening away from home, and NAS drive spin-down (the first song after a long quiet spell can take 5 to 10 seconds). Docker setup is in `server/README.md`
 - [ ] Unraid Community Apps template, so Unraid users can install it from their app store
-- [ ] Once everything above works on a real NAS: publish the server image to `ghcr.io/vultify/encore-server`. Only a version tag publishes it, and the same tag builds a desktop release draft too, so `package.json` gets that version first. A beta tag like `v1.2.0-beta.1` doesn't move the server's `latest`
+- [ ] Once everything above works on the home server test: publish the server image to `ghcr.io/vultify/encore-server`. Only a version tag publishes it, and the same tag builds a desktop release draft too, so `package.json` gets that version first. A beta tag like `v1.2.0-beta.1` doesn't move the server's `latest`
 - [ ] Later, if there's demand: our own phone app (Expo), multiple users, transcoding with ffmpeg to save mobile data, and dropping songs into the web app to send them to the server
 
 ## Later

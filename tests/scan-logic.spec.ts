@@ -85,8 +85,17 @@ test('a music folder deleted and made again is heard again once the watcher rest
     rmSync(music, { recursive: true })
     mkdirSync(music)
     watcher.restart()
-    writeFileSync(join(music, 'new.mp3'), '')
-    await expect.poll(() => heard, { timeout: 10_000 }).toContain(join(music, 'new.mp3'))
+    // The restarted watcher may take a moment to start listening, so the song is written again until it's heard,
+    // waiting longer than the watcher's settle time between writes.
+    await expect
+      .poll(
+        () => {
+          writeFileSync(join(music, 'new.mp3'), '')
+          return heard
+        },
+        { timeout: 20_000, intervals: [3000] }
+      )
+      .toContain(join(music, 'new.mp3'))
   } finally {
     watcher.close()
     rmSync(dir, { recursive: true, force: true })

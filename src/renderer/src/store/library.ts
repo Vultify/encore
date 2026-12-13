@@ -71,17 +71,18 @@ class LibraryStore {
   }
 
   // Reads the music folders again on request, for Encore Server's Scan now button. Songs it finds are also announced
-  // to every open page, which says the same thing, so the message is the same here. Returns false when it failed.
-  async scanMusicFolders(): Promise<boolean> {
+  // to every open page, which says the same thing, so the message is the same here. Returns the songs that are new to
+  // this page, for identifying, or null when it failed.
+  async scanMusicFolders(): Promise<Track[] | null> {
     this.importing = true
     notify('Looking for new music', { persist: true })
     const result = await api().library.scanMusicFolders().catch(() => null)
     this.importing = false
     if (!result) {
       notify("Couldn't read the music folder")
-      return false
+      return null
     }
-    this.applyImport(result)
+    const fresh = this.applyImport(result)
     const { added, updated } = result
     notify(
       added.length > 0
@@ -92,7 +93,7 @@ class LibraryStore {
     )
     // Songs taken out of the folder show up greyed out.
     await this.checkFiles().catch(() => {})
-    return true
+    return fresh
   }
 
   // Looks for songs whose files have moved or been deleted, and for missing ones that came back.
@@ -118,14 +119,18 @@ class LibraryStore {
     })
   }
 
-  applyImport({ added, updated }: ImportResult): void {
-    if (added.length === 0 && updated.length === 0) return
+  // Returns the added songs that weren't already here, so a song announced twice is only identified once.
+  applyImport({ added, updated }: ImportResult): Track[] {
+    if (added.length === 0 && updated.length === 0) return []
+    const known = new Set(this.state.tracks.map((track) => track.id))
+    const fresh = added.filter((track) => !known.has(track.id))
     this.replaceTracks(updated, added)
     // A song just read from disk is clearly there, even if it was missing before.
     const found = new Set(updated.map((track) => track.id))
     if ([...this.state.missing].some((id) => found.has(id))) {
       this.update({ missing: new Set([...this.state.missing].filter((id) => !found.has(id))) })
     }
+    return fresh
   }
 
   async setLiked(trackIds: number[], liked: boolean): Promise<void> {

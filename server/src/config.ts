@@ -7,10 +7,16 @@ function port(value: string | undefined): number {
   return number
 }
 
+// The longest wait a timer can hold, about 24 days. Longer ones fire straight away, which would scan nonstop.
+const MOST_SCAN_MINUTES = Math.floor(2 ** 31 / 60_000) - 1
+
 // Minutes between checks of the music folder, or 0 for none. Fractions are allowed so tests can check quickly.
 function scanMinutes(value: string | undefined): number {
-  const number = Number(value ?? 60)
-  if (value === '' || !Number.isFinite(number) || number < 0) throw new Error(`ENCORE_SCAN_MINUTES must be 0 or more, not "${value}"`)
+  const text = (value ?? '60').trim()
+  const number = Number(text)
+  if (!/^\d+(\.\d+)?$/.test(text) || number > MOST_SCAN_MINUTES) {
+    throw new Error(`ENCORE_SCAN_MINUTES must be a number of minutes from 0 to ${MOST_SCAN_MINUTES}, not "${value}"`)
+  }
   return number
 }
 

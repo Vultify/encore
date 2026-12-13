@@ -33,9 +33,9 @@ const FILE_CHECK_INTERVAL_MS = 10_000
 // Songs that turned up in the music folders on their own join the library with a short note.
 function addFolderSongs(result: ImportResult | null): void {
   if (!result) return
-  library.applyImport(result)
+  const fresh = library.applyImport(result)
   if (result.added.length > 0) notify(addedFromFolders(result.added.length))
-  identify.identifyNewSongs(result.added)
+  identify.identifyNewSongs(fresh)
 }
 
 // The Stage layout: album on the left, the current view in a glass panel on the right, player dock floating below.
