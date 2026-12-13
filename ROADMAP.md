@@ -70,11 +70,10 @@ Build order for Encore. Each phase ends with a working, tested checkpoint that g
 ## Phase 8: Encore Server
 Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for movies, and listen from a browser, the desktop app, or a phone. Using Encore on your own computer stays exactly as it is. Each step ships something usable on its own.
 - [x] Split the library, database, scanning, identify, and playlist code into an Electron-free core (`src/core`), with no visible changes
-- [x] Encore Server as a Docker image for Intel/AMD and ARM on `ghcr.io/vultify/encore-server`: HTTP API, password sign-in, streaming with seeking, and first-run setup with scan progress. The setup screens come with the web app
+- [x] Encore Server as a Docker image for Intel/AMD and ARM: HTTP API, password sign-in, streaming with seeking, and first-run setup with scan progress. The setup screens come with the web app
 - [x] Web app: the same interface in any browser, with desktop-only parts (tray, mini player, global shortcut, folder picker, window buttons) hidden, and the first-run setup, sign-in and scan progress screens
 - [x] A phone layout for the web app, with taps in place of double-clicks and right-clicks
-- [ ] Publish the server image to `ghcr.io/vultify/encore-server`. It's built and tested on every pull request branch, but only a version tag publishes it, and none has been made since the server landed. The same tag also builds the desktop release, so it needs `package.json` set to that version first, and it makes a desktop draft too. A beta tag like `v1.2.0-beta.1` doesn't move the server's `latest`
-- [ ] Try it on a real "NAS": run the server on the second PC or laptop, listen from another computer and a phone over home Wi-Fi, then over mobile data with Tailscale
+- [ ] Try it on a real "NAS": build the image from this repo on the second PC or laptop, run it, listen from another computer and a phone over home Wi-Fi, then over mobile data with Tailscale
 - [x] New music shows up without a restart wherever it's stored. Songs on the server's own drives show up within seconds through the folder watcher, which now starts over after an error and before every check. A network share or Docker Desktop doesn't tell the server about new files, so it also checks the music folder every hour (`ENCORE_SCAN_MINUTES`, or 0 for off), and Settings in the web app has a Scan now button. Hourly rather than every few minutes, to wake NAS drives as little as possible
 - [ ] On a real NAS, check whether the hourly check wakes sleeping drives, and change the default if it does
 - [ ] Encore Server identifies new songs itself, as one server setting, instead of each browser doing it
@@ -83,6 +82,7 @@ Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for mov
 - [ ] Load the next song before the current one ends, so there's no gap between songs over a slow connection or while NAS drives wake up
 - [ ] Docs: Tailscale for listening away from home, and NAS drive spin-down (the first song after a long quiet spell can take 5 to 10 seconds). Docker setup is in `server/README.md`
 - [ ] Unraid Community Apps template, so Unraid users can install it from their app store
+- [ ] Once everything above works on a real NAS: publish the server image to `ghcr.io/vultify/encore-server`. Only a version tag publishes it, and the same tag builds a desktop release draft too, so `package.json` gets that version first. A beta tag like `v1.2.0-beta.1` doesn't move the server's `latest`
 - [ ] Later, if there's demand: our own phone app (Expo), multiple users, transcoding with ffmpeg to save mobile data, and dropping songs into the web app to send them to the server
 
 ## Later
