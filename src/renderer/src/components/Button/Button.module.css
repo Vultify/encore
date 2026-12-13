@@ -8,6 +8,8 @@
   border-radius: var(--radius-pill);
   white-space: nowrap;
   font-weight: 800;
+  /* A link styled as a button isn't underlined. */
+  text-decoration: none;
   transition:
     transform 0.15s var(--ease),
     background 0.15s ease,

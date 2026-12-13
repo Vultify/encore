@@ -13,7 +13,7 @@ import {
   type UpdateStatus
 } from '@shared/api'
 import { shortcutFor, shortcutLabel } from '@shared/shortcut'
-import { Button } from '@/components/Button/Button'
+import { Button, buttonClass } from '@/components/Button/Button'
 import { Panel } from '@/components/Panel/Panel'
 import { Segmented } from '@/components/Segmented/Segmented'
 import { Switch } from '@/components/Switch/Switch'
@@ -537,12 +537,13 @@ function SoundSetting() {
       {connection?.state === 'waiting' && (
         <div className={styles.soundLink} role="status">
           <p className={styles.note}>
-            Open acoustid.org, sign in, and approve this code. Encore connects as soon as you do.
+            Open acoustid.org and approve this code. Encore connects as soon as you do. If it asks you to sign in first, come
+            back here afterward and open it again.
           </p>
           <span className={styles.soundCode} aria-label="Code to approve">
             {connection.code}
           </span>
-          <a className={styles.link} href={connection.url} target="_blank" rel="noreferrer">
+          <a className={buttonClass('primary', 'small')} href={connection.url} target="_blank" rel="noreferrer">
             Open acoustid.org
           </a>
         </div>
