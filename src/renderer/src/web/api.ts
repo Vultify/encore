@@ -185,7 +185,8 @@ export function createWebApi(): EncoreApi {
         // If the server can't be told, the switch goes back to what the server has.
         if (identifyNewSongs !== undefined) await call(Channels.setServerIdentifyNewSongs, identifyNewSongs).catch(() => {})
         writeStored(PREFERENCES_KEY, { ...storedPreferences(), ...changes })
-        const saved = await currentPreferences()
+        // Only a change to the server's setting waits for the server. The rest are this browser's own.
+        const saved = identifyNewSongs === undefined ? { ...storedPreferences(), identifyNewSongs: serverIdentifyNewSongs } : await currentPreferences()
         preferenceListeners.forEach((listener) => listener(saved))
         return saved
       },

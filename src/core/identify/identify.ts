@@ -69,6 +69,9 @@ async function findMatches(path: string, clues: SongClues, catalogs: ArtistCatal
   return bySound.length > 0 ? bySound : byName
 }
 
+// What a run reports for an error that isn't a lookup service failing, which can come from the song itself.
+export const SONG_LOOKUP_ERROR = "Couldn't look songs up."
+
 // Where a run sends each song's matches and how far along it is.
 export interface IdentifyListener {
   onResult: (result: IdentifyResult) => void
@@ -79,8 +82,6 @@ export interface IdentifyListener {
 export function stopIdentify(): void {
   if (current) current.stopped = true
 }
-
-export const identifying = (): boolean => current !== null
 
 // Looks each song up in turn, sending its best matches as soon as they're ready.
 export async function identify(trackIds: number[], { onResult, onProgress }: IdentifyListener): Promise<void> {
@@ -100,7 +101,7 @@ export async function identify(trackIds: number[], { onResult, onProgress }: Ide
         try {
           candidates = await findMatches(track.path, { title: track.title, artist: track.artist, duration: track.duration }, catalogs)
         } catch (error) {
-          onProgress({ done, total, error: error instanceof LookupError ? error.message : "Couldn't look songs up." })
+          onProgress({ done, total, error: error instanceof LookupError ? error.message : SONG_LOOKUP_ERROR })
           return
         }
       }

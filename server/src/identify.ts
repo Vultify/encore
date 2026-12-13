@@ -1,18 +1,18 @@
-import { Channels, type Track } from '../../src/shared/api'
+import { Channels, type IdentifyResult, type Track } from '../../src/shared/api'
 import { needsIdentifying } from '../../src/shared/identify'
+import type { Reply } from '../../src/core/handlers'
 import { trackById } from '../../src/core/library/database'
-import { identify, identifying, stopIdentify } from '../../src/core/identify/identify'
+import { identify, SONG_LOOKUP_ERROR, stopIdentify } from '../../src/core/identify/identify'
 import { saveFound } from '../../src/core/identify/saved'
 import type { Events } from './events'
 
-// After a lookup fails, like with no internet, the songs still waiting are tried again this much later.
+// After a lookup service fails, like with no internet, the new songs still waiting are tried again this much later.
 const RETRY_MS = 15 * 60_000
-// What the core reports for an error that isn't about a lookup service, which can come from the song itself.
-const SONG_ERROR = "Couldn't look songs up."
-// A song that keeps failing on its own is given up on after this many tries. It can still be identified from a browser.
+// A new song that keeps failing on its own is given up on after this many tries. It can still be identified from a
+// browser.
 const MOST_SONG_TRIES = 3
 
-// The waiting songs in order, one stored row each, so finishing a song in a big batch only removes its own row.
+// The new songs waiting to be looked up, in order, one stored row each so a restart doesn't lose them.
 export interface IdentifyQueue {
   load: () => number[]
   add: (ids: number[]) => void
@@ -20,160 +20,187 @@ export interface IdentifyQueue {
   moveToBack: (id: number) => void
 }
 
-export interface AutoIdentifyOptions {
+export interface IdentifierOptions {
   events: Events
-  // The server setting, read each time so switching it on or off takes effect straight away.
+  // Whether the server looks up new songs by itself, read each time so switching it takes effect straight away.
   enabled: () => boolean
-  // Where the songs waiting to be looked up are kept, so a restart doesn't lose them.
   queue: IdentifyQueue
   retryMs?: number
 }
 
-// With "Identify new songs automatically" on, Encore Server looks up new songs missing an album or cover by itself,
-// even with no browser open. Their matches are saved for review rather than applied, and sent to any browser
-// that's open. A lookup someone starts from a browser goes first: the server's own run stops after the song it's on
-// and carries on once that lookup ends.
-export function createAutoIdentify({ events, enabled, queue, retryMs = RETRY_MS }: AutoIdentifyOptions) {
-  const waiting = new Set<number>(queue.load())
+// A lookup someone asked for from a browser.
+interface Request {
+  ids: number[]
+  reply: Reply
+  finished: (error?: unknown) => void
+}
+
+// Every song lookup on Encore Server goes through one line, worked through one at a time. Lookups asked for from a
+// browser go first. New songs, with "Identify new songs automatically" on, are looked up after them, even with no
+// browser open. Every match found is saved in the library until it's picked or skipped, so it waits for review in
+// any browser, after a reload or a restart too.
+export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }: IdentifierOptions) {
+  const requests: Request[] = []
+  const newSongs = new Set<number>(queue.load())
   const songTries = new Map<number, number>()
-  const forget = (ids: number[]): void => {
-    ids.forEach((id) => waiting.delete(id))
-    if (ids.length > 0) queue.remove(ids)
-  }
+  // What's being looked up right now, so a browser's request can cut in and Stop only ends a browser's lookup.
+  let current: 'request' | 'new songs' | null = null
+  let working = false
+  let closed = false
+  // Set while waiting out a lookup service that's down. New songs wait for it, and requests from browsers don't.
+  let retry: ReturnType<typeof setTimeout> | null = null
   // The last failure logged, so a long outage is logged once rather than on every retry.
   let lastFailure: string | null = null
-  let running: Promise<void> | null = null
-  // How many lookups from browsers are going on, which the server waits for.
-  let givingWay = 0
-  // How many browser lookups are running right now, and a count of Stop presses that came while none was, so a
-  // browser lookup stopped while it waited its turn never starts.
-  let browserRuns = 0
-  let stops = 0
-  let retry: ReturnType<typeof setTimeout> | null = null
 
-  // Songs can change while they wait, like when a browser lookup gets to them first, so each run starts with only
-  // the ones that still need it.
-  function stillNeeded(): number[] {
-    const tracks = [...waiting].flatMap((id) => trackById(id) ?? [])
-    const needed = new Set(needsIdentifying(tracks))
-    forget([...waiting].filter((id) => !needed.has(id)))
-    return [...waiting]
+  const forget = (ids: number[]): void => {
+    ids.forEach((id) => newSongs.delete(id))
+    if (ids.length > 0) queue.remove(ids)
   }
 
-  function next(): void {
-    if (running || givingWay > 0 || identifying() || !enabled()) return
-    const ids = stillNeeded()
-    if (ids.length === 0) return
-    let failure: string | null = null
-    running = identify(ids, {
-      onResult: (result) => {
-        forget([result.trackId])
-        songTries.delete(result.trackId)
-        lastFailure = null
-        try {
-          const saved = saveFound(result)
-          if (saved) events.send(Channels.identifyFound, saved)
-        } catch (error) {
-          // A song removed from the library mid-lookup can't be saved, which only matters for that song.
-          console.error('Saving a match failed:', error instanceof Error ? error.message : error)
-        }
-      },
-      onProgress: ({ error }) => {
-        if (error) failure = error
+  // Keeps a match and returns what the browser is sent. Saving can only fail for a song removed mid-lookup.
+  function keep(result: IdentifyResult): IdentifyResult | null {
+    try {
+      return saveFound(result)
+    } catch (error) {
+      console.error('Saving a match failed:', error instanceof Error ? error.message : error)
+      return null
+    }
+  }
+
+  function start(): void {
+    if (!working && !closed) void work()
+  }
+
+  async function work(): Promise<void> {
+    working = true
+    try {
+      while (!closed) {
+        const request = requests.shift()
+        if (request) await lookUp(request)
+        else if (!(await lookUpNewSongs())) break
       }
-    })
-      .catch((error: unknown) => {
-        failure = error instanceof Error ? error.message : String(error)
-      })
-      .finally(() => {
-        running = null
-        if (failure !== null) failed(ids, failure)
-        else next()
-      })
+    } finally {
+      working = false
+    }
   }
 
-  // A run stops at the first song it can't look up. That song goes to the back of the line, so it can't hold up the
-  // others, and everything is tried again later. A lookup service being down (no internet, Apple not answering, a
-  // broken AcoustID key) is waited out however long it takes. Any other error may come from the song itself, so after
-  // a few of those the song is given up on.
-  function failed(ids: number[], reason: string): void {
-    const stuck = ids.find((id) => waiting.has(id))
+  async function lookUp(request: Request): Promise<void> {
+    current = 'request'
+    try {
+      await identify(request.ids, {
+        onResult: (result) => {
+          keep(result)
+          request.reply(Channels.identifyResult, result)
+        },
+        onProgress: (progress) => request.reply(Channels.identifyProgress, progress)
+      })
+      request.finished()
+    } catch (error) {
+      request.finished(error)
+    } finally {
+      current = null
+    }
+  }
+
+  // Looks up the new songs waiting, until a browser's request cuts in. Returns whether there's more to do now.
+  async function lookUpNewSongs(): Promise<boolean> {
+    if (!enabled() || retry) return false
+    // Songs can change while they wait, like when someone identifies them from a browser first.
+    const needed = new Set(needsIdentifying([...newSongs].flatMap((id) => trackById(id) ?? [])))
+    forget([...newSongs].filter((id) => !needed.has(id)))
+    const ids = [...newSongs]
+    if (ids.length === 0) return false
+
+    let failure: string | null = null
+    current = 'new songs'
+    try {
+      await identify(ids, {
+        onResult: (result) => {
+          forget([result.trackId])
+          songTries.delete(result.trackId)
+          lastFailure = null
+          const saved = keep(result)
+          if (saved) events.send(Channels.identifyFound, saved)
+        },
+        onProgress: ({ error }) => {
+          if (error) failure = error
+        }
+      })
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error)
+    } finally {
+      current = null
+    }
+    return failure === null || failed(ids, failure)
+  }
+
+  // A run stops at the first song it can't look up, which goes to the back of the line so it can't hold up the
+  // others. A lookup service being down (no internet, Apple not answering, a broken AcoustID key) is waited out
+  // however long it takes. Any other error may come from the song itself, so the rest carry on straight away and the
+  // song is given up on after a few tries. Returns whether to carry on now.
+  function failed(ids: number[], reason: string): boolean {
+    const songError = reason === SONG_LOOKUP_ERROR
+    const stuck = ids.find((id) => newSongs.has(id))
     if (stuck !== undefined) {
-      const tries = reason === SONG_ERROR ? (songTries.get(stuck) ?? 0) + 1 : 0
+      const tries = songError ? (songTries.get(stuck) ?? 0) + 1 : 0
       if (tries >= MOST_SONG_TRIES) {
         songTries.delete(stuck)
         forget([stuck])
         console.error(`Gave up identifying song ${stuck} after ${tries} tries.`)
       } else {
         songTries.set(stuck, tries)
-        waiting.delete(stuck)
-        waiting.add(stuck)
+        newSongs.delete(stuck)
+        newSongs.add(stuck)
         queue.moveToBack(stuck)
       }
     }
+    if (songError) return true
     if (reason !== lastFailure) console.error(`Identifying new songs failed, trying again later: ${reason}`)
     lastFailure = reason
-    if (waiting.size > 0) {
-      retry ??= setTimeout(() => {
-        retry = null
-        next()
-      }, retryMs)
-    }
+    retry = setTimeout(() => {
+      retry = null
+      start()
+    }, retryMs)
+    return false
   }
 
   return {
+    // Looks songs up for a browser, ahead of the new songs. Answers once they're done, or straight away if stopped.
+    request(ids: number[], reply: Reply): Promise<void> {
+      return new Promise((resolve, reject) => {
+        requests.push({ ids, reply, finished: (error) => (error === undefined ? resolve() : reject(error)) })
+        // The new songs' run stops after the song it's on and picks up again after.
+        if (current === 'new songs') stopIdentify()
+        start()
+      })
+    },
+    // Stop from a browser ends the lookups browsers asked for. The server's own carry on.
+    stopRequests(): void {
+      requests.splice(0).forEach((request) => request.finished())
+      if (current === 'request') stopIdentify()
+    },
     // Songs just added to the library. Only ones missing an album or cover are looked up.
     add(tracks: Track[]): void {
       if (!enabled()) return
-      const ids = needsIdentifying(tracks).filter((id) => !waiting.has(id))
-      ids.forEach((id) => waiting.add(id))
+      const ids = needsIdentifying(tracks).filter((id) => !newSongs.has(id))
+      ids.forEach((id) => newSongs.add(id))
       if (ids.length > 0) queue.add(ids)
-      next()
+      start()
     },
-    // Switching the setting off drops the songs still waiting and stops after the current one.
+    // Switching the setting off drops the new songs still waiting and stops after the current one.
     turnedOff(): void {
-      forget([...waiting])
+      forget([...newSongs])
       songTries.clear()
-      if (running) stopIdentify()
+      if (current === 'new songs') stopIdentify()
     },
-    // Picks up songs a restart left waiting.
-    resume(): void {
-      next()
-    },
-    // A browser's lookup, run once the server's own has stopped. Returns nothing if Stop was pressed meanwhile.
-    async giveWay<T>(work: () => Promise<T>): Promise<T | undefined> {
-      givingWay += 1
-      const stopsBefore = stops
-      try {
-        if (running) {
-          stopIdentify()
-          await running
-        }
-        if (stops !== stopsBefore) return undefined
-        browserRuns += 1
-        try {
-          return await work()
-        } finally {
-          browserRuns -= 1
-        }
-      } finally {
-        givingWay -= 1
-        next()
-      }
-    },
-    // Stop from a browser ends the lookup running now. Only when none is running does it cancel one still waiting its
-    // turn, since that's the lookup the Stop was meant for.
-    stop(): void {
-      if (browserRuns === 0) stops += 1
-      stopIdentify()
-    },
-    // The waiting songs stay saved for the next start.
+    // Picks up new songs a restart left waiting.
+    resume: start,
+    // The new songs waiting stay saved for the next start.
     close(): void {
+      closed = true
       if (retry) clearTimeout(retry)
       retry = null
-      if (running) stopIdentify()
+      if (current) stopIdentify()
     }
   }
 }
-
-export type AutoIdentify = ReturnType<typeof createAutoIdentify>

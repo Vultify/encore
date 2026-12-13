@@ -259,10 +259,13 @@ test('with Identify new songs automatically on, the server looks up new songs by
     writeFileSync(join(dir, 'music', 'faint.mp3'), makeMp3(3, { title: 'Faint', artist: 'Linkin Park' }))
     writeFileSync(join(dir, 'music', 'papercut.mp3'), makeMp3(3, { title: 'Papercut', artist: 'Linkin Park' }))
     await client.call(Channels.scanMusicFolders)
+    // Stop in a browser only ends lookups browsers asked for, not the server's own.
+    await client.post(`/api/call/${Channels.identifyStop}`, { args: [] })
     // A lookup someone starts meanwhile goes ahead instead of being turned away, and the server carries on after.
+    // Its match is kept for review too.
     const numb = (await client.call<Track[]>(Channels.getTracks)).find((track) => track.title === 'Numb')!
     await client.call(Channels.identifyStart, [numb.id])
-    await expect.poll(async () => (await saved()).length, { timeout: 10_000 }).toBe(2)
+    await expect.poll(async () => (await saved()).length, { timeout: 10_000 }).toBe(3)
     // Nothing is applied until it's picked.
     const tracks = await client.call<Track[]>(Channels.getTracks)
     expect(tracks.every((track) => !track.identified)).toBe(true)
@@ -285,10 +288,11 @@ test('with Identify new songs automatically on, the server looks up new songs by
     const picked = await client.call<Track>(Channels.identifyApply, faint.id, faintMatch.candidates[0].id)
     expect(picked).toMatchObject({ album: 'Meteora', identified: true })
     expect(picked.artworkId).toBeTruthy()
-    expect((await saved()).map((result) => result.trackId)).toEqual([papercut.id])
+    expect((await saved()).map((result) => result.trackId).sort()).toEqual([numb.id, papercut.id].sort())
 
-    // Skipping forgets the other.
+    // Skipping forgets the others.
     await client.post(`/api/call/${Channels.identifyDismiss}`, { args: [papercut.id] })
+    await client.post(`/api/call/${Channels.identifyDismiss}`, { args: [numb.id] })
     await expect.poll(saved).toEqual([])
 
     // Switched off, new songs are left alone again.
