@@ -2,7 +2,7 @@
 
 Encore's library, streaming and song identifying, run on a NAS or homelab instead of your own computer. It shares its core with the desktop app (`src/core`).
 
-It's a work in progress. It has the HTTP API and the web app. Phone app support and the desktop app's "Connect to server" are coming next (see [ROADMAP.md](../ROADMAP.md)).
+It's a work in progress. It has the HTTP API and the web app, which phones use too. The desktop app's "Connect to server" is coming next (see [ROADMAP.md](../ROADMAP.md)).
 
 ## Running it
 
@@ -18,7 +18,9 @@ services:
     restart: unless-stopped
 ```
 
-The image runs as user 1000, so the `encore-data` folder has to be writable by that user. Mount the music folder read-only (`/path/to/music:/music:ro`) unless you want "Save to file" to write identified tags into your songs.
+The image isn't published yet. Until it is, build it from this repo with `docker build -t encore-server .` and use `image: encore-server` instead.
+
+The image runs as user 1000, so the `encore-data` folder has to be writable by that user. Making it yourself before the first `docker compose up -d` (`mkdir encore-data`) does that on most Linux systems, where the first user is 1000; if Docker makes it, it belongs to root. Mount the music folder read-only (`/path/to/music:/music:ro`) unless you want "Save to file" to write identified tags into your songs.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -29,6 +31,39 @@ The image runs as user 1000, so the `encore-data` folder has to be writable by t
 | `ENCORE_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, Nginx), so wrong passwords are counted per visitor instead of locking everyone out together. Only when the server can't be reached except through the proxy. |
 
 Open `http://<server-address>:4533` in a browser. The first person to open a new server picks its password, so set it up straight away. After that the server reads the music folder, showing its progress, and the library opens.
+
+## Listening away from home
+
+Encore doesn't open itself to the internet. To listen on mobile data or somewhere else, use [Tailscale](https://tailscale.com), a free private network between your own devices. Nothing gets port-forwarded, and only devices signed in to your Tailscale account can reach the server.
+
+1. Install Tailscale on the server's machine (not inside the Encore container) and sign in. On a NAS, use its Tailscale app or package. On Arch Linux, for example:
+   ```
+   sudo pacman -S tailscale
+   sudo systemctl enable --now tailscaled
+   sudo tailscale up
+   ```
+   `tailscale up` prints a link to sign in with.
+2. Get the server's Tailscale address, which starts with `100.`: `tailscale ip -4`.
+3. Install the Tailscale app on your phone or laptop, sign in to the same account, and turn it on.
+4. Open `http://<tailscale-address>:4533`. With MagicDNS, which is on by default, the machine's name works too: `http://<machine-name>:4533`.
+
+Tailscale encrypts everything between your devices, so plain `http://` is fine here. If you'd rather use a domain name with a reverse proxy (Caddy, Traefik, Nginx), put it on HTTPS and set `ENCORE_TRUST_PROXY=true`.
+
+Away from home, how fast songs start depends on the home internet's upload speed. A 320 kbps MP3 needs about 0.3 Mbps and CD-quality FLAC about 1 Mbps, so even a slow upload handles a few at once.
+
+## Sleeping NAS drives
+
+Many NAS boxes spin their drives down after a quiet spell to save power and noise. Waking them takes a few seconds, so the first song after a long break can take 5 to 10 seconds to start. That's the drive, not Encore.
+
+Once music is playing, Encore keeps it moving: near the end of each song it reads the start of the next one, so the drive is awake in time and the next song starts without a wait.
+
+Encore tries not to wake the drives on its own:
+
+- Songs on the server's own drives are noticed the moment they're added, with no polling.
+- The check for new songs on network shares runs hourly. If it keeps your drives from sleeping, set `ENCORE_SCAN_MINUTES` higher, or `0` and use Scan now in Settings when you add music.
+- The library, covers and sign-in details live in the data folder. Putting `/data` on an SSD or the system drive, rather than the music drives, keeps browsing from waking them.
+
+Whether the hourly check wakes a NAS's drives hasn't been measured on a real NAS yet. If you have one, I'd like to hear how it goes.
 
 ## The web app
 
