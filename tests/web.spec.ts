@@ -182,6 +182,32 @@ test('songs the server found while restarting show up once the page reconnects',
   await expect(songs).toHaveCount(3, { timeout: 15_000 })
 })
 
+test('near the end of a song, the start of the next one is read ahead, so a sleeping NAS drive wakes in time', async ({ page }) => {
+  await setUp(page)
+  const library = page.getByRole('region', { name: 'Library' })
+  await library.getByRole('tab', { name: 'Local files' }).click()
+  const songs = library.getByRole('list', { name: 'Local files' }).getByRole('listitem')
+  await expect(songs).toHaveCount(2)
+  const first = (await songs.first().textContent())!.includes('Faint') ? 'Faint' : 'Numb'
+  const second = first === 'Faint' ? 'Numb' : 'Faint'
+
+  const playing = page.waitForRequest((request) => request.url().includes('/media/track/'))
+  // The songs are 4 seconds long, well inside the read-ahead window, so the read starts as soon as the first plays.
+  const readAhead = page.waitForResponse((response) => response.request().headers().range === 'bytes=0-262143')
+  await songs.filter({ hasText: first }).dblclick()
+  const playingUrl = (await playing).url()
+  const ahead = await readAhead
+
+  // It's the next song, not the one playing, and it's read while the first song is still on.
+  expect(ahead.url()).toContain('/media/track/')
+  expect(ahead.url()).not.toBe(playingUrl)
+  expect(ahead.status()).toBe(206)
+  const dock = page.getByRole('region', { name: 'Player' })
+  await expect(dock).toContainText(first)
+  // Then the next song plays as usual.
+  await expect(dock).toContainText(second, { timeout: 10_000 })
+})
+
 test('Scan now in Settings reads the music folder on the spot', async ({ page }) => {
   await setUp(page)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
