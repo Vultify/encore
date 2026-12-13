@@ -42,6 +42,7 @@ interface Request {
 export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }: IdentifierOptions) {
   const requests: Request[] = []
   const newSongs = new Set<number>(queue.load())
+  // Failed tries per song, kept in memory only, so a restart gives a failing song a few more tries.
   const songTries = new Map<number, number>()
   // What's being looked up right now, so a browser's request can cut in and Stop only ends a browser's lookup.
   let current: 'request' | 'new songs' | null = null
@@ -77,7 +78,8 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
       while (!closed) {
         const request = requests.shift()
         if (request) await lookUp(request)
-        else if (!(await lookUpNewSongs())) break
+        // A browser's request that came in while the last new song was failing still goes ahead now.
+        else if (!(await lookUpNewSongs()) && requests.length === 0) break
       }
     } finally {
       working = false
@@ -90,7 +92,7 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
       await identify(request.ids, {
         onResult: (result) => {
           // A new song looked up for a browser doesn't need looking up again.
-          forget([result.trackId])
+          if (newSongs.has(result.trackId)) forget([result.trackId])
           songTries.delete(result.trackId)
           keep(result)
           request.reply(Channels.identifyResult, result)
@@ -159,6 +161,8 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
       }
     }
     if (songError) return true
+    // Switched off while the run was finishing, so there's nothing to wait for.
+    if (!enabled()) return false
     if (reason !== lastFailure) console.error(`Identifying new songs failed, trying again later: ${reason}`)
     lastFailure = reason
     retry = setTimeout(() => {
@@ -171,6 +175,8 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
   return {
     // Looks songs up for a browser, ahead of the new songs. Answers once they're done, or straight away if stopped.
     request(ids: number[], reply: Reply): Promise<void> {
+      // Shutting down, so it's answered as stopped.
+      if (closed) return Promise.resolve()
       return new Promise((resolve, reject) => {
         requests.push({ ids, reply, finished: (error) => (error === undefined ? resolve() : reject(error)) })
         // The new songs' run stops after the song it's on and picks up again after.

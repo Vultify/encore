@@ -127,12 +127,11 @@ class IdentifyStore {
     return api().onFound((result) => this.addSaved(result))
   }
 
-  // A song already waiting for review keeps the match it has.
+  // A song already in this review keeps what it has, whether it's still waiting or was picked or skipped here, even
+  // if the server didn't hear about the skip.
   private addSaved(result: IdentifyResult): void {
-    if (this.state.items.some((item) => item.trackId === result.trackId && item.decision === 'pending')) return
-    this.update({
-      items: [...this.state.items.filter((item) => item.trackId !== result.trackId), { ...result, decision: 'pending' }]
-    })
+    if (this.state.items.some((item) => item.trackId === result.trackId)) return
+    this.update({ items: [...this.state.items, { ...result, decision: 'pending' }] })
   }
 
   // Clears a finished review so the next one starts fresh.
