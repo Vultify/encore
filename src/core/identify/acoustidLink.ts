@@ -1,6 +1,6 @@
 import { SOUND_KEY, type SoundConnection } from '../../shared/api'
 import { coreHost } from '../host'
-import { ACOUSTID_API, APP_KEY } from './acoustidKeys'
+import { ACOUSTID_API, APP_KEY, waitTurn } from './acoustidKeys'
 
 // Connecting Encore to someone's AcoustID account, which identify by sound needs from 1 January 2027. Encore asks
 // AcoustID for a key and a short code, the person approves the code at acoustid.org, and the key starts working.
@@ -16,6 +16,7 @@ let waiting: { key: string; code: string; url: string; expires: number } | null 
 
 async function ask(method: string, params: Record<string, string>): Promise<Record<string, unknown> | null> {
   const body = new URLSearchParams({ client: APP_KEY, format: 'json', ...params })
+  await waitTurn()
   const response = await coreHost()
     .fetch(`${ACOUSTID_API}${method}`, { method: 'POST', body })
     .catch(() => null)
@@ -36,6 +37,7 @@ const off = (reason?: Extract<SoundConnection, { state: 'off' }>['reason']): Sou
   reason ? { state: 'off', reason } : { state: 'off' }
 
 export async function connectSound(): Promise<SoundConnection> {
+  if (!coreHost().canKeepSoundKey()) return off('unsafe')
   const answer = await ask('user/request_link', { device: coreHost().deviceName.slice(0, DEVICE_NAME_MAX) })
   const user = answer?.user as { apikey?: unknown; link?: { code?: unknown; url?: unknown; expires?: unknown } } | undefined
   const { apikey: key, link } = user ?? {}

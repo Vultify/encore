@@ -3,7 +3,7 @@ import { app, nativeImage, net } from 'electron'
 import fpcalcWindows from '../../resources/bin/win/fpcalc.exe?asset&asarUnpack'
 import fpcalcLinux from '../../resources/bin/linux/fpcalc?asset&asarUnpack'
 import { setCoreHost, type CoverImage } from '../core/host'
-import { saveSoundKey, soundKey } from './settings'
+import { canLockAway, saveSoundKey, soundKey } from './settings'
 
 // The person's own AcoustID key comes from connecting in Settings. Tests can hand one in instead, and while developing
 // it can come from .env. Built apps never carry one, since it belongs to a person.
@@ -32,6 +32,7 @@ export function startCore(): void {
     openImage,
     soundKey: () => soundKey() ?? (FALLBACK_KEY || null),
     soundKeyFromConnecting: () => soundKey() !== null,
+    canKeepSoundKey: canLockAway,
     saveSoundKey,
     // AcoustID shows this when the person approves connecting, so they can tell which computer asked.
     deviceName: hostname() || 'Encore',

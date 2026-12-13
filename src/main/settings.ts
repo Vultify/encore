@@ -165,7 +165,7 @@ function unlockSoundKey(): string | null {
 }
 
 // Without a keyring, Linux falls back to a password built into Electron that anyone could use, which is no lock at all.
-const canLockAway = (): boolean =>
+export const canLockAway = (): boolean =>
   safeStorage.isEncryptionAvailable() &&
   !(isLinux && ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend()))
 

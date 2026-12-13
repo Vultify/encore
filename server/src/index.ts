@@ -36,6 +36,7 @@ setCoreHost({
   // From connecting to AcoustID in the web app's Settings, kept in server.db.
   soundKey: settings.soundKey,
   soundKeyFromConnecting: () => true,
+  canKeepSoundKey: () => true,
   saveSoundKey: settings.saveSoundKey,
   deviceName: 'Encore Server',
   fpcalcPath: config.fpcalcPath

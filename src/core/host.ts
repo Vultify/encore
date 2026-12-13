@@ -23,6 +23,8 @@ export interface CoreHost {
   soundKey: () => string | null
   // Whether the key came from connecting, which AcoustID can be asked about, rather than one handed in for testing.
   soundKeyFromConnecting: () => boolean
+  // Whether a key could be kept safely right now, checked before connecting so nobody approves a key for nothing.
+  canKeepSoundKey: () => boolean
   // Keeps the key, or forgets it with null. False when it can't be kept safely.
   saveSoundKey: (key: string | null) => boolean
   // What AcoustID shows the person when they approve connecting, like the computer's name.

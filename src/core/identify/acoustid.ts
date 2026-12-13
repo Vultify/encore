@@ -3,14 +3,12 @@ import { promisify } from 'node:util'
 import { LookupError, remember, type FoundCandidate } from './candidates'
 import { candidatesFromAcoustId, type AcoustIdAnswer } from './soundMatch'
 import { coreHost } from '../host'
-import { ACOUSTID_LOOKUP_URL, APP_KEY } from './acoustidKeys'
+import { ACOUSTID_LOOKUP_URL, APP_KEY, waitTurn } from './acoustidKeys'
 
 const run = promisify(execFile)
 
 // Tests point this at a stand-in so they never depend on the Cover Art Archive.
 const COVER_ART_URL = process.env.ENCORE_COVERART_URL ?? 'https://coverartarchive.org'
-// AcoustID allows three lookups a second.
-const REQUEST_GAP_MS = 400
 // Two minutes of a song is plenty to recognize it, and keeps fingerprinting quick.
 const LISTEN_SECONDS = 120
 const FINGERPRINT_TIMEOUT_MS = 30_000
@@ -18,13 +16,6 @@ const FINGERPRINT_TIMEOUT_MS = 30_000
 const INVALID_APP_KEY = 4
 const INVALID_USER_KEY = 6
 const USER_KEY_REQUIRED = 21
-
-let lastRequest = 0
-async function waitTurn(): Promise<void> {
-  const wait = lastRequest + REQUEST_GAP_MS - Date.now()
-  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
-  lastRequest = Date.now()
-}
 
 // Listens to the song with Chromaprint and returns its fingerprint. Nothing leaves the computer here.
 async function fingerprint(path: string): Promise<{ duration: number; fingerprint: string } | null> {
