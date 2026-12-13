@@ -7,14 +7,13 @@ import type { Events } from './events'
 
 // After a lookup fails, like with no internet, the songs still waiting are tried again this much later.
 const RETRY_MS = 15 * 60_000
-// A song whose lookup fails this many times in a row is given up on, so it can't hold up the songs after it. It can
-// still be identified from a browser.
-const MOST_TRIES = 3
 
 export interface AutoIdentifyOptions {
   events: Events
   // The server setting, read each time so switching it on or off takes effect straight away.
   enabled: () => boolean
+  // Where the songs waiting to be looked up are kept, so a restart doesn't lose them.
+  queue: { load: () => number[]; save: (ids: number[]) => void }
   retryMs?: number
 }
 
@@ -22,9 +21,11 @@ export interface AutoIdentifyOptions {
 // even with no browser open. Their matches are saved for review rather than applied, and sent to any browser
 // that's open. A lookup someone starts from a browser goes first: the server's own run stops after the song it's on
 // and carries on once that lookup ends.
-export function createAutoIdentify({ events, enabled, retryMs = RETRY_MS }: AutoIdentifyOptions) {
-  const waiting = new Set<number>()
-  const failures = new Map<number, number>()
+export function createAutoIdentify({ events, enabled, queue, retryMs = RETRY_MS }: AutoIdentifyOptions) {
+  const waiting = new Set<number>(queue.load())
+  const remember = (): void => queue.save([...waiting])
+  // The last failure logged, so a long outage is logged once rather than on every retry.
+  let lastFailure: string | null = null
   let running: Promise<void> | null = null
   // How many lookups from browsers are going on, which the server waits for.
   let givingWay = 0
@@ -39,6 +40,7 @@ export function createAutoIdentify({ events, enabled, retryMs = RETRY_MS }: Auto
     const needed = needsIdentifying(tracks)
     waiting.clear()
     needed.forEach((id) => waiting.add(id))
+    remember()
     return needed
   }
 
@@ -50,7 +52,8 @@ export function createAutoIdentify({ events, enabled, retryMs = RETRY_MS }: Auto
     running = identify(ids, {
       onResult: (result) => {
         waiting.delete(result.trackId)
-        failures.delete(result.trackId)
+        remember()
+        lastFailure = null
         try {
           const saved = saveFound(result)
           if (saved) events.send(Channels.identifyFound, saved)
@@ -73,19 +76,18 @@ export function createAutoIdentify({ events, enabled, retryMs = RETRY_MS }: Auto
       })
   }
 
-  // A run stops at the first song it can't look up. That song goes to the back of the line, or is given up on after
-  // a few tries, and the rest are tried again later.
+  // A run stops at the first song it can't look up. Every lookup error is about the service rather than the song (no
+  // internet, Apple not answering, a broken AcoustID key), so nothing is given up on. That song goes to the back of
+  // the line, so one that needs a broken service doesn't hold up the others, and everything is tried again later.
   function failed(ids: number[], reason: string): void {
     const stuck = ids.find((id) => waiting.has(id))
     if (stuck !== undefined) {
-      const tries = (failures.get(stuck) ?? 0) + 1
       waiting.delete(stuck)
-      if (tries < MOST_TRIES) {
-        failures.set(stuck, tries)
-        waiting.add(stuck)
-      } else failures.delete(stuck)
-      console.error(`Identifying new songs failed${tries >= MOST_TRIES ? ', giving up on one song' : ''}: ${reason}`)
+      waiting.add(stuck)
+      remember()
     }
+    if (reason !== lastFailure) console.error(`Identifying new songs failed, trying again later: ${reason}`)
+    lastFailure = reason
     if (waiting.size > 0) {
       retry ??= setTimeout(() => {
         retry = null
@@ -99,13 +101,18 @@ export function createAutoIdentify({ events, enabled, retryMs = RETRY_MS }: Auto
     add(tracks: Track[]): void {
       if (!enabled()) return
       needsIdentifying(tracks).forEach((id) => waiting.add(id))
+      remember()
       next()
     },
     // Switching the setting off drops the songs still waiting and stops after the current one.
     turnedOff(): void {
       waiting.clear()
-      failures.clear()
+      remember()
       if (running) stopIdentify()
+    },
+    // Picks up songs a restart left waiting.
+    resume(): void {
+      next()
     },
     // A browser's lookup, run once the server's own has stopped. Returns nothing if Stop was pressed meanwhile.
     async giveWay<T>(work: () => Promise<T>): Promise<T | undefined> {
@@ -128,10 +135,10 @@ export function createAutoIdentify({ events, enabled, retryMs = RETRY_MS }: Auto
       stops += 1
       stopIdentify()
     },
+    // The waiting songs stay saved for the next start.
     close(): void {
       if (retry) clearTimeout(retry)
       retry = null
-      waiting.clear()
       if (running) stopIdentify()
     }
   }

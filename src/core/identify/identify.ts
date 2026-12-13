@@ -2,7 +2,7 @@ import { CANDIDATE_ID, type IdentifyProgress, type IdentifyResult, type Track } 
 import { saveMatch, trackById } from '../library/database'
 import { saveArtwork } from '../library/artwork'
 import { fetchImage, forInterface, foundCandidate, LookupError, type FoundCandidate } from './candidates'
-import { dropSaved, savedCandidate } from './saved'
+import { dropSaved, savedCandidate, savedCandidateById } from './saved'
 import { artistSongs, findArtistId, searchSongs } from './itunes'
 import { matchBySound } from './acoustid'
 import { creditedArtists, needsDeeperLook, preferLocalSpelling, rankCandidates, sameArtist, searchTerm, sharedWithOthers, type SongClues } from './match'
@@ -146,7 +146,7 @@ export async function applyMatch(trackId: number, candidateId: string): Promise<
 // Serves encore-art://preview/<candidate id>: a match's cover, fetched here so the page never loads outside images.
 export async function servePreview(request: Request): Promise<Response> {
   const id = new URL(request.url).pathname.slice(1)
-  const candidate = CANDIDATE_ID.test(id) ? foundCandidate(id) : undefined
+  const candidate = CANDIDATE_ID.test(id) ? (foundCandidate(id) ?? savedCandidateById(id)) : undefined
   const image = candidate?.thumbnailUrl ? await fetchImage(candidate.thumbnailUrl) : null
   if (!image) return new Response(null, { status: 404 })
   return new Response(image.data, { headers: { 'Content-Type': image.type, 'Cache-Control': 'max-age=86400' } })

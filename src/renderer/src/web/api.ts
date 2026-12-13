@@ -12,7 +12,7 @@ import {
   type Preferences
 } from '@shared/api'
 import { DEFAULT_EQUALIZER, isEqualizerSettings } from '@shared/equalizer'
-import { call, listen, post } from './client'
+import { call, listen, onReconnect, post } from './client'
 
 // The web app's stand-in for the desktop app's preload script. The library, playlists, listening history and
 // identify go to Encore Server, the same messages the desktop app sends over IPC. Preferences and where listening
@@ -87,10 +87,13 @@ function storedPlayer(): PlayerPreferences {
 
 const preferenceListeners = new Set<(preferences: Preferences) => void>()
 
-// This browser's preferences with the server's own setting. If the server can't be asked, the switch shows off.
+// The server's setting as last heard, kept when the server can't be asked so a dropped request doesn't flip the switch.
+let serverIdentifyNewSongs = DEFAULT_PREFERENCES.identifyNewSongs
+
+// This browser's preferences with the server's own setting.
 async function currentPreferences(): Promise<Preferences> {
-  const identifyNewSongs = await call<boolean>(Channels.serverIdentifyNewSongs).catch(() => false)
-  return { ...storedPreferences(), identifyNewSongs }
+  serverIdentifyNewSongs = await call<boolean>(Channels.serverIdentifyNewSongs).catch(() => serverIdentifyNewSongs)
+  return { ...storedPreferences(), identifyNewSongs: serverIdentifyNewSongs }
 }
 
 const nothing = (): void => {}
@@ -166,12 +169,16 @@ export function createWebApi(): EncoreApi {
       onChange: (listener) => {
         preferenceListeners.add(listener)
         // The server says when Identify new songs automatically is changed from another browser.
-        const stopListening = listen<boolean>(Channels.serverIdentifyNewSongs, (identifyNewSongs) =>
+        const stopListening = listen<boolean>(Channels.serverIdentifyNewSongs, (identifyNewSongs) => {
+          serverIdentifyNewSongs = identifyNewSongs
           listener({ ...storedPreferences(), identifyNewSongs })
-        )
+        })
+        // A change made while the connection was down was missed, so the server is asked again.
+        const stopResyncing = onReconnect(() => void currentPreferences().then(listener))
         return () => {
           preferenceListeners.delete(listener)
           stopListening()
+          stopResyncing()
         }
       },
       update: async ({ identifyNewSongs, ...changes }) => {

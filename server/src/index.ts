@@ -34,7 +34,7 @@ openLibrary()
 const auth = openAuth(config.dataDir)
 const settings = openSettings(config.dataDir)
 const events = createEvents()
-const autoIdentify = createAutoIdentify({ events, enabled: settings.identifyNewSongs })
+const autoIdentify = createAutoIdentify({ events, enabled: settings.identifyNewSongs, queue: settings.identifyQueue })
 
 // Songs added to the music folder while the server runs show up without a rescan, as long as the folder is on the
 // server's own drives. A network share or Docker Desktop doesn't pass changes on, so the folder is also read again
@@ -70,7 +70,9 @@ handlers[Channels.setServerIdentifyNewSongs] = ([on]) => {
   return on
 }
 
-// Every start catches up on what changed while the server was off. The first one reads the whole music folder.
+// Every start catches up on what changed while the server was off. The first one reads the whole music folder. Songs
+// a restart left waiting to be identified carry on too.
+autoIdentify.resume()
 scanner.scan().then(
   (result) => console.log(`Scanned ${config.musicDir}: ${result.found} songs, ${result.added.length} new`),
   (error: unknown) => console.error('Scanning the music folder failed:', error instanceof Error ? error.message : error)

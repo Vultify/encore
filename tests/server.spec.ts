@@ -279,6 +279,9 @@ test('with Identify new songs automatically on, the server looks up new songs by
     await server.stop()
     server = await startServer(dir, port, settings)
     expect(await client.call<boolean>(Channels.serverIdentifyNewSongs)).toBe(true)
+    // Covers on the review page still show, for matches the list hasn't been read for yet.
+    const papercutMatch = (await saved()).find((result) => result.trackId === papercut.id)!
+    expect((await client.send(`/art/preview/${papercutMatch.candidates[0].id}`)).status).toBe(200)
     const picked = await client.call<Track>(Channels.identifyApply, faint.id, faintMatch.candidates[0].id)
     expect(picked).toMatchObject({ album: 'Meteora', identified: true })
     expect(picked.artworkId).toBeTruthy()
@@ -295,6 +298,36 @@ test('with Identify new songs automatically on, the server looks up new songs by
     await client.call(Channels.scanMusicFolders)
     expect(await saved()).toEqual([])
     expect(lookup.terms).toHaveLength(searches)
+  } finally {
+    await server.stop()
+    await lookup.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('new songs the server could not look up while offline are looked up after a restart', async () => {
+  const lookup = await startLookupServer({
+    numb: [{ trackId: 2, trackName: 'Numb', artistName: 'LINKIN PARK', collectionName: 'Meteora', trackNumber: 13, releaseDate: '2003-03-25T08:00:00Z', trackTimeMillis: 3000 }]
+  })
+  const dir = mkdtempSync(join(tmpdir(), 'encore-server-'))
+  mkdirSync(join(dir, 'music'), { recursive: true })
+  // Nothing answers on port 9, like having no internet.
+  let server = await startServer(dir, undefined, { ENCORE_LOOKUP_URL: 'http://127.0.0.1:9/search', ENCORE_LOOKUP_GAP_MS: '0' })
+  try {
+    const client = browser(server.url)
+    await client.post('/api/setup', { password: PASSWORD })
+    await waitForScan(client)
+    await client.call(Channels.setServerIdentifyNewSongs, true)
+    writeFileSync(join(dir, 'music', 'numb.mp3'), makeMp3(3, { title: 'Numb', artist: 'Linkin Park' }))
+    await client.call(Channels.scanMusicFolders)
+    const saved = (): Promise<IdentifyResult[]> => client.call<IdentifyResult[]>(Channels.identifySaved)
+    expect(await saved()).toEqual([])
+
+    // Back online after a restart, the song is still waiting, though the music folder has nothing new.
+    const port = Number(new URL(server.url).port)
+    await server.stop()
+    server = await startServer(dir, port, { ENCORE_LOOKUP_URL: lookup.url, ENCORE_LOOKUP_GAP_MS: '0' })
+    await expect.poll(async () => (await saved()).length, { timeout: 10_000 }).toBe(1)
   } finally {
     await server.stop()
     await lookup.close()

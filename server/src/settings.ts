@@ -7,6 +7,8 @@ import { DatabaseSync } from 'node:sqlite'
 export interface ServerSettings {
   identifyNewSongs: () => boolean
   setIdentifyNewSongs: (on: boolean) => void
+  // Songs the server still has to look up by itself.
+  identifyQueue: { load: () => number[]; save: (ids: number[]) => void }
   close: () => void
 }
 
@@ -24,6 +26,17 @@ export function openSettings(dataDir: string): ServerSettings {
     // Off until it's switched on, like the desktop app's setting.
     identifyNewSongs: () => read('identifyNewSongs') === 'true',
     setIdentifyNewSongs: (on) => write('identifyNewSongs', String(on)),
+    identifyQueue: {
+      load: () => {
+        try {
+          const ids: unknown = JSON.parse(read('identifyQueue') ?? '[]')
+          return Array.isArray(ids) ? ids.filter((id): id is number => Number.isInteger(id) && id > 0) : []
+        } catch {
+          return []
+        }
+      },
+      save: (ids) => write('identifyQueue', JSON.stringify(ids))
+    },
     close: () => db.close()
   }
 }
