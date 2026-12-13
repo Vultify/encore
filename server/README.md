@@ -36,7 +36,7 @@ The same interface as the desktop app, in any browser. A few things only the des
 
 Each browser keeps its own look, volume, equalizer and queue. The library, playlists, listening history and identified songs live on the server and are shared by every device.
 
-It's laid out for a computer screen. A layout for phones comes later. Until then, phone apps that speak Subsonic are the way to listen on a phone, once the server supports them.
+On a phone it switches to a phone layout: tap a song to play it, and tap ⋯ for its menu. Adding the page to your home screen uses Encore's logo.
 
 Forgot the password? Stop the server, delete `server.db` from the data folder, and start it again. Your library stays, and the next visit picks a new password.
 
