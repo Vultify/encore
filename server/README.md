@@ -41,7 +41,7 @@ With "Identify new songs automatically" on in Settings, the server looks up new 
 
 On a phone it switches to a phone layout: tap a song to play it, and tap ⋯ for its menu. Adding the page to your home screen uses Encore's logo.
 
-Forgot the password? Stop the server, delete `server.db` from the data folder, and start it again. Your library stays, and the next visit picks a new password.
+Forgot the password? Stop the server, delete `server.db` from the data folder, and start it again. Your library stays, and the next visit picks a new password. "Identify new songs automatically" is also kept in `server.db`, so it goes back to off, and any new songs still waiting to be looked up are dropped.
 
 ## The API
 

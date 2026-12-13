@@ -137,7 +137,8 @@ class IdentifyStore {
 
   // Clears a finished review so the next one starts fresh.
   reset(): void {
-    if (!this.state.running) this.update({ done: 0, total: 0, items: [] })
+    // Matches that arrived meanwhile, like one the server just found, still wait for review.
+    if (!this.state.running) this.update({ done: 0, total: 0, items: this.state.items.filter((item) => item.decision === 'pending') })
   }
 
   private decide(trackId: number, decision: ReviewItem['decision']): void {
@@ -147,8 +148,10 @@ class IdentifyStore {
   private listen(): void {
     if (this.listening) return
     this.listening = true
+    // A song already waiting for review, like one the server found by itself, is listed once.
     api().onResult(({ trackId, candidates }) => {
-      this.update({ items: [...this.state.items, { trackId, candidates, decision: 'pending' }] })
+      const others = this.state.items.filter((item) => !(item.trackId === trackId && item.decision === 'pending'))
+      this.update({ items: [...others, { trackId, candidates, decision: 'pending' }] })
     })
     api().onProgress(({ done, error }) => {
       this.update({ done: this.batchStart + done, total: this.runTotal })
