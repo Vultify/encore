@@ -53,7 +53,9 @@ export async function connectSound(): Promise<SoundConnection> {
 export async function soundConnection(): Promise<SoundConnection> {
   if (waiting) {
     const request = waiting
-    const state = Date.now() > request.expires ? 'expired' : await keyState(request.key)
+    // Asked even after the code's time is up, since it may have been approved while nobody was checking.
+    const answer = await keyState(request.key)
+    const state = answer === 'approved' || Date.now() <= request.expires ? answer : 'expired'
     // Another request may have started while this one was being checked.
     if (waiting !== request) return soundConnection()
     if (state === 'approved') {
@@ -70,7 +72,7 @@ export async function soundConnection(): Promise<SoundConnection> {
   // A key handed in for testing never came from connecting, so there's nothing to ask AcoustID about.
   if (!coreHost().soundKeyFromConnecting()) return { state: 'connected' }
   const state = await keyState(key)
-  if (state === null || state === 'approved') return { state: 'connected' }
+  if (state === null || state === 'approved' || state === 'pending') return { state: 'connected' }
   // Connected again while this was being checked, so the new key stays.
   if (coreHost().soundKey() !== key) return soundConnection()
   coreHost().saveSoundKey(null)
