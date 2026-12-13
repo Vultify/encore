@@ -31,8 +31,11 @@ interface Settings {
   window?: WindowState
   player?: PlayerPreferences
   preferences?: Partial<Preferences>
-  // Kept apart from the preferences, which every window is sent.
-  soundKey?: SavedKey
+  // The person's own AcoustID key, from connecting Encore to their account. Kept apart from the preferences, which
+  // every window is sent.
+  acoustidKey?: SavedKey
+  // Before connecting, people pasted an application key here. It can't stand in for their own key, so it's dropped.
+  soundKey?: unknown
 }
 
 // Encrypted by Windows for this account, or by the desktop's keyring on Linux, so the key can't be read by copying the
@@ -58,6 +61,10 @@ export function loadSettings(): void {
     settings = JSON.parse(readFileSync(settingsPath(), 'utf8')) as Settings
   } catch {
     settings = {}
+  }
+  if (settings.soundKey !== undefined) {
+    delete settings.soundKey
+    saveSoon()
   }
 }
 
@@ -146,7 +153,7 @@ export function soundKey(): string | null {
 }
 
 function unlockSoundKey(): string | null {
-  const saved = settings.soundKey
+  const saved = settings.acoustidKey
   if (!saved || typeof saved.value !== 'string') return null
   try {
     const key = safeStorage.decryptString(Buffer.from(saved.value, 'base64'))
@@ -165,10 +172,10 @@ const canLockAway = (): boolean =>
 // Returns false when the system can't encrypt it, rather than leaving the key readable in the settings file.
 export function saveSoundKey(key: string | null): boolean {
   if (key === null) {
-    delete settings.soundKey
+    delete settings.acoustidKey
   } else {
     if (!canLockAway()) return false
-    settings.soundKey = { value: safeStorage.encryptString(key).toString('base64') }
+    settings.acoustidKey = { value: safeStorage.encryptString(key).toString('base64') }
   }
   unlockedKey = { key }
   saveSoon()

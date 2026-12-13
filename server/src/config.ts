@@ -29,8 +29,6 @@ export const config = {
   // How often the music folder is read again for songs the folder watcher can't see, like ones copied onto a network
   // share or into Docker Desktop. Hourly, to wake a NAS's sleeping drives as little as possible.
   scanMinutes: scanMinutes(process.env.ENCORE_SCAN_MINUTES),
-  // A free key from acoustid.org turns on identifying songs by their sound.
-  acoustidKey: process.env.ENCORE_ACOUSTID_KEY || null,
   // Set to true when a reverse proxy sits in front of the server, so password tries are counted per visitor rather
   // than all together under the proxy's address. Only safe when the server can't be reached except through the proxy.
   trustProxy: process.env.ENCORE_TRUST_PROXY === 'true',

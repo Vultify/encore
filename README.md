@@ -46,9 +46,9 @@ It needs FUSE 3, which almost every current distro already has. An AUR package i
 
 ### Identifying songs by their sound
 
-This is optional. Get a free key from [AcoustID](https://acoustid.org/new-application) and paste it under Music in Settings. Without one, everything else still works.
+This is optional, and needs a free [AcoustID](https://acoustid.org) account. Click Connect to AcoustID under Music in Settings, then approve the code it shows at acoustid.org. Encore connects as soon as you do. Without it, everything else still works.
 
-On Linux, Encore locks the key away in your keyring (GNOME Keyring, KWallet, or anything else that speaks the Secret Service), so it needs one running to save it. Omarchy has GNOME Keyring already.
+On Linux, Encore locks the connection away in your keyring (GNOME Keyring, KWallet, or anything else that speaks the Secret Service), so it needs one running to keep it. Omarchy has GNOME Keyring already.
 
 ### The mini player shortcut on Linux
 
@@ -75,7 +75,7 @@ npm run dev
 
 - `npm test` checks the types, builds the app and Encore Server, and runs the app tests. The web app tests need Playwright's Chromium once: `npx playwright install chromium`.
 - `npm run dist` builds the Windows installer into `dist`, and `npm run dist:linux` builds the AppImage. Each one needs to be built on its own system.
-- To try identifying by sound while developing, copy `.env.example` to `.env` and add your AcoustID key there, or save one in Settings.
+- To try identifying by sound while developing, connect in Settings, or copy `.env.example` to `.env` and add your own AcoustID key (from acoustid.org/api-key) there.
 
 ### Releasing a new version
 

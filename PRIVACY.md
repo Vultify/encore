@@ -17,7 +17,7 @@ Encore only changes your song files when you ask it to, with Save tags to file.
 Encore only connects to the internet in these cases:
 
 - **Identifying songs.** When you identify a song, Encore searches Apple's iTunes catalog (itunes.apple.com) with the song's artist and title, and loads the cover art Apple returns. If you turn on Identify new songs automatically, this happens on its own for new songs that are missing an album or cover.
-- **Identifying songs by their sound.** If you turn this on with your own free AcoustID key, Encore makes a fingerprint of the song on your computer and sends only that fingerprint and the song's length to AcoustID (acoustid.org). The audio itself never leaves your computer. Cover art for these matches comes from the Cover Art Archive (coverartarchive.org).
+- **Identifying songs by their sound.** If you turn this on by connecting Encore to your free AcoustID account, Encore makes a fingerprint of the song on your computer and sends only that fingerprint and the song's length to AcoustID (acoustid.org). The audio itself never leaves your computer. Cover art for these matches comes from the Cover Art Archive (coverartarchive.org).
 - **Checking for updates.** Encore asks GitHub (github.com) whether a newer version is out, and downloads it if you choose to update.
 
 These services have their own privacy policies:
@@ -26,7 +26,7 @@ These services have their own privacy policies:
 - [Cover Art Archive, run by the MetaBrainz Foundation](https://metabrainz.org/privacy)
 - [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
 
-AcoustID doesn't publish a privacy policy. Encore sends it only a song's fingerprint and length, plus your AcoustID key.
+AcoustID doesn't publish a privacy policy. Encore sends it only a song's fingerprint and length, plus Encore's own key and the key from connecting your account. When you connect, it also sends your computer's name, which AcoustID shows you so you know which device is asking.
 
 Like any website you visit, these services can see your IP address when Encore connects to them.
 

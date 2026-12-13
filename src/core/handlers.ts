@@ -15,6 +15,7 @@ import { accentForArtwork } from './library/accent'
 import { listeningStats, startListen, updateListen } from './library/history'
 import { applyMatch, identify, stopIdentify } from './identify/identify'
 import { dropSaved, savedResults } from './identify/saved'
+import { connectSound, disconnectSound, soundConnection } from './identify/acoustidLink'
 import { isId, isIdList, isOneOf, isText, MAX_KEY } from './validate'
 
 // The messages the interface sends about the library, playlists and identifying, answered the same way whether they
@@ -100,6 +101,9 @@ export function coreHandlers({ musicFolders }: HandlerOptions): Record<string, H
       isId(trackId) && typeof candidateId === 'string' && CANDIDATE_ID.test(candidateId) ? applyMatch(trackId, candidateId) : null,
     [Channels.identifyRestore]: ([trackId]) => (isId(trackId) ? clearMatch(trackId) : null),
     [Channels.identifySaved]: () => savedResults(),
+    [Channels.soundConnection]: () => soundConnection(),
+    [Channels.connectSound]: () => connectSound(),
+    [Channels.disconnectSound]: () => disconnectSound(),
     [Channels.identifyDismiss]: ([trackId]) => {
       if (isId(trackId)) dropSaved(trackId)
     }
