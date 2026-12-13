@@ -89,6 +89,9 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
     try {
       await identify(request.ids, {
         onResult: (result) => {
+          // A new song looked up for a browser doesn't need looking up again.
+          forget([result.trackId])
+          songTries.delete(result.trackId)
           keep(result)
           request.reply(Channels.identifyResult, result)
         },
@@ -142,7 +145,8 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
     const songError = reason === SONG_LOOKUP_ERROR
     const stuck = ids.find((id) => newSongs.has(id))
     if (stuck !== undefined) {
-      const tries = songError ? (songTries.get(stuck) ?? 0) + 1 : 0
+      // An outage isn't the song's fault, so it doesn't count toward giving up, or wipe out tries that did.
+      const tries = (songTries.get(stuck) ?? 0) + (songError ? 1 : 0)
       if (tries >= MOST_SONG_TRIES) {
         songTries.delete(stuck)
         forget([stuck])
@@ -191,6 +195,10 @@ export function createIdentifier({ events, enabled, queue, retryMs = RETRY_MS }:
     turnedOff(): void {
       forget([...newSongs])
       songTries.clear()
+      // A wait for an outage starts over too, so songs added once it's back on aren't held up by an old one.
+      if (retry) clearTimeout(retry)
+      retry = null
+      lastFailure = null
       if (current === 'new songs') stopIdentify()
     },
     // Picks up new songs a restart left waiting.

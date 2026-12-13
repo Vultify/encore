@@ -105,7 +105,7 @@ export async function identify(trackIds: number[], { onResult, onProgress }: Ide
           return
         }
       }
-      if (run.stopped) break
+      // A song already looked up when the run was stopped still sends its matches, rather than wasting the lookup.
       done += 1
       onResult({ trackId, candidates: candidates.map(forInterface) })
       onProgress({ done, total })

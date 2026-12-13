@@ -21,7 +21,11 @@ const looksLikeCandidate = (value: unknown): value is FoundCandidate => {
 // Keeps a song's matches, as long as Encore found them itself. Returns what the interface is sent.
 export function saveFound(result: IdentifyResult): IdentifyResult | null {
   const candidates = result.candidates.flatMap((candidate) => foundCandidate(candidate.id) ?? [])
-  if (candidates.length === 0) return null
+  // Nothing found this time replaces whatever was found before.
+  if (candidates.length === 0) {
+    dropSaved(result.trackId)
+    return null
+  }
   library()
     .prepare('INSERT OR REPLACE INTO saved_matches (track_id, candidates, found_at) VALUES (?, ?, ?)')
     .run(result.trackId, JSON.stringify(candidates), Date.now())
@@ -46,9 +50,10 @@ export function savedCandidate(trackId: number, candidateId: string): FoundCandi
 }
 
 // Any song's saved candidate with this id, for its cover on the review page. Covers are fetched by candidate alone.
+// A damaged row is passed over rather than breaking every cover.
 export function savedCandidateById(candidateId: string): FoundCandidate | undefined {
   const row = library()
-    .prepare("SELECT value FROM saved_matches, json_each(saved_matches.candidates) WHERE json_extract(value, '$.id') = ? LIMIT 1")
+    .prepare("SELECT value FROM saved_matches, json_each(saved_matches.candidates) WHERE json_valid(saved_matches.candidates) AND json_extract(value, '$.id') = ? LIMIT 1")
     .get(candidateId) as { value: string } | undefined
   return row ? storedCandidates(`[${row.value}]`)[0] : undefined
 }
