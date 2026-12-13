@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Identify by sound now connects to your AcoustID account with a Connect to AcoustID button in Settings, instead of a key you paste in. Approve the code it shows at acoustid.org and Encore connects by itself. AcoustID requires this from 1 January 2027, so a pasted key is dropped and sound matching stays off until you connect. Encore Server connects the same way from the web app's Settings, replacing `ENCORE_ACOUSTID_KEY`.
+- Near the end of each song, Encore reads the start of the next one, so music on a NAS whose drives have gone to sleep moves on to the next song without a 5 to 10 second pause.
 
 ### Fixed
 - A music folder that stops being watched, because it was deleted and made again or its drive dropped out, is watched again: the desktop app tries every minute, and Encore Server also starts over before each check of the folder.

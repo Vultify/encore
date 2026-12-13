@@ -33,6 +33,16 @@ export interface PlayerState {
   equalizer: EqualizerSettings
 }
 
+// The next song is woken this many seconds before the current one ends. A NAS drive that has gone to sleep takes 5 to
+// 10 seconds to spin up, so this leaves room for that and a slow connection.
+const WARM_AHEAD_SECONDS = 30
+// How much of the next song is read to wake it: enough to start playing, small enough not to matter on mobile data.
+const WARM_BYTES = 256 * 1024
+// A drive woken this long ago may be asleep again, say after a long pause near the end of a song, so it's woken again.
+const REWARM_AFTER_MS = 5 * 60_000
+// A read that failed is tried again after this long, rather than on every position update.
+const WARM_RETRY_MS = 5000
+
 // Going back within this many seconds of a song's start skips to the previous song instead of restarting.
 const RESTART_THRESHOLD = 3
 
@@ -73,6 +83,10 @@ class Player {
   private toTry = 0
   // True while moving on from a failed song, so the move doesn't count as a fresh start.
   private recovering = false
+  // The song whose start was last read ahead of time, and a way to stop that read if plans change.
+  private warmedId: number | null = null
+  private warmedAt = 0
+  private warming: AbortController | null = null
 
   private state: PlayerState = {
     track: null,
@@ -105,7 +119,10 @@ class Player {
       this.equalizerChain.setPlaying(false)
       this.update({ playing: false })
     })
-    this.audio.addEventListener('timeupdate', () => this.update({ position: this.audio.currentTime }))
+    this.audio.addEventListener('timeupdate', () => {
+      this.update({ position: this.audio.currentTime })
+      this.warmNext()
+    })
     this.audio.addEventListener('loadedmetadata', () => {
       if (this.startAt !== null) this.audio.currentTime = this.startAt
       this.startAt = null
@@ -408,10 +425,54 @@ class Player {
 
   // Stops the song for good and lets go of the file, so this player can be thrown away.
   dispose(): void {
+    this.warming?.abort()
     this.audio.pause()
     this.audio.removeAttribute('src')
     this.audio.load()
     this.equalizerChain.close()
+  }
+
+  // The song that will play when this one ends by itself, or null when there's none or it can't be known yet (a
+  // shuffled list on repeat all gets its new order only when the lap ends). Follows the same steps as advance, so a
+  // change to advance needs the same change here.
+  private followingTrack(): Track | null {
+    const { queued, repeat, track } = this.state
+    if (repeat === 'one') return null
+    if (queued.length > 0) return queued[0].track
+    if (this.cursor < this.order.length - 1) return this.source[this.order[this.cursor + 1]] ?? null
+    if (repeat === 'all' && !this.state.shuffle && this.order.length > 0) {
+      const first = this.source[this.order[0]] ?? null
+      return first?.id === track?.id ? null : first
+    }
+    return null
+  }
+
+  // Near the end of a song, reads the start of the next one. On Encore Server that wakes a sleeping NAS drive and
+  // puts the start of the file in the server's memory, so the next song starts right away instead of after a pause.
+  // Only the start is read: the player fetches the song itself as usual, so nothing changes if this read fails.
+  private warmNext(): void {
+    const remaining = (this.state.duration || this.audio.duration) - this.audio.currentTime
+    if (!Number.isFinite(remaining) || remaining > WARM_AHEAD_SECONDS || this.audio.paused) return
+    const next = this.followingTrack()
+    if (!next || (next.id === this.warmedId && Date.now() - this.warmedAt < REWARM_AFTER_MS)) return
+
+    this.warming?.abort()
+    const warming = new AbortController()
+    this.warming = warming
+    this.warmedId = next.id
+    this.warmedAt = Date.now()
+    void fetch(mediaUrl(next.id), { headers: { Range: `bytes=0-${WARM_BYTES - 1}` }, signal: warming.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error(`Status ${response.status}`)
+        return response.arrayBuffer()
+      })
+      .catch(() => {
+        // A server still waking up or a brief network drop gets another try soon. A cancelled read is left alone.
+        if (this.warming === warming && !warming.signal.aborted) this.warmedAt = Date.now() - REWARM_AFTER_MS + WARM_RETRY_MS
+      })
+      .finally(() => {
+        if (this.warming === warming) this.warming = null
+      })
   }
 
   private currentSourceTrack(): Track | undefined {
@@ -508,6 +569,9 @@ class Player {
   // A retry gets a fresh address, since loading the very address that just failed again doesn't try again.
   private load(track: Track, retry = false): void {
     this.startAt = null
+    // A read still going is for a song that may no longer be next. The new song gets its own read near its end.
+    this.warming?.abort()
+    this.warmedId = null
     if (!this.recovering) this.failures = 0
     this.audio.src = retry ? `${mediaUrl(track.id)}?retry=${Date.now()}` : mediaUrl(track.id)
     this.publish({ track, position: 0, duration: track.duration ?? 0, unplayable: false })
