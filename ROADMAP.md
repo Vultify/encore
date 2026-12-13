@@ -73,11 +73,16 @@ Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for mov
 - [x] Encore Server as a Docker image for Intel/AMD and ARM on `ghcr.io/vultify/encore-server`: HTTP API, password sign-in, streaming with seeking, and first-run setup with scan progress. The setup screens come with the web app
 - [x] Web app: the same interface in any browser, with desktop-only parts (tray, mini player, global shortcut, folder picker, window buttons) hidden, and the first-run setup, sign-in and scan progress screens
 - [x] A phone layout for the web app, with taps in place of double-clicks and right-clicks
+- [ ] Publish the server image to `ghcr.io/vultify/encore-server`. It's built and tested on every branch, but only a version tag publishes it, and none has been made since the server landed. A beta tag like `v1.2.0-beta.1` publishes it without moving `latest`
+- [ ] Try it on a real "NAS": run the server on the second PC or laptop, listen from another computer and a phone over home Wi-Fi, then over mobile data with Tailscale
+- [ ] New music shows up without a restart wherever it's stored. Songs on the server's own drives already show up within seconds, but a network share or Docker Desktop doesn't tell the server about new files. So the server also checks the music folder every hour (a server setting, or off), and Settings in the web app gets a Scan now button for when you've just added music. Hourly rather than every few minutes, so NAS drives can stay spun down
 - [ ] Encore Server identifies new songs itself, as one server setting, instead of each browser doing it
 - [ ] OpenSubsonic API, so phone apps like Symfonium, Amperfy, and Substreamer, and players like Feishin, work from day one
 - [ ] "Connect to server" in the desktop app's Settings, to use a server's library instead of a local one
-- [ ] Docs: Docker setup, Tailscale for listening away from home, and NAS drive spin-down
-- [ ] Later, if there's demand: our own phone app (Expo), multiple users, and transcoding with ffmpeg to save mobile data
+- [ ] Load the next song before the current one ends, so there's no gap between songs over a slow connection or while NAS drives wake up
+- [ ] Docs: Tailscale for listening away from home, and NAS drive spin-down (the first song after a long quiet spell can take 5 to 10 seconds). Docker setup is in `server/README.md`
+- [ ] Unraid Community Apps template, so Unraid users can install it from their app store
+- [ ] Later, if there's demand: our own phone app (Expo), multiple users, transcoding with ffmpeg to save mobile data, and dropping songs into the web app to send them to the server
 
 ## Later
 - [ ] Code signing (Azure Trusted Signing, about $10 a month), so Windows stops warning about an unknown publisher
@@ -92,6 +97,10 @@ Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for mov
 
 ## Notes
 - **Encore Server is Docker only.** Nearly every NAS runs Docker (Synology, QNAP, Unraid, TrueNAS Scale, and more). One user with a password to start. Remote access is left to Tailscale or a reverse proxy and documented, not built in, so nothing is exposed to the internet by default.
+- **Phone apps through OpenSubsonic first, our own app later.** Existing apps like Symfonium and Amperfy work as soon as the server speaks Subsonic, which saves months of phone app work up front. If our own app happens, it's Expo: it can be built and tested from Linux or Windows on a real phone, and EAS Build makes iPhone builds without a Mac. Publishing on the App Store needs the $99 a year Apple developer account.
+- **New music gets to the server through the music folder, not through Encore.** People with a NAS already copy music onto it with a network drive, Syncthing or download tools, so Encore's job is noticing it. Sending songs from the web app (like Immich's photo uploads) was left out on purpose: it's the most work, has the most risk, and music, unlike photos, rarely starts out on a phone.
+- **Server updates come from pulling the new image**, by hand, automatically on Unraid, or with Watchtower. The desktop app keeps updating itself.
+- **Streaming speeds.** A 320 kbps MP3 or M4A needs about 0.3 Mbps (about 150 MB an hour), CD-quality FLAC about 1 Mbps (300 to 500 MB an hour), and hi-res FLAC 3 to 5 Mbps. At home songs start in under a second. Away from home the limit is the home internet's upload speed, and even 10 Mbps up handles several FLAC streams.
 - **Releases never need the Windows PC.** Pushing a version tag has GitHub test everything on Windows and build the installer into a draft release, and `npm run release:linux` adds the AppImage to the same draft. The draft is published by hand once both are there. Installers are never committed, and their file names have no version, so the latest download links never change.
 - **Local files are the only music source for now.** The library already records where each song comes from, so a second source like Apple Music has a place to go. Its shared source interface gets designed when that work starts, with the second source in hand, since playing protected streams likely needs a different path than local files.
 - **Spotify was left out on purpose.** A test in November 2026 showed Spotify can play inside Encore using the castlabs build of Electron, signed through castlabs. But it needs a Premium subscription, re-signing after every Electron update, and Spotify's API keeps shrinking, so Encore stays local music only.
