@@ -80,6 +80,7 @@ Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for mov
 - [ ] "Connect to server" in the desktop app's Settings, to use a server's library instead of a local one
 - [x] Near the end of each song, Encore reads the start of the next one, so a sleeping NAS drive wakes and the next song starts without a pause. True gapless playback (no silence at all between tracks of a live album) is a separate, bigger job left for later
 - [x] Docs in `server/README.md`: Docker setup, Tailscale for listening away from home, and sleeping NAS drives (the first song after a long quiet spell can take 5 to 10 seconds)
+- [x] HTTPS with a padlock through `tailscale serve`, documented in `server/README.md`. Tried on the home server test: a real Let's Encrypt certificate, the `127.0.0.1` port blocks the plain address, and with `ENCORE_TRUST_PROXY=true` wrong passwords lock out only the phone that typed them
 - [ ] Unraid Community Apps template, so Unraid users can install it from their app store
 - [ ] Once everything above works on the home server test: publish the server image to `ghcr.io/vultify/encore-server`. Only a version tag publishes it, and the same tag builds a desktop release draft too, so `package.json` gets that version first. A beta tag like `v1.2.0-beta.1` doesn't move the server's `latest`
 - [ ] Later, if there's demand: our own phone app (Expo), gapless playback, multiple users, transcoding with ffmpeg to save mobile data, and dropping songs into the web app to send them to the server
