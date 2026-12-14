@@ -139,6 +139,9 @@ test("connecting plays the server's library, and going back finds this computer'
   await expect(songs(page).filter({ hasText: 'Numb' })).toBeVisible()
   await expect(songs(page).filter({ hasText: 'Faint' })).toBeVisible()
   await expect(songs(page).filter({ hasText: 'Home Song' })).toHaveCount(0)
+  // The server's songs are on the server, so none of them is missing.
+  await page.waitForTimeout(1000)
+  await expect(page.getByText('File not found')).toHaveCount(0)
   // Nothing on this computer can be added to the server's library.
   await expect(page.getByText('Drop music files anywhere')).toHaveCount(0)
 
@@ -179,7 +182,7 @@ test("connecting plays the server's library, and going back finds this computer'
   const back = await openSettings(page)
 
   // Going back restarts Encore on this computer's library, untouched.
-  await back.getByRole('button', { name: "Use this computer's library" }).click()
+  await back.getByRole('button', { name: 'Disconnect' }).click()
   await closesItself()
   page = await open()
   await openLocalFiles(page)

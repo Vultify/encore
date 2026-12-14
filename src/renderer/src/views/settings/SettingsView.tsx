@@ -601,7 +601,8 @@ function useServerStatus(): ServerConnection | null {
 }
 
 const SERVER_STATES: Record<ServerConnection['state'], string> = {
-  connected: 'Encore shows the library on your Encore Server. Volume, the equalizer and how Encore looks stay set on this computer.',
+  connected:
+    "Encore shows the library on your Encore Server. Volume, the equalizer and how Encore looks stay set on this computer. Disconnecting restarts Encore on this computer's own library.",
   unreachable: "Encore Server isn't answering right now. Check that it's running and that this computer can reach it.",
   signedOut: 'Encore Server signed this computer out, as when its password changes. Sign in again to keep using it.'
 }
@@ -645,7 +646,7 @@ function ServerSetting() {
             void window.encore.server.disconnect()
           }}
         >
-          Use this computer's library
+          Disconnect
         </Button>
       }
     >

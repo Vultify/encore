@@ -158,9 +158,15 @@ export function createServerClient(link: ServerLink): ServerClient {
 
   async function file(path: string, incoming: Request): Promise<Response> {
     const range = incoming.headers.get('Range')
-    const response = await request(path, { headers: range ? { Range: range } : {}, signal: incoming.signal }).catch(() => null)
+    const response = await request(path, { headers: range ? { Range: range } : {}, signal: incoming.signal }).catch((error: unknown) => {
+      // The player stopping a request it no longer needs, as when seeking, isn't a failure.
+      if (!incoming.signal.aborted) log.warn(`Couldn't fetch ${path} from Encore Server`, error)
+      return null
+    })
     const headers = new Headers({ 'Access-Control-Allow-Origin': '*' })
     if (!response) return new Response(null, { status: 502, headers })
+    // A song or cover the server turned down is logged, so a song that won't play can be explained.
+    if (!response.ok) log.warn(`Encore Server answered ${response.status} for ${path}${range ? ` (${range})` : ''}`)
     for (const name of FILE_HEADERS) {
       const value = response.headers.get(name)
       if (value) headers.set(name, value)

@@ -101,7 +101,7 @@ The desktop app can play the server's library instead of the music on its own co
 
 Songs and covers stream from the server, and the library, playlists, likes, listening history and identified songs are the server's, the same as in the web app. The tray, mini player, shortcut, equalizer, volume and look stay on the computer. Dropping files in and music folders are left out, since the music lives on the server; Settings has a Scan now button instead.
 
-If the server stops answering, Encore says so and picks back up once it's reachable again. If the server signs the computer out, as after a password reset, Settings asks for the password again. Use this computer's library in Settings goes back to the computer's own library, which is left exactly as it was. The sign-in is locked away like the AcoustID connection, so on Linux it needs a keyring.
+If the server stops answering, Encore says so and picks back up once it's reachable again. If the server signs the computer out, as after a password reset, Settings asks for the password again. Disconnect in Settings goes back to the computer's own library, which is left exactly as it was. The sign-in is locked away like the AcoustID connection, so on Linux it needs a keyring.
 
 ## The API
 
