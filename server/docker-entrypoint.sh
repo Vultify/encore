@@ -28,6 +28,11 @@ done
 mkdir -p "$data_dir"
 # Only what isn't theirs already, so a big covers folder isn't gone over on every start. -h changes a link itself,
 # never what it points to, so a link in the data folder can't hand some other file to the user.
-find "$data_dir" \( ! -user "$puid" -o ! -group "$pgid" \) -exec chown -h "$puid:$pgid" {} +
+# Some folders can't be handed over, like an NFS share that treats root as nobody. Encore still tries to start
+# there, and says so itself if it can't write.
+find "$data_dir" \( ! -user "$puid" -o ! -group "$pgid" \) -exec chown -h "$puid:$pgid" {} + \
+  || echo "Couldn't make everything in $data_dir belong to $puid:$pgid, so starting anyway." >&2
 
+# Root's home folder isn't the user's to write in, so anything that keeps files in a home folder uses /tmp.
+export HOME=/tmp
 exec setpriv --reuid="$puid" --regid="$pgid" --clear-groups node /app/index.mjs

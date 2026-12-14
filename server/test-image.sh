@@ -8,8 +8,14 @@ work="$(mktemp -d)"
 mkdir "$work/music"
 
 stop() { docker rm -f encore-test > /dev/null 2>&1 || true; }
-fail() { echo "FAILED: $1" >&2; docker logs encore-test >&2 || true; stop; exit 1; }
-trap stop EXIT
+fail() { echo "FAILED: $1" >&2; docker logs encore-test >&2 || true; exit 1; }
+# The folders end up belonging to other users, so they're removed from inside a container, pass or fail.
+clean_up() {
+  stop
+  docker run --rm -v "$work:/work" --entrypoint sh "$image" -c 'rm -rf /work/*' > /dev/null 2>&1 || true
+  rmdir "$work" 2> /dev/null || true
+}
+trap clean_up EXIT
 
 # Runs the image with the given data folder and extra options, and waits for it to answer.
 start() {
@@ -54,12 +60,11 @@ expect_owner 1000:1000
 
 echo "A PUID that isn't a number stops it with a message"
 stop
-if docker run --rm -e PUID=nobody -v "$work/bad:/data" "$image" > "$work/bad.log" 2>&1; then
-  fail "it started with PUID=nobody"
-fi
+# A time limit, so if it ever starts anyway the check fails instead of waiting forever.
+status=0
+timeout 30 docker run --rm --name encore-test -e PUID=nobody -v "$work/bad:/data" "$image" > "$work/bad.log" 2>&1 || status=$?
+[ "$status" != 0 ] || fail "it started with PUID=nobody"
+[ "$status" != 124 ] || fail "it kept running with PUID=nobody"
 grep -q 'PUID and PGID must be numbers' "$work/bad.log" || fail "no message about PUID: $(cat "$work/bad.log")"
 
-# The folders now belong to other users, so they're removed from inside a container.
-docker run --rm -v "$work:/work" --entrypoint sh "$image" -c 'rm -rf /work/*' > /dev/null
-rmdir "$work"
 echo "All image checks passed"
