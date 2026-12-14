@@ -392,18 +392,19 @@ export type ServerConnection =
   | { state: 'signedOut'; address: string }
 
 export interface ServerControls {
-  // The Encore Server whose library Encore shows, or null for this computer's own library. It only changes when
-  // Encore restarts, so it's known straight away.
+  // The Encore Server whose library Encore shows, or null for this computer's own library. Switching reloads the
+  // window, so it's known straight away.
   address: string | null
   status: () => Promise<ServerConnection | null>
   onStatus: (listener: (status: ServerConnection) => void) => () => void
   // Called each time the connection to the server comes back after dropping. Whatever happened meanwhile was missed.
   onReconnect: (listener: () => void) => () => void
-  // Signs in to the server at that address and restarts Encore on its library. Resolves with the reason in plain
-  // words when it can't, and not at all when it can, since Encore restarts.
+  // Signs in to the server at that address and reloads the window on its library. Resolves with the reason in plain
+  // words when it can't. When it can, the window reloads before the answer would matter.
   connect: (address: string, password: string) => Promise<string>
-  // Signs this computer out of the server and restarts Encore on this computer's own library.
-  disconnect: () => Promise<void>
+  // Signs this computer out of the server and reloads the window on this computer's own library. Resolves with the
+  // reason in plain words when this computer's library can't be opened, which leaves Encore connected.
+  disconnect: () => Promise<string | null>
 }
 
 // Which system Encore runs on, for the few words and settings that differ. 'web' is Encore Server's web app in a

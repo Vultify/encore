@@ -45,26 +45,32 @@ export function refreshStartAtSignIn(): void {
 export interface ServerSetting {
   get: () => Promise<boolean>
   set: (on: boolean) => Promise<void>
-  // Called when it's changed from somewhere else, like the web app.
-  onChange: (listener: (on: boolean) => void) => void
 }
 
 interface PreferenceOptions {
   getMainWindow: () => BrowserWindow | null
   // Called after every change, so the rest of the app can follow it.
   onChange: (preferences: Preferences) => void
-  server: ServerSetting | null
+  // The server's setting while Encore shows a server's library, or null on this computer's. Asked each time, since
+  // Encore can switch libraries while it runs.
+  server: () => ServerSetting | null
 }
 
-export function registerPreferenceHandlers({ getMainWindow, onChange, server }: PreferenceOptions): void {
+export interface PreferenceHandlers {
+  // Called when the server's setting is changed from somewhere else, like the web app.
+  serverIdentifyChanged: (on: boolean) => void
+}
+
+export function registerPreferenceHandlers({ getMainWindow, onChange, server: currentServer }: PreferenceOptions): PreferenceHandlers {
   const fromMainWindow = (sender: WebContents): boolean => sender === getMainWindow()?.webContents
 
   // The server's setting as last heard, kept when the server can't be asked so a dropped request doesn't flip it.
   let serverIdentify = false
-  const withServer = (local: Preferences): Preferences => (server ? { ...local, identifyNewSongs: serverIdentify } : local)
+  const withServer = (local: Preferences): Preferences => (currentServer() ? { ...local, identifyNewSongs: serverIdentify } : local)
   // The look and the rest are this computer's, so a slow or missing server never holds them up. They're answered
   // with the server's setting as last heard, and if the server says otherwise, every window is told.
   const current = (): Preferences => {
+    const server = currentServer()
     if (server) {
       void server.get().then(
         (on) => {
@@ -90,11 +96,6 @@ export function registerPreferenceHandlers({ getMainWindow, onChange, server }: 
     return shown
   }
 
-  server?.onChange((on) => {
-    serverIdentify = on
-    announce(withServer(preferences()))
-  })
-
   ipcMain.handle(Channels.getPreferences, current)
   ipcMain.handle(Channels.canStartAtSignIn, () => canStartAtSignIn())
   ipcMain.handle(Channels.miniPlayerCommand, () => miniPlayerCommand())
@@ -107,6 +108,7 @@ export function registerPreferenceHandlers({ getMainWindow, onChange, server }: 
     if (isMotionChoice(changes.motion)) next.motion = changes.motion
     if (typeof changes.identifyNewSongs === 'boolean') {
       // If the server can't be told, the switch goes back to what the server has.
+      const server = currentServer()
       if (server) serverIdentify = await server.set(changes.identifyNewSongs).then(() => server.get()).catch(() => serverIdentify)
       else next.identifyNewSongs = changes.identifyNewSongs
     }
@@ -148,4 +150,11 @@ export function registerPreferenceHandlers({ getMainWindow, onChange, server }: 
     const current = preferences()
     change({ ...current, musicFolders: current.musicFolders.filter((saved) => !sameFolder(saved, folder)) })
   })
+
+  return {
+    serverIdentifyChanged: (on) => {
+      serverIdentify = on
+      announce(withServer(preferences()))
+    }
+  }
 }

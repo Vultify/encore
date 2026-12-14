@@ -218,7 +218,7 @@ export function createWebApi(): EncoreApi {
       onStatus: noListener,
       onReconnect,
       connect: async () => '',
-      disconnect: signOut
+      disconnect: () => signOut().then(() => null)
     }
   }
 }

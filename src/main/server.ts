@@ -1,11 +1,9 @@
-import { spawn } from 'node:child_process'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { ipcMain, type BrowserWindow } from 'electron'
 import { Channels, PASSWORD_LENGTH, type ServerConnection } from '../shared/api'
-import { flushSettings, saveServer, type ServerLink } from './settings'
+import { saveServer, type ServerLink } from './settings'
 import { log } from './log'
-import { appImagePath, isLinux } from './platform'
-import { STARTED_HIDDEN_FLAG } from './preferences'
-import { MINI_PLAYER_FLAG } from './miniPlayer'
+import { isLinux } from './platform'
+import { currentLink, currentServer, prepareLocalLibrary, switchLibrary } from './activeLibrary'
 
 // The desktop app showing an Encore Server's library instead of this computer's. The window sends the same messages
 // either way, and in this mode the main process passes them on to the server over HTTP, the way the web app sends
@@ -25,7 +23,7 @@ const RECONNECT_MS = [1_000, 2_000, 5_000, 10_000]
 // How long a message waits for the server's answer before the server counts as not answering. Scanning and identifying
 // answer only when they're done, so they wait as long as they take.
 const CALL_TIMEOUT_MS = 30_000
-const LONG_CALLS: ReadonlySet<string> = new Set([Channels.scanMusicFolders, Channels.identifyStart, Channels.saveToFiles])
+export const LONG_CALLS: ReadonlySet<string> = new Set([Channels.scanMusicFolders, Channels.identifyStart, Channels.saveToFiles])
 // Bad gateway, unavailable and gateway timeout.
 const PROXY_GAVE_UP = new Set([502, 503, 504])
 
@@ -270,71 +268,60 @@ export function createServerClient(link: ServerLink): ServerClient {
   }
 }
 
-// Encore restarts to switch libraries, so nothing has to be swapped while it runs. Tests close it instead, since a
-// restarted copy would be out of their reach. So does `npm run dev`: its window loads from a dev server that stops
-// when Encore closes, which would leave a restarted copy with a black window.
-function restart(): void {
-  flushSettings()
-  if (process.env.ENCORE_NO_RELAUNCH !== '1' && !process.env.ELECTRON_RENDERER_URL) relaunch()
-  app.quit()
-}
-
-// An AppImage runs from a folder that's unmounted as it closes, which takes Electron's own relaunch helper with it.
-// So a small shell command outside it waits for this copy to close, then opens the AppImage again. Waiting first
-// matters, since a new copy that opened while this one held the one-copy lock would close straight away.
-function relaunch(): void {
-  // Someone switching libraries is looking at the window, so it comes back as the full window, even if Encore first
-  // started hidden at sign-in or as the mini player.
-  const args = process.argv.slice(1).filter((arg) => arg !== STARTED_HIDDEN_FLAG && arg !== MINI_PLAYER_FLAG)
-  const appImage = appImagePath()
-  if (!appImage) {
-    app.relaunch({ args })
-    return
-  }
-  const script = 'pid=$1; shift; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; exec "$0" "$@"'
-  spawn('/bin/sh', ['-c', script, appImage, String(process.pid), ...args], { detached: true, stdio: 'ignore' }).unref()
-}
-
-interface ServerOptions {
-  getMainWindow: () => BrowserWindow | null
-  // The server Encore is showing, or null on this computer's own library.
-  link: ServerLink | null
-  client: ServerClient | null
-}
-
-// Connecting and disconnecting, which only the main window's Settings may do.
-export function registerServerHandlers({ getMainWindow, link, client }: ServerOptions): void {
+// Connecting and disconnecting, which only the main window's Settings may do. Each switches libraries in place.
+export function registerServerHandlers(getMainWindow: () => BrowserWindow | null): void {
   const fromMainWindow = (sender: Electron.WebContents): boolean => sender === getMainWindow()?.webContents
+  // Set while connecting or disconnecting, so only one switch happens at a time.
+  let busy = false
 
   ipcMain.on(Channels.serverAddress, (event) => {
-    event.returnValue = link?.address ?? null
+    event.returnValue = currentLink()?.address ?? null
   })
-  ipcMain.handle(Channels.serverStatus, () => client?.status() ?? null)
-  client?.onStatus((status) => {
-    for (const win of BrowserWindow.getAllWindows()) win.webContents.send(Channels.serverStatusChanged, status)
-  })
+  ipcMain.handle(Channels.serverStatus, () => currentServer()?.status() ?? null)
 
   ipcMain.handle(Channels.connectServer, async (event, address: unknown, password: unknown) => {
     if (!fromMainWindow(event.sender) || typeof address !== 'string' || typeof password !== 'string') return "Couldn't connect."
+    if (busy) return 'Encore is already switching libraries.'
+    busy = true
+    try {
+      return await connect(address, password)
+    } finally {
+      busy = false
+    }
+  })
+
+  // Signing in takes a moment, so a Disconnect pressed meanwhile is turned away rather than racing it.
+  async function connect(address: string, password: string): Promise<string> {
     const signedIn = await signIn(address, password)
     if (typeof signedIn === 'string') return signedIn
+    const previous = currentLink()
     if (!saveServer(signedIn)) {
       await signOut(signedIn)
       return isLinux
         ? "There's no keyring to lock the sign-in away safely, so Encore didn't keep it. Start a keyring like GNOME Keyring and try again."
         : "Windows couldn't lock the sign-in away safely, so Encore didn't keep it. Try again after restarting Encore."
     }
+    await switchLibrary(signedIn)
     // Signing in again replaces this computer's old sign-in on the same server.
-    if (link) await signOut(link)
-    restart()
-    // Encore is closing, so there's nothing more to say.
-    return new Promise<string>(() => {})
-  })
+    if (previous) await signOut(previous)
+    // The window has reloaded on the new library, so there's no one left to answer.
+    return ''
+  }
 
   ipcMain.handle(Channels.disconnectServer, async (event) => {
-    if (!fromMainWindow(event.sender)) return
-    if (link) await signOut(link)
-    saveServer(null)
-    restart()
+    const previous = currentLink()
+    if (!fromMainWindow(event.sender) || !previous) return null
+    if (busy) return 'Encore is already switching libraries.'
+    busy = true
+    try {
+      const problem = prepareLocalLibrary()
+      if (problem) return problem
+      await switchLibrary(null)
+      saveServer(null)
+      await signOut(previous)
+      return null
+    } finally {
+      busy = false
+    }
   })
 }

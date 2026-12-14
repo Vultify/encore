@@ -90,13 +90,17 @@ export function createMainWindow(shouldQuit: () => boolean, startHidden = false)
   // A file dropped outside the drop handler would otherwise replace the app with that file.
   win.webContents.on('will-navigate', (event) => event.preventDefault())
 
-  if (process.env.ELECTRON_RENDERER_URL) {
-    win.loadURL(process.env.ELECTRON_RENDERER_URL)
-  } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'))
-  }
-
+  void loadApp(win)
   return win
+}
+
+// Loads Encore's interface into the window, from the dev server while developing.
+export function loadApp(win: BrowserWindow): Promise<void> {
+  const loading = process.env.ELECTRON_RENDERER_URL
+    ? win.loadURL(process.env.ELECTRON_RENDERER_URL)
+    : win.loadFile(join(__dirname, '../renderer/index.html'))
+  // A load that fails, like one cut short by quitting, leaves nothing more to do.
+  return loading.catch(() => {})
 }
 
 // Wires the custom title bar buttons to the window.
