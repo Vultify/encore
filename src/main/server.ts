@@ -248,10 +248,11 @@ export function createServerClient(link: ServerLink): ServerClient {
 }
 
 // Encore restarts to switch libraries, so nothing has to be swapped while it runs. Tests close it instead, since a
-// restarted copy would be out of their reach.
+// restarted copy would be out of their reach. So does `npm run dev`: its window loads from a dev server that stops
+// when Encore closes, which would leave a restarted copy with a black window.
 function restart(): void {
   flushSettings()
-  if (process.env.ENCORE_NO_RELAUNCH !== '1') app.relaunch()
+  if (process.env.ENCORE_NO_RELAUNCH !== '1' && !process.env.ELECTRON_RENDERER_URL) app.relaunch()
   app.quit()
 }
 
