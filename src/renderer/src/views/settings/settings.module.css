@@ -298,17 +298,15 @@
   transition: width 0.3s ease;
 }
 
-.soundLink {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin-top: 12px;
+/* Cancel with the way to acoustid.org under it, the same width. */
+.soundActions {
+  display: grid;
+  gap: 8px;
 }
 
-.soundLink .note {
-  flex: 1 0 100%;
-  margin: 0;
+/* Wraps at the same width as the description above it. */
+.soundNote {
+  max-width: 460px;
 }
 
 .savedKey {
