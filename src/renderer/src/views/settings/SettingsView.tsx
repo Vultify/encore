@@ -537,8 +537,8 @@ function SoundSetting() {
       {connection?.state === 'waiting' && (
         <div className={styles.soundLink} role="status">
           <p className={styles.note}>
-            Open acoustid.org and approve this code. Encore connects as soon as you do. If it asks you to sign in first, come
-            back here afterward and open it again.
+            Open acoustid.org and approve Encore there. Encore connects as soon as you do. If it asks you to sign in first,
+            come back here afterward and open it again.
           </p>
           <span className={styles.soundCode} aria-label="Code to approve">
             {connection.code}
