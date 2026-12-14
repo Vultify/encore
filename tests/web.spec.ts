@@ -295,7 +295,10 @@ test('the server connects to AcoustID from Settings, and stays connected until d
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
     const music = page.getByRole('region', { name: 'Music' })
     await music.getByRole('button', { name: 'Connect to AcoustID' }).click()
-    await expect(music.getByLabel('Code to approve')).toHaveText('CODE-1')
+    await expect(music.getByRole('link', { name: 'Open acoustid.org' })).toHaveAttribute('href', 'https://acoustid.org/link?code=CODE-1')
+    // acoustid.org's sign-in doesn't lead on to the approval page, so the note says to open it again afterward.
+    await expect(music.getByText('come back here afterward and open it again')).toBeVisible()
+    await music.screenshot({ path: 'test-results/web-sound-waiting.png' })
     expect(lookup.links[0].device).toBe('Encore Server')
     lookup.links[0].state = 'approved'
     await expect(music.getByText('Connected')).toBeVisible()

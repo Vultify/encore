@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Encore Server's guide (`server/README.md`) covers reaching the server securely with Tailscale, at home and away, on an `https://` address with a padlock from `tailscale serve`, and why the first song after a long quiet spell on a NAS can be slow to start and how to keep Encore from waking its drives.
 
 ### Changed
-- Identify by sound now connects to your AcoustID account with a Connect to AcoustID button in Settings, instead of a key you paste in. Approve the code it shows at acoustid.org and Encore connects by itself. AcoustID requires this from 1 January 2027, so a pasted key is dropped and sound matching stays off until you connect. Encore Server connects the same way from the web app's Settings, replacing `ENCORE_ACOUSTID_KEY`.
+- Identify by sound now connects to your AcoustID account with a Connect to AcoustID button in Settings, instead of a key you paste in. Open acoustid.org from Settings and approve Encore there, and Encore connects by itself. If acoustid.org has you sign in first, open it again afterward. AcoustID requires this from 1 January 2027, so a pasted key is dropped and sound matching stays off until you connect. Encore Server connects the same way from the web app's Settings, replacing `ENCORE_ACOUSTID_KEY`.
 - Near the end of each song, Encore reads the start of the next one, so music on a NAS whose drives have gone to sleep moves on to the next song without a 5 to 10 second pause.
 
 ### Fixed

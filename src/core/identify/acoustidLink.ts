@@ -3,7 +3,7 @@ import { coreHost } from '../host'
 import { ACOUSTID_API, APP_KEY, waitTurn } from './acoustidKeys'
 
 // Connecting Encore to someone's AcoustID account, which identify by sound needs from 1 January 2027. Encore asks
-// AcoustID for a key and a short code, the person approves the code at acoustid.org, and the key starts working.
+// AcoustID for a key and an approval link, the person approves Encore at acoustid.org, and the key starts working.
 // The key belongs to them, so it's only ever sent to AcoustID. The desktop app keeps it encrypted, and Encore Server
 // keeps it in server.db beside the sign-in details.
 
@@ -12,7 +12,7 @@ const DEVICE_NAME_MAX = 100
 const INVALID_USER_KEY = 6
 
 // A request waiting for approval. Kept in memory only: if Encore closes first, connecting simply starts over.
-let waiting: { key: string; code: string; url: string; expires: number } | null = null
+let waiting: { key: string; url: string; expires: number } | null = null
 
 async function ask(method: string, params: Record<string, string>): Promise<Record<string, unknown> | null> {
   const body = new URLSearchParams({ client: APP_KEY, format: 'json', ...params })
@@ -39,13 +39,13 @@ const off = (reason?: Extract<SoundConnection, { state: 'off' }>['reason']): Sou
 export async function connectSound(): Promise<SoundConnection> {
   if (!coreHost().canKeepSoundKey()) return off('unsafe')
   const answer = await ask('user/request_link', { device: coreHost().deviceName.slice(0, DEVICE_NAME_MAX) })
-  const user = answer?.user as { apikey?: unknown; link?: { code?: unknown; url?: unknown; expires?: unknown } } | undefined
+  const user = answer?.user as { apikey?: unknown; link?: { url?: unknown; expires?: unknown } } | undefined
   const { apikey: key, link } = user ?? {}
   if (answer?.status !== 'ok' || typeof key !== 'string' || !SOUND_KEY.test(key)) return off('unreachable')
-  if (typeof link?.code !== 'string' || typeof link.url !== 'string' || !link.url.startsWith('https://')) return off('unreachable')
+  if (typeof link?.url !== 'string' || !link.url.startsWith('https://')) return off('unreachable')
   const expires = typeof link.expires === 'string' ? Date.parse(link.expires) : NaN
-  waiting = { key, code: link.code, url: link.url, expires: Number.isNaN(expires) ? Date.now() + 15 * 60_000 : expires }
-  return { state: 'waiting', code: waiting.code, url: waiting.url }
+  waiting = { key, url: link.url, expires: Number.isNaN(expires) ? Date.now() + 15 * 60_000 : expires }
+  return { state: 'waiting', url: waiting.url }
 }
 
 // How the connection stands, checking with AcoustID: a request waiting for approval, or a key someone may have
@@ -53,7 +53,7 @@ export async function connectSound(): Promise<SoundConnection> {
 export async function soundConnection(): Promise<SoundConnection> {
   if (waiting) {
     const request = waiting
-    // Asked even after the code's time is up, since it may have been approved while nobody was checking.
+    // Asked even after the request's time is up, since it may have been approved while nobody was checking.
     const answer = await keyState(request.key)
     const state = answer === 'approved' || Date.now() <= request.expires ? answer : 'expired'
     // Another request may have started while this one was being checked.
@@ -62,7 +62,7 @@ export async function soundConnection(): Promise<SoundConnection> {
       waiting = null
       return coreHost().saveSoundKey(request.key) ? { state: 'connected' } : off('unsafe')
     }
-    if (state === 'pending' || state === null) return { state: 'waiting', code: request.code, url: request.url }
+    if (state === 'pending' || state === null) return { state: 'waiting', url: request.url }
     waiting = null
     return off(state === 'declined' ? 'declined' : 'expired')
   }

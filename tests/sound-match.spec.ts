@@ -178,22 +178,23 @@ test('connecting to AcoustID turns sound matching on, keeps the key locked away,
   if (process.platform === 'linux') {
     await music.getByRole('button', { name: 'Connect to AcoustID' }).click()
     await expect(music.getByText("There's no keyring to lock the connection away safely")).toBeVisible()
-    await expect(music.getByLabel('Code to approve')).toHaveCount(0)
+    await expect(music.getByRole('link', { name: 'Open acoustid.org' })).toHaveCount(0)
     expect(lookup.links).toHaveLength(0)
     return
   }
 
   // Turned down at acoustid.org, it says so and offers to connect again.
   await music.getByRole('button', { name: 'Connect to AcoustID' }).click()
-  await expect(music.getByLabel('Code to approve')).toHaveText('CODE-1')
   await expect(music.getByRole('link', { name: 'Open acoustid.org' })).toHaveAttribute('href', 'https://acoustid.org/link?code=CODE-1')
+  // acoustid.org's sign-in doesn't lead on to the approval page, so the note says to open it again afterward.
+  await expect(music.getByText('come back here afterward and open it again')).toBeVisible()
   expect(lookup.links[0].device).not.toBe('')
   lookup.links[0].state = 'declined'
   await expect(music.getByText('The connection was turned down at acoustid.org.')).toBeVisible()
 
   // Approved, Encore notices by itself.
   await music.getByRole('button', { name: 'Connect to AcoustID' }).click()
-  await expect(music.getByLabel('Code to approve')).toHaveText('CODE-2')
+  await expect(music.getByRole('link', { name: 'Open acoustid.org' })).toHaveAttribute('href', 'https://acoustid.org/link?code=CODE-2')
   lookup.links[1].state = 'approved'
   await expect(music.getByText('Connected')).toBeVisible()
   await page.screenshot({ path: 'test-results/settings-sound-connected.png' })
