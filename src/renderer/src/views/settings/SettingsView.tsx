@@ -540,9 +540,6 @@ function SoundSetting() {
             Open acoustid.org and approve Encore there. Encore connects as soon as you do. If it asks you to sign in first,
             come back here afterward and open it again.
           </p>
-          <span className={styles.soundCode} aria-label="Code to approve">
-            {connection.code}
-          </span>
           <a className={buttonClass('primary', 'small')} href={connection.url} target="_blank" rel="noreferrer">
             Open acoustid.org
           </a>

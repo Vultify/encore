@@ -341,7 +341,7 @@ export interface PreferenceControls {
 // this computer, or AcoustID couldn't be reached.
 export type SoundConnection =
   | { state: 'off'; reason?: 'declined' | 'expired' | 'disconnected' | 'unsafe' | 'unreachable' }
-  | { state: 'waiting'; code: string; url: string }
+  | { state: 'waiting'; url: string }
   | { state: 'connected' }
 
 // AcoustID keys are short runs of letters and digits.
