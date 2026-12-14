@@ -83,6 +83,15 @@ const api: EncoreApi = {
     download: () => ipcRenderer.send(Channels.downloadUpdate),
     install: () => ipcRenderer.send(Channels.installUpdate),
     onShowUpdate: (listener) => listen(Channels.showUpdate, listener)
+  },
+  server: {
+    // Asked once as the window opens, since the whole interface depends on which library it shows.
+    address: ipcRenderer.sendSync(Channels.serverAddress) as string | null,
+    status: () => ipcRenderer.invoke(Channels.serverStatus),
+    onStatus: (listener) => listen(Channels.serverStatusChanged, listener),
+    onReconnect: (listener) => listen(Channels.serverReconnected, listener),
+    connect: (address, password) => ipcRenderer.invoke(Channels.connectServer, address, password),
+    disconnect: () => ipcRenderer.invoke(Channels.disconnectServer)
   }
 }
 

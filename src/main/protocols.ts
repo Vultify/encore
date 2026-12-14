@@ -3,6 +3,7 @@ import { ARTWORK_SCHEME, MEDIA_SCHEME } from '../shared/api'
 import { serveArtwork, serveThumbnail } from '../core/library/artwork'
 import { serveMedia } from '../core/library/media'
 import { servePreview } from '../core/identify/identify'
+import type { ServerClient } from './server'
 
 // Electron only takes this list once, before the app is ready, so every private scheme is declared here.
 export function registerSchemes(): void {
@@ -12,9 +13,27 @@ export function registerSchemes(): void {
   ])
 }
 
+const COVER_KINDS = new Set(['local', 'thumb', 'preview'])
+// One name after the slash, like a cover's file name or a match's id.
+const SINGLE_NAME = /^\/[A-Za-z0-9._-]+$/
+
 // encore-art://local/<id> is saved cover art and encore-art://thumb/<id> a small copy of it.
-// encore-art://preview/<id> is a match's cover while reviewing.
-export function handleProtocols(): void {
+// encore-art://preview/<id> is a match's cover while reviewing. On an Encore Server's library, each is fetched from
+// the same place on the server: /art/local/<id>, /art/thumb/<id>, /art/preview/<id> and /media/track/<id>.
+export function handleProtocols(client: ServerClient | null): void {
+  if (client) {
+    // Only the shapes the interface asks for are passed on, so a made-up address can't reach anything else.
+    const notFound = (): Response => new Response(null, { status: 404 })
+    protocol.handle(ARTWORK_SCHEME, (request) => {
+      const { host, pathname } = new URL(request.url)
+      return COVER_KINDS.has(host) && SINGLE_NAME.test(pathname) ? client.file(`/art/${host}${pathname}`, request) : notFound()
+    })
+    protocol.handle(MEDIA_SCHEME, (request) => {
+      const { host, pathname } = new URL(request.url)
+      return host === 'track' && /^\/\d+$/.test(pathname) ? client.file(`/media/track${pathname}`, request) : notFound()
+    })
+    return
+  }
   protocol.handle(ARTWORK_SCHEME, (request) => {
     const { host } = new URL(request.url)
     if (host === 'preview') return servePreview(request)

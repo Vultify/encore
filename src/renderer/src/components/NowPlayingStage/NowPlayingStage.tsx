@@ -1,6 +1,6 @@
 import { Artwork } from '../Artwork/Artwork'
 import { usePlayerValue } from '@/player/player'
-import { inBrowser } from '@/host'
+import { onServer } from '@/host'
 import styles from './NowPlayingStage.module.css'
 
 // The big album on the left. Clicking it opens the Now Playing view. Without a song, or a song without
@@ -46,7 +46,7 @@ export function NowPlayingStage({ onOpen }: { onOpen: () => void }) {
           <>
             <h1 className={styles.title}>Nothing yet</h1>
             <p className={styles.subtitle}>
-              {inBrowser ? 'Pick something from your library.' : 'Drop songs or folders anywhere, or pick something from your library.'}
+              {onServer ? 'Pick something from your library.' : 'Drop songs or folders anywhere, or pick something from your library.'}
             </p>
           </>
         )}

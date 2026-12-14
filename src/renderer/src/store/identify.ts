@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { MAX_IDS_PER_REQUEST, type IdentifyResult, type MatchCandidate, type Track } from '@shared/api'
 import { needsIdentifying } from '@shared/identify'
-import { inBrowser } from '@/host'
+import { onServer } from '@/host'
 import { library } from './library'
 import { notify } from './notice'
 import { preferences } from './preferences'
@@ -84,10 +84,10 @@ class IdentifyStore {
   }
 
   // With "Identify new songs automatically" on, looks up just-added songs that are missing an album or cover,
-  // quietly. Their matches wait in Local files for review. Encore Server does this by itself instead, so the web app
-  // leaves it to the server.
+  // quietly. Their matches wait in Local files for review. Encore Server does this by itself instead, so it's left to
+  // the server.
   identifyNewSongs(added: Track[]): void {
-    if (inBrowser || !preferences.getState().identifyNewSongs) return
+    if (onServer || !preferences.getState().identifyNewSongs) return
     void this.start(needsIdentifying(added, library.getState().missing), { review: false })
   }
 

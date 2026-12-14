@@ -36,6 +36,17 @@ interface Settings {
   acoustidKey?: SavedKey
   // Before connecting, people pasted an application key here. It can't stand in for their own key, so it's dropped.
   soundKey?: unknown
+  // The Encore Server whose library Encore shows instead of this computer's, with this computer's sign-in to it.
+  server?: { address: string; token: SavedKey }
+  // Where listening left off in the server's library, kept apart from this computer's, since the two number their
+  // songs differently.
+  serverSession?: PlayerSession | null
+}
+
+// An Encore Server Encore is signed in to.
+export interface ServerLink {
+  address: string
+  token: string
 }
 
 // Encrypted by Windows for this account, or by the desktop's keyring on Linux, so the key can't be read by copying the
@@ -55,6 +66,10 @@ let saveTimer: NodeJS.Timeout | null = null
 
 const settingsPath = (): string => join(app.getPath('userData'), 'settings.json')
 
+// Tests on Linux run without a keyring. They can allow Electron's built-in password so secrets can be kept, but only
+// while developing, never in the installed app.
+const allowBuiltInLock = (): boolean => !app.isPackaged && process.env.ENCORE_ALLOW_BUILT_IN_LOCK === '1'
+
 // Reads settings.json once at startup. A missing or damaged file just means starting fresh.
 export function loadSettings(): void {
   try {
@@ -66,6 +81,7 @@ export function loadSettings(): void {
     delete settings.soundKey
     saveSoon()
   }
+  if (isLinux && allowBuiltInLock()) safeStorage.setUsePlainTextEncryption(true)
 }
 
 // Writes to a temporary file first and then swaps it in, so a crash mid-save never leaves a half-written file.
@@ -144,6 +160,20 @@ export function savePreferences(next: Preferences): void {
   saveSoon()
 }
 
+// Encrypts a secret the way the AcoustID key and the server sign-in are kept. Null when it can't be done safely.
+const lockAway = (secret: string): SavedKey | null =>
+  canLockAway() ? { value: safeStorage.encryptString(secret).toString('base64') } : null
+
+// Settings copied from another account or computer can't be unlocked here, which reads as nothing saved.
+function unlock(saved: SavedKey | undefined): string | null {
+  if (!saved || typeof saved.value !== 'string') return null
+  try {
+    return safeStorage.decryptString(Buffer.from(saved.value, 'base64'))
+  } catch {
+    return null
+  }
+}
+
 // Unlocked once and kept in memory, since every song identified by sound asks for it.
 let unlockedKey: { key: string | null } | null = null
 
@@ -153,31 +183,49 @@ export function soundKey(): string | null {
 }
 
 function unlockSoundKey(): string | null {
-  const saved = settings.acoustidKey
-  if (!saved || typeof saved.value !== 'string') return null
-  try {
-    const key = safeStorage.decryptString(Buffer.from(saved.value, 'base64'))
-    return SOUND_KEY.test(key) ? key : null
-  } catch {
-    // Settings copied from another account or computer can't be unlocked here.
-    return null
-  }
+  const key = unlock(settings.acoustidKey)
+  return key !== null && SOUND_KEY.test(key) ? key : null
 }
 
 // Without a keyring, Linux falls back to a password built into Electron that anyone could use, which is no lock at all.
 export const canLockAway = (): boolean =>
   safeStorage.isEncryptionAvailable() &&
-  !(isLinux && ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend()))
+  !(isLinux && ['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend()) && !allowBuiltInLock())
 
 // Returns false when the system can't encrypt it, rather than leaving the key readable in the settings file.
 export function saveSoundKey(key: string | null): boolean {
   if (key === null) {
     delete settings.acoustidKey
   } else {
-    if (!canLockAway()) return false
-    settings.acoustidKey = { value: safeStorage.encryptString(key).toString('base64') }
+    const locked = lockAway(key)
+    if (!locked) return false
+    settings.acoustidKey = locked
   }
   unlockedKey = { key }
+  saveSoon()
+  return true
+}
+
+// The server Encore is signed in to, or null for this computer's own library. A sign-in that can't be unlocked, as in
+// settings copied from another computer, counts as none.
+export function savedServer(): ServerLink | null {
+  const saved = settings.server
+  if (!saved || typeof saved.address !== 'string') return null
+  const token = unlock(saved.token)
+  return token ? { address: saved.address, token } : null
+}
+
+// Keeps the server sign-in, or forgets it with null. Either way, where listening left off in a server's library is
+// dropped, since it may name another server's songs. Returns false when the sign-in can't be kept safely.
+export function saveServer(link: ServerLink | null): boolean {
+  if (link === null) {
+    delete settings.server
+  } else {
+    const token = lockAway(link.token)
+    if (!token) return false
+    settings.server = { address: link.address, token }
+  }
+  delete settings.serverSession
   saveSoon()
   return true
 }
@@ -219,23 +267,29 @@ function isPlayOrder(order: unknown, length: number): order is number[] {
 // A missing or damaged equalizer, like one from before Encore had it, starts off and flat.
 const validEqualizer = (value: unknown): EqualizerSettings => (isEqualizerSettings(value) ? value : DEFAULT_EQUALIZER)
 
-export function registerSettingsHandlers(): void {
+// Volume and the equalizer are this computer's, whichever library it shows. Where listening left off belongs to the
+// library, so a server's is kept apart.
+export function registerSettingsHandlers(onServer: boolean): void {
+  const savedSession = (): PlayerSession | null => (onServer ? (settings.serverSession ?? null) : (settings.player?.session ?? null))
+
   ipcMain.handle(Channels.getPlayerSettings, (): PlayerPreferences => {
     const saved = settings.player
     return saved
-      ? { ...saved, equalizer: validEqualizer(saved.equalizer) }
-      : { volume: DEFAULT_VOLUME, muted: false, session: null, equalizer: DEFAULT_EQUALIZER }
+      ? { ...saved, session: savedSession(), equalizer: validEqualizer(saved.equalizer) }
+      : { volume: DEFAULT_VOLUME, muted: false, session: savedSession(), equalizer: DEFAULT_EQUALIZER }
   })
   ipcMain.on(Channels.savePlayerSettings, (_event, value: unknown) => {
     const preferences = value as PlayerPreferences | null
     if (!preferences || !Number.isFinite(preferences.volume) || typeof preferences.muted !== 'boolean') return
+    // A session that doesn't pass the checks keeps the last good one, instead of forgetting where listening was.
+    const session = preferences.session === null ? null : (validSession(preferences.session) ?? savedSession())
     settings.player = {
       volume: Math.min(1, Math.max(0, preferences.volume)),
       muted: preferences.muted,
-      // A session that doesn't pass the checks keeps the last good one, instead of forgetting where listening was.
-      session: preferences.session === null ? null : (validSession(preferences.session) ?? settings.player?.session ?? null),
+      session: onServer ? (settings.player?.session ?? null) : session,
       equalizer: validEqualizer(preferences.equalizer)
     }
+    if (onServer) settings.serverSession = session
     saveSoon()
   })
 }

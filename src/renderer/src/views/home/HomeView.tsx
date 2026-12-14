@@ -8,7 +8,7 @@ import { TrackList } from '@/components/TrackList/TrackList'
 import { ChevronDownIcon, MusicIcon, PlayIcon, ShuffleIcon, UploadIcon } from '@/components/icons'
 import { useLibraryGroups } from '@/hooks/useLibraryGroups'
 import { formatListening, playCount, songCount } from '@/lib/format'
-import { inBrowser } from '@/host'
+import { onServer } from '@/host'
 import { chartBars, spanInfo, spanStart, SPANS, topArtists, topSongs, type ArtistStat, type SongStat, type StatsSpan } from '@/lib/stats'
 import { player } from '@/player/player'
 import { useHistoryVersion } from '@/store/history'
@@ -77,7 +77,7 @@ export function HomeView({ span, onSpanChange, onNavigate, onOpenLibrary, onOpen
   const body = (): ReactNode => {
     if (!loaded || !result) return <LoadingState label="Loading your stats" />
     if (tracks.length === 0) {
-      return inBrowser ? (
+      return onServer ? (
         <EmptyState icon={<UploadIcon size={26} />} title="Your music lives here">
           Put songs in Encore Server's music folder and they show up here by themselves.
         </EmptyState>

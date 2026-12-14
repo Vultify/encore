@@ -1,0 +1,263 @@
+/// <reference lib="dom" />
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { makeMp3 } from './fixtures/audio'
+import { makePng } from './fixtures/png'
+import { startServer, type RunningServer } from './fixtures/server'
+import { importFolder, launchEncore, makeDataDir, type Encore } from './launch'
+
+// The desktop app connected to Encore Server: its library, songs and covers come from the server, and going back
+// finds this computer's own library just as it was. Encore restarts to switch, so each switch closes the app and the
+// test opens it again on the same data folder.
+
+const PASSWORD = 'correct horse battery'
+
+// Linux tests have no keyring, so they allow Electron's built-in lock to keep the sign-in. Encore would restart
+// itself to switch, which a test can't follow, so it only closes.
+const SERVER_ENV = { ENCORE_ALLOW_BUILT_IN_LOCK: '1', ENCORE_NO_RELAUNCH: '1' }
+
+let dir: string
+let dataDir: string
+let localMusic: string
+let server: RunningServer
+let encore: Encore | null = null
+
+test.beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'encore-connect-'))
+  mkdirSync(join(dir, 'music', 'Meteora'), { recursive: true })
+  writeFileSync(
+    join(dir, 'music', 'Meteora', 'numb.mp3'),
+    makeMp3(8, { title: 'Numb', artist: 'Linkin Park', album: 'Meteora', cover: makePng(64, 64, [220, 40, 40]) })
+  )
+  writeFileSync(join(dir, 'music', 'Meteora', 'faint.mp3'), makeMp3(4, { title: 'Faint', artist: 'Linkin Park', album: 'Meteora' }))
+  localMusic = join(dir, 'local')
+  mkdirSync(localMusic)
+  writeFileSync(join(localMusic, 'home.mp3'), makeMp3(4, { title: 'Home Song', artist: 'This Computer' }))
+  dataDir = makeDataDir()
+  server = await startServer(dir)
+  await setUpServer()
+})
+
+test.afterEach(async () => {
+  await encore?.app.close().catch(() => {})
+  encore = null
+  await server.stop()
+  rmSync(dir, { recursive: true, force: true })
+  rmSync(dataDir, { recursive: true, force: true })
+})
+
+async function setUpServer(): Promise<void> {
+  const response = await fetch(`${server.url}/api/setup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: PASSWORD })
+  })
+  expect(response.ok).toBe(true)
+}
+
+// The server's own answer to a message, signed in as a separate device.
+async function askServer<T>(channel: string): Promise<T> {
+  const signIn = await fetch(`${server.url}/api/sign-in`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: PASSWORD })
+  })
+  const cookie = signIn.headers.getSetCookie()[0].split(';')[0]
+  const response = await fetch(`${server.url}/api/call/${channel}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    body: JSON.stringify({ args: [] })
+  })
+  return ((await response.json()) as { result: T }).result
+}
+
+async function open(): Promise<Page> {
+  encore = await launchEncore(dataDir, SERVER_ENV)
+  return encore.page
+}
+
+// Waits for Encore to close itself, as it does to switch libraries.
+async function closesItself(): Promise<void> {
+  const app = encore!.app
+  await new Promise<void>((done) => {
+    if (app.process().exitCode !== null) return done()
+    app.process().once('exit', () => done())
+  })
+  encore = null
+}
+
+async function openSettings(page: Page): Promise<Locator> {
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+  return page.getByRole('region', { name: 'Encore Server' })
+}
+
+async function openLocalFiles(page: Page): Promise<void> {
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Library' }).click()
+  await page.getByRole('tab', { name: 'Local files' }).click()
+}
+
+const songs = (page: Page): Locator => page.getByRole('listitem')
+
+// Connects from Settings on this computer's library. Encore closes to restart on the server's.
+async function connect(page: Page, address: string): Promise<void> {
+  const section = await openSettings(page)
+  await section.getByRole('button', { name: 'Connect', exact: true }).click()
+  await section.getByLabel('Address').fill(address)
+  await section.getByLabel('Password').fill(PASSWORD)
+  await section.getByRole('button', { name: 'Connect and restart' }).click()
+  await closesItself()
+}
+
+test("connecting plays the server's library, and going back finds this computer's library as it was", async () => {
+  let page = await open()
+  await importFolder(page, localMusic)
+  await page.reload()
+  await openLocalFiles(page)
+  await expect(songs(page).filter({ hasText: 'Home Song' })).toBeVisible()
+
+  // A wrong password says so and keeps Encore as it is.
+  const section = await openSettings(page)
+  await section.getByRole('button', { name: 'Connect', exact: true }).click()
+  const address = server.url.replace('http://', '')
+  await section.getByLabel('Address').fill(address)
+  await section.getByLabel('Password').fill('not the password')
+  await section.getByRole('button', { name: 'Connect and restart' }).click()
+  await expect(section.getByRole('alert')).toHaveText('Wrong password')
+  await page.screenshot({ path: 'test-results/server-connect-form.png' })
+
+  // The address works without http://, and the right password restarts Encore on the server's library.
+  await section.getByLabel('Password').fill(PASSWORD)
+  await section.getByRole('button', { name: 'Connect and restart' }).click()
+  await closesItself()
+
+  page = await open()
+  await openLocalFiles(page)
+  await expect(songs(page).filter({ hasText: 'Numb' })).toBeVisible()
+  await expect(songs(page).filter({ hasText: 'Faint' })).toBeVisible()
+  await expect(songs(page).filter({ hasText: 'Home Song' })).toHaveCount(0)
+  // Nothing on this computer can be added to the server's library.
+  await expect(page.getByText('Drop music files anywhere')).toHaveCount(0)
+
+  // Covers come from the server.
+  const cover = songs(page).filter({ hasText: 'Numb' }).locator('img').first()
+  await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+
+  // Songs stream from the server, with seeking.
+  const dock = page.getByRole('region', { name: 'Player' })
+  await songs(page).filter({ hasText: 'Numb' }).dblclick()
+  await expect(dock).toContainText('Numb')
+  await expect(dock).toContainText('/ 0:08')
+  await dock.getByLabel('Seek').fill('5')
+  await expect(dock).toContainText(/0:0[5-7] \//)
+  await dock.getByRole('button', { name: 'Pause' }).click()
+
+  // Liking a song is saved on the server.
+  await songs(page).filter({ hasText: 'Faint' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Like' }).click()
+  await expect.poll(async () => (await askServer<{ title: string; likedAt: number | null }[]>('library:get-tracks')).find((track) => track.title === 'Faint')?.likedAt).not.toBeNull()
+
+  // Settings shows the server, with its Scan now in place of music folders.
+  const connected = await openSettings(page)
+  await expect(connected.getByText(`Connected to ${server.url}`)).toBeVisible()
+  const music = page.getByRole('region', { name: 'Music' })
+  await expect(music.getByRole('button', { name: 'Scan now' })).toBeVisible()
+  await expect(music.getByText('Music folders')).toHaveCount(0)
+  await connected.screenshot({ path: 'test-results/server-connected-settings.png' })
+
+  // Identify new songs automatically is the server's own setting.
+  await music.getByRole('switch', { name: 'Identify new songs automatically' }).click()
+  await expect.poll(() => askServer<boolean>('server:identify-new-songs')).toBe(true)
+
+  // A song added on the server shows up by itself, through the server's events.
+  writeFileSync(join(dir, 'music', 'Meteora', 'breaking.mp3'), makeMp3(4, { title: 'Breaking the Habit', artist: 'Linkin Park', album: 'Meteora' }))
+  await openLocalFiles(page)
+  await expect(songs(page).filter({ hasText: 'Breaking the Habit' })).toBeVisible({ timeout: 15_000 })
+  const back = await openSettings(page)
+
+  // Going back restarts Encore on this computer's library, untouched.
+  await back.getByRole('button', { name: "Use this computer's library" }).click()
+  await closesItself()
+  page = await open()
+  await openLocalFiles(page)
+  await expect(songs(page).filter({ hasText: 'Home Song' })).toBeVisible()
+  await expect(songs(page).filter({ hasText: 'Numb' })).toHaveCount(0)
+  await expect((await openSettings(page)).getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
+})
+
+test("an address that isn't Encore Server, or a server with no password yet, says so", async () => {
+  const other: Server = createServer((_request, response) => response.writeHead(404).end())
+  await new Promise<void>((done) => other.listen(0, '127.0.0.1', done))
+  const fresh = await startServer(mkdtempSync(join(tmpdir(), 'encore-fresh-')))
+  try {
+    const page = await open()
+    const section = await openSettings(page)
+    await section.getByRole('button', { name: 'Connect', exact: true }).click()
+    const tryAddress = async (address: string): Promise<void> => {
+      await section.getByLabel('Address').fill(address)
+      await section.getByLabel('Password').fill(PASSWORD)
+      await section.getByRole('button', { name: 'Connect and restart' }).click()
+    }
+
+    const { port } = other.address() as { port: number }
+    await tryAddress(`127.0.0.1:${port}`)
+    await expect(section.getByRole('alert')).toHaveText(`There's no Encore Server at http://127.0.0.1:${port}.`)
+
+    await tryAddress(fresh.url)
+    await expect(section.getByRole('alert')).toContainText('This server has no password yet.')
+
+    await tryAddress('http://127.0.0.1:9')
+    await expect(section.getByRole('alert')).toContainText("Couldn't reach Encore Server at http://127.0.0.1:9.")
+
+    await tryAddress('ftp://nas')
+    await expect(section.getByRole('alert')).toContainText("doesn't look like an address")
+  } finally {
+    other.close()
+    await fresh.stop()
+  }
+})
+
+test('a server that stops answering is noticed, and Try again picks the library back up once it is back', async () => {
+  await connect(await open(), server.url)
+  const port = Number(new URL(server.url).port)
+  await server.stop()
+
+  const page = await open()
+  const notice = page.getByText(`Can't reach Encore Server at ${server.url}.`)
+  await expect(notice).toBeVisible()
+
+  server = await startServer(dir, port)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await openLocalFiles(page)
+  await expect(songs(page).filter({ hasText: 'Numb' })).toBeVisible()
+  // The toast keeps its last words while it fades, so it's checked for being put away.
+  await expect(page.getByRole('status').filter({ hasText: "Can't reach Encore Server" })).toHaveAttribute('data-visible', 'false')
+})
+
+test('a server that signed this computer out asks for the password again in Settings', async () => {
+  await connect(await open(), server.url)
+
+  // Resetting the server's password, by deleting server.db, signs every device out.
+  const port = Number(new URL(server.url).port)
+  await server.stop()
+  rmSync(join(dir, 'data', 'server.db'))
+  rmSync(join(dir, 'data', 'server.db-wal'), { force: true })
+  rmSync(join(dir, 'data', 'server.db-shm'), { force: true })
+  server = await startServer(dir, port)
+  await setUpServer()
+
+  const page = await open()
+  await expect(page.getByText('Encore Server signed this computer out.')).toBeVisible()
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  const section = page.getByRole('region', { name: 'Encore Server' })
+  await expect(section.getByLabel('Address')).toHaveCount(0)
+  await section.getByLabel('Password').fill(PASSWORD)
+  await section.getByRole('button', { name: 'Sign in' }).click()
+  await closesItself()
+
+  const again = await open()
+  await openLocalFiles(again)
+  await expect(songs(again).filter({ hasText: 'Numb' })).toBeVisible()
+})

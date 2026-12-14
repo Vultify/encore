@@ -12,7 +12,7 @@ import {
   type Preferences
 } from '@shared/api'
 import { DEFAULT_EQUALIZER, isEqualizerSettings } from '@shared/equalizer'
-import { call, listen, onReconnect, post } from './client'
+import { call, listen, onReconnect, post, signOut } from './client'
 
 // The web app's stand-in for the desktop app's preload script. The library, playlists, listening history and
 // identify go to Encore Server, the same messages the desktop app sends over IPC. Preferences and where listening
@@ -209,6 +209,16 @@ export function createWebApi(): EncoreApi {
       download: nothing,
       install: nothing,
       onShowUpdate: noListener
+    },
+    // The page comes from the server, so it's always the server's library. Signing in is done by the page itself
+    // before the interface opens, and a lost connection reloads the page, which brings the sign-in back.
+    server: {
+      address: location.origin,
+      status: async () => ({ state: 'connected', address: location.origin }),
+      onStatus: noListener,
+      onReconnect,
+      connect: async () => '',
+      disconnect: signOut
     }
   }
 }

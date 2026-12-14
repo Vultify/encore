@@ -1,14 +1,16 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   ACCENT_PRESETS,
   DEFAULT_MINI_PLAYER_SHORTCUT,
   hasNewVersion,
+  PASSWORD_LENGTH,
   roundMixSize,
   TOP_MIX,
   type AccentChoice,
   type MotionChoice,
   type NewVersion,
   type PreferenceChanges,
+  type ServerConnection,
   type SoundConnection,
   type UpdateStatus
 } from '@shared/api'
@@ -21,8 +23,7 @@ import { CloseIcon, FolderIcon } from '@/components/icons'
 import { identify } from '@/store/identify'
 import { library } from '@/store/library'
 import { usePreferences } from '@/store/preferences'
-import { inBrowser } from '@/host'
-import { signOut } from '@/web/client'
+import { inBrowser, onServer } from '@/host'
 import { useUpdateStatus } from '@/store/updates'
 import views from '../views.module.css'
 import styles from './settings.module.css'
@@ -38,8 +39,8 @@ const SYSTEM_NAME = onWindows ? 'Windows' : 'your system'
 const SUPER_KEY = onWindows ? 'Win' : 'Super'
 
 // Everything Encore lets you set, in a few short groups. The web app keeps only what a browser can do: no mini
-// player, music folders, start at sign-in, or updates, which Encore Server handles by itself. It gets a Scan now
-// button for the server's music folder instead.
+// player, start at sign-in, or updates. On Encore Server's library, in the web app or the desktop app, there are no
+// music folders to pick, since the server looks after its own, so there's a Scan now button for it instead.
 export function SettingsView() {
   const { miniPlayerShortcut, accent, motion, musicFolders, identifyNewSongs, startWithWindows, topMixSize, checkForUpdates } =
     usePreferences()
@@ -64,12 +65,12 @@ export function SettingsView() {
           <MixSizeSetting size={topMixSize} />
         </Section>
         <Section title="Music">
-          {!inBrowser && <FolderSetting folders={musicFolders} />}
-          {inBrowser && <ScanSetting />}
+          {!onServer && <FolderSetting folders={musicFolders} />}
+          {onServer && <ScanSetting />}
           <SwitchSetting
             title="Identify new songs automatically"
             description={
-              inBrowser
+              onServer
                 ? 'Encore Server looks up new songs that are missing an album or cover, even with no browser open. You still review every match in Local files.'
                 : 'Looks up new songs that are missing an album or cover. You still review every match in Local files.'
             }
@@ -78,6 +79,11 @@ export function SettingsView() {
           />
           <SoundSetting />
         </Section>
+        {!inBrowser && (
+          <Section title="Encore Server">
+            <ServerSetting />
+          </Section>
+        )}
         {!inBrowser && (
           <Section title="Startup">
             <StartupSetting on={startWithWindows} />
@@ -584,6 +590,143 @@ function AboutRow() {
   )
 }
 
+// How the connection to the server stands, as the main process last heard. Null on this computer's own library.
+function useServerStatus(): ServerConnection | null {
+  const [status, setStatus] = useState<ServerConnection | null>(null)
+  useEffect(() => {
+    void window.encore.server.status().then(setStatus)
+    return window.encore.server.onStatus(setStatus)
+  }, [])
+  return status
+}
+
+const SERVER_STATES: Record<ServerConnection['state'], string> = {
+  connected: 'Encore shows the library on your Encore Server. Volume, the equalizer and how Encore looks stay set on this computer.',
+  unreachable: "Encore Server isn't answering right now. Check that it's running and that this computer can reach it.",
+  signedOut: 'Encore Server signed this computer out, as when its password changes. Sign in again to keep using it.'
+}
+
+// Using the library on Encore Server instead of this computer's. Encore restarts to switch, and this computer's own
+// library is left exactly as it was, ready to come back to.
+function ServerSetting() {
+  const address = window.encore.server.address
+  const status = useServerStatus()
+  const [signingIn, setSigningIn] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  if (address === null) {
+    return (
+      <Row
+        title="Use the library on Encore Server"
+        description="Play the music on your own Encore Server instead of the music on this computer. This computer's library stays as it is for when you come back."
+        control={
+          !signingIn && (
+            <Button size="small" onClick={() => setSigningIn(true)}>
+              Connect
+            </Button>
+          )
+        }
+      >
+        {signingIn && <ServerSignIn onCancel={() => setSigningIn(false)} />}
+      </Row>
+    )
+  }
+
+  return (
+    <Row
+      title={`Connected to ${address}`}
+      description={SERVER_STATES[status?.state ?? 'connected']}
+      control={
+        <Button
+          size="small"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true)
+            void window.encore.server.disconnect()
+          }}
+        >
+          Use this computer's library
+        </Button>
+      }
+    >
+      {status?.state === 'signedOut' && <ServerSignIn address={address} />}
+    </Row>
+  )
+}
+
+// The address and password, or just the password when signing in to the same server again.
+function ServerSignIn({ address: knownAddress, onCancel }: { address?: string; onCancel?: () => void }) {
+  const addressId = useId()
+  const passwordId = useId()
+  const errorId = useId()
+  const [address, setAddress] = useState(knownAddress ?? '')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const submit = async (event: FormEvent): Promise<void> => {
+    event.preventDefault()
+    setBusy(true)
+    setError(null)
+    // Encore restarts when it works, so only a reason ever comes back.
+    const reason = await window.encore.server.connect(address, password).catch(() => "Couldn't connect.")
+    setError(reason)
+    setBusy(false)
+  }
+
+  return (
+    <form className={styles.serverForm} onSubmit={(event) => void submit(event)} noValidate>
+      {knownAddress === undefined && (
+        <label className={styles.field}>
+          <span id={addressId}>Address</span>
+          <input
+            aria-labelledby={addressId}
+            className={styles.input}
+            type="text"
+            inputMode="url"
+            autoComplete="url"
+            spellCheck={false}
+            autoFocus
+            placeholder="192.168.1.20:4533"
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+          />
+        </label>
+      )}
+      <label className={styles.field}>
+        <span id={passwordId}>Password</span>
+        <input
+          aria-labelledby={passwordId}
+          className={styles.input}
+          type="password"
+          autoComplete="current-password"
+          autoFocus={knownAddress !== undefined}
+          maxLength={PASSWORD_LENGTH.max}
+          value={password}
+          aria-describedby={error ? errorId : undefined}
+          aria-invalid={error ? true : undefined}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+      </label>
+      {error && (
+        <p id={errorId} className={styles.formError} role="alert">
+          {error}
+        </p>
+      )}
+      <div className={styles.formActions}>
+        <Button type="submit" size="small" variant="primary" disabled={busy || !address.trim() || !password}>
+          {busy ? 'Connecting…' : knownAddress ? 'Sign in' : 'Connect and restart'}
+        </Button>
+        {onCancel && (
+          <Button size="small" disabled={busy} onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+      </div>
+    </form>
+  )
+}
+
 // Signs this browser out of Encore Server. Other devices stay signed in.
 function SignOutRow() {
   const [busy, setBusy] = useState(false)
@@ -597,7 +740,7 @@ function SignOutRow() {
           disabled={busy}
           onClick={() => {
             setBusy(true)
-            void signOut()
+            void window.encore.server.disconnect()
           }}
         >
           Sign out
