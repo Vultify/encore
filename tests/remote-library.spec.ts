@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer, request as httpRequest, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -223,25 +223,68 @@ test("an address that isn't Encore Server, or a server with no password yet, say
   }
 })
 
-test('a server that stops answering is noticed, and Try again picks the library back up once it is back', async () => {
+test('a server that is off when Encore opens is noticed, and the library loads by itself once it is back', async () => {
   await connect(await open(), server.url)
   const port = Number(new URL(server.url).port)
   await server.stop()
 
   const page = await open()
-  const notice = page.getByText(`Can't reach Encore Server at ${server.url}.`)
-  await expect(notice).toBeVisible()
-
-  server = await startServer(dir, port)
+  const toast = page.getByRole('status').filter({ hasText: "Can't reach Encore Server" })
+  await expect(page.getByText(`Can't reach Encore Server at ${server.url}.`)).toBeVisible()
+  // Trying again while it's still off says so again.
   await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(toast).toHaveAttribute('data-visible', 'true')
+
+  // Back again, the library loads without being asked, and the notice is put away. The toast keeps its last words
+  // while it fades, so it's checked for being put away.
+  server = await startServer(dir, port)
   await openLocalFiles(page)
-  await expect(songs(page).filter({ hasText: 'Numb' })).toBeVisible()
-  // The toast keeps its last words while it fades, so it's checked for being put away.
-  await expect(page.getByRole('status').filter({ hasText: "Can't reach Encore Server" })).toHaveAttribute('data-visible', 'false')
+  await expect(songs(page).filter({ hasText: 'Numb' })).toBeVisible({ timeout: 20_000 })
+  await expect(toast).toHaveAttribute('data-visible', 'false')
 })
 
-test('a server that signed this computer out asks for the password again in Settings', async () => {
-  await connect(await open(), server.url)
+test('a stopped server behind a proxy, like tailscale serve, is noticed as not answering', async () => {
+  // Passes everything on to the server, or answers 502 Bad Gateway for it, as a proxy does when the server is down.
+  let serverDown = false
+  const proxy: Server = createServer((incoming, outgoing) => {
+    if (serverDown) return void outgoing.writeHead(502).end('Bad Gateway')
+    const target = new URL(server.url)
+    const forward = httpRequest(
+      { host: target.hostname, port: target.port, path: incoming.url, method: incoming.method, headers: incoming.headers },
+      (answer) => {
+        outgoing.writeHead(answer.statusCode ?? 502, answer.headers)
+        answer.pipe(outgoing)
+      }
+    )
+    forward.on('error', () => outgoing.destroy())
+    incoming.pipe(forward)
+  })
+  await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done))
+  const address = `http://127.0.0.1:${(proxy.address() as { port: number }).port}`
+  try {
+    await connect(await open(), address)
+    serverDown = true
+    const page = await open()
+    await expect(page.getByText(`Can't reach Encore Server at ${address}.`)).toBeVisible()
+  } finally {
+    proxy.closeAllConnections()
+    proxy.close()
+  }
+})
+
+test('a server that signed this computer out asks for the password again, and keeps where listening left off', async () => {
+  let page = await open()
+  await connect(page, server.url)
+
+  // Something is playing, so there's a spot to come back to.
+  page = await open()
+  await openLocalFiles(page)
+  await songs(page).filter({ hasText: 'Faint' }).dblclick()
+  const dock = page.getByRole('region', { name: 'Player' })
+  await expect(dock).toContainText('Faint')
+  await dock.getByRole('button', { name: 'Pause' }).click()
+  await encore!.app.close()
+  encore = null
 
   // Resetting the server's password, by deleting server.db, signs every device out.
   const port = Number(new URL(server.url).port)
@@ -252,7 +295,7 @@ test('a server that signed this computer out asks for the password again in Sett
   server = await startServer(dir, port)
   await setUpServer()
 
-  const page = await open()
+  page = await open()
   await expect(page.getByText('Encore Server signed this computer out.')).toBeVisible()
   await page.getByRole('button', { name: 'Sign in' }).click()
   const section = page.getByRole('region', { name: 'Encore Server' })
@@ -261,7 +304,9 @@ test('a server that signed this computer out asks for the password again in Sett
   await section.getByRole('button', { name: 'Sign in' }).click()
   await closesItself()
 
+  // The same server's songs keep their numbers, so the song that was playing is still there to pick up.
   const again = await open()
+  await expect(again.getByRole('region', { name: 'Player' })).toContainText('Faint')
   await openLocalFiles(again)
   await expect(songs(again).filter({ hasText: 'Numb' })).toBeVisible()
 })

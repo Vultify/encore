@@ -215,17 +215,15 @@ export function savedServer(): ServerLink | null {
   return token ? { address: saved.address, token } : null
 }
 
-// Keeps the server sign-in, or forgets it with null. Either way, where listening left off in a server's library is
-// dropped, since it may name another server's songs. Returns false when the sign-in can't be kept safely.
+// Keeps the server sign-in, or forgets it with null. Where listening left off in a server's library is dropped unless
+// it's the same server signing in again, since another server numbers its songs differently. Returns false when the
+// sign-in can't be kept safely.
 export function saveServer(link: ServerLink | null): boolean {
-  if (link === null) {
-    delete settings.server
-  } else {
-    const token = lockAway(link.token)
-    if (!token) return false
-    settings.server = { address: link.address, token }
-  }
-  delete settings.serverSession
+  const token = link && lockAway(link.token)
+  if (link && !token) return false
+  if (link?.address !== settings.server?.address) delete settings.serverSession
+  if (link && token) settings.server = { address: link.address, token }
+  else delete settings.server
   saveSoon()
   return true
 }

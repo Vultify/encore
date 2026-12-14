@@ -4,6 +4,8 @@ import { Channels, PASSWORD_LENGTH, type ServerConnection } from '../shared/api'
 import { flushSettings, saveServer, type ServerLink } from './settings'
 import { log } from './log'
 import { appImagePath, isLinux } from './platform'
+import { STARTED_HIDDEN_FLAG } from './preferences'
+import { MINI_PLAYER_FLAG } from './miniPlayer'
 
 // The desktop app showing an Encore Server's library instead of this computer's. The window sends the same messages
 // either way, and in this mode the main process passes them on to the server over HTTP, the way the web app sends
@@ -19,6 +21,8 @@ const CONNECT_TIMEOUT_MS = 10_000
 const EVENTS_QUIET_MS = 60_000
 // Waits between tries to reopen a dropped event stream, growing up to the last.
 const RECONNECT_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
+// Bad gateway, unavailable and gateway timeout.
+const PROXY_GAVE_UP = new Set([502, 503, 504])
 
 // What the server sends back for a message. Its error is a plain-words reason.
 interface CallAnswer {
@@ -140,7 +144,8 @@ export function createServerClient(link: ServerLink): ServerClient {
       if (!init.signal?.aborted) setState('unreachable')
       throw error
     }
-    setState(response.status === 401 ? 'signedOut' : 'connected')
+    // A proxy in front of a stopped server, like tailscale serve, answers for it with one of these.
+    setState(response.status === 401 ? 'signedOut' : PROXY_GAVE_UP.has(response.status) ? 'unreachable' : 'connected')
     return response
   }
 
@@ -218,8 +223,10 @@ export function createServerClient(link: ServerLink): ServerClient {
           quiet()
           const response = await request('/api/events', { headers: { Accept: 'text/event-stream' }, signal: controller.signal })
           if (response.ok && response.body) {
+            // Back after dropping, or open at last after the server was off as Encore started: either way the library
+            // may be out of date or never loaded.
+            if (opened || failures > 0) onReconnect()
             failures = 0
-            if (opened) onReconnect()
             opened = true
             await readEvents(response.body, onEvent, quiet)
           } else {
@@ -267,13 +274,16 @@ function restart(): void {
 // So a small shell command outside it waits for this copy to close, then opens the AppImage again. Waiting first
 // matters, since a new copy that opened while this one held the one-copy lock would close straight away.
 function relaunch(): void {
+  // Someone switching libraries is looking at the window, so it comes back as the full window, even if Encore first
+  // started hidden at sign-in or as the mini player.
+  const args = process.argv.slice(1).filter((arg) => arg !== STARTED_HIDDEN_FLAG && arg !== MINI_PLAYER_FLAG)
   const appImage = appImagePath()
   if (!appImage) {
-    app.relaunch()
+    app.relaunch({ args })
     return
   }
   const script = 'pid=$1; shift; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; exec "$0" "$@"'
-  spawn('/bin/sh', ['-c', script, appImage, String(process.pid), ...process.argv.slice(1)], { detached: true, stdio: 'ignore' }).unref()
+  spawn('/bin/sh', ['-c', script, appImage, String(process.pid), ...args], { detached: true, stdio: 'ignore' }).unref()
 }
 
 interface ServerOptions {

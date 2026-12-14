@@ -8,6 +8,9 @@ import { refreshStartAtSignIn as refreshSignInEntry, setStartAtSignIn } from './
 import { isLinux, isWindows } from './platform'
 import { log } from './log'
 
+// How long the preferences wait for the server's setting before going on without it.
+const SERVER_WAIT_MS = 3000
+
 // Passed when Encore starts at sign-in, so Encore opens quietly in the tray.
 export const STARTED_HIDDEN_FLAG = '--hidden'
 
@@ -62,8 +65,13 @@ export function registerPreferenceHandlers({ getMainWindow, onChange, server }: 
   // The server's setting as last heard, kept when the server can't be asked so a dropped request doesn't flip it.
   let serverIdentify = false
   const withServer = (local: Preferences): Preferences => (server ? { ...local, identifyNewSongs: serverIdentify } : local)
+  // The look and the rest are this computer's, so a slow server never holds them up: after a moment, the server's
+  // setting as last heard is used.
   const current = async (): Promise<Preferences> => {
-    if (server) serverIdentify = await server.get().catch(() => serverIdentify)
+    if (server) {
+      const late = new Promise<boolean>((done) => setTimeout(() => done(serverIdentify), SERVER_WAIT_MS))
+      serverIdentify = await Promise.race([server.get().catch(() => serverIdentify), late])
+    }
     return withServer(preferences())
   }
 
