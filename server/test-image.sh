@@ -1,0 +1,65 @@
+#!/bin/sh
+# Checks a built Encore Server image starts and can write its data folder however that folder was made.
+# Usage: server/test-image.sh [image]   (default encore-server:test). Needs Docker, and uses port 4533.
+set -eu
+
+image="${1:-encore-server:test}"
+work="$(mktemp -d)"
+mkdir "$work/music"
+
+stop() { docker rm -f encore-test > /dev/null 2>&1 || true; }
+fail() { echo "FAILED: $1" >&2; docker logs encore-test >&2 || true; stop; exit 1; }
+trap stop EXIT
+
+# Runs the image with the given data folder and extra options, and waits for it to answer.
+start() {
+  data="$1"
+  shift
+  stop
+  docker run -d --name encore-test -p 4533:4533 -v "$work/music:/music:ro" -v "$data:/data" "$@" "$image" > /dev/null
+  for _ in $(seq 1 30); do
+    curl -sf http://localhost:4533/api/status > /dev/null && return 0
+    sleep 1
+  done
+  fail "the server didn't answer"
+}
+
+# Checks the server runs as the user, and owns the library it made in the data folder.
+expect_owner() {
+  ids="$(docker exec encore-test sh -c "awk '/^Uid/{u=\$2} /^Gid/{g=\$2} END{print u\":\"g}' /proc/1/status")"
+  [ "$ids" = "$1" ] || fail "the server runs as $ids, not $1"
+  owner="$(docker exec encore-test stat -c %u:%g /data/library.db)"
+  [ "$owner" = "$1" ] || fail "library.db belongs to $owner, not $1"
+}
+
+echo "A data folder Docker makes, which belongs to root, with the default user"
+start "$work/made-by-docker"
+curl -sf http://localhost:4533/ | grep -q '<div id="root">' || fail "the web app isn't served"
+docker exec encore-test fpcalc -version > /dev/null || fail "fpcalc is missing"
+expect_owner 1000:1000
+
+echo "The same on Unraid, as nobody:users (99:100)"
+start "$work/unraid" -e PUID=99 -e PGID=100
+expect_owner 99:100
+
+echo "Restarted as a different user, which takes over the existing library"
+start "$work/unraid" -e PUID=1001 -e PGID=1001
+expect_owner 1001:1001
+
+echo "Run with --user, which works as before when the folder is already that user's"
+mkdir "$work/own-folder"
+docker run --rm -v "$work/own-folder:/data" --entrypoint chown "$image" 1000:1000 /data
+start "$work/own-folder" --user 1000:1000
+expect_owner 1000:1000
+
+echo "A PUID that isn't a number stops it with a message"
+stop
+if docker run --rm -e PUID=nobody -v "$work/bad:/data" "$image" > "$work/bad.log" 2>&1; then
+  fail "it started with PUID=nobody"
+fi
+grep -q 'PUID and PGID must be numbers' "$work/bad.log" || fail "no message about PUID: $(cat "$work/bad.log")"
+
+# The folders now belong to other users, so they're removed from inside a container.
+docker run --rm -v "$work:/work" --entrypoint sh "$image" -c 'rm -rf /work/*' > /dev/null
+rmdir "$work"
+echo "All image checks passed"
