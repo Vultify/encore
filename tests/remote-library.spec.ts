@@ -11,7 +11,8 @@ import { importFolder, launchEncore, makeDataDir, type Encore } from './launch'
 
 // The desktop app connected to Encore Server: its library, songs and covers come from the server, and going back
 // finds this computer's own library just as it was. Encore restarts to switch, so each switch closes the app and the
-// test opens it again on the same data folder.
+// test opens it again on the same data folder. The file name leaves out "server", since the server's own CI job runs
+// every spec with that in its name and has no desktop app to launch.
 
 const PASSWORD = 'correct horse battery'
 
