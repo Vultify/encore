@@ -20,10 +20,12 @@ services:
 
 The image isn't published yet. Until it is, build it from this repo with `docker build -t encore-server .` and use `image: encore-server` instead.
 
-The image runs as user 1000, so the `encore-data` folder has to be writable by that user. Making it yourself before the first `docker compose up -d` (`mkdir encore-data`) does that on most Linux systems, where the first user is 1000; if Docker makes it, it belongs to root. Mount the music folder read-only (`/path/to/music:/music:ro`) unless you want "Save to file" to write identified tags into your songs.
+Encore runs as user 1000 unless you set `PUID` and `PGID`, and makes the `encore-data` folder that user's when it starts, whoever made it. Set them to the user that owns your music, so Encore can read it: `99` and `100` on Unraid, or the numbers `id` prints for your user on a Synology or other Linux system. Mount the music folder read-only (`/path/to/music:/music:ro`) unless you want "Save to file" to write identified tags into your songs. Encore never changes who owns your music. If you drop the container's capabilities (`cap_drop: [ALL]`), run it with `user:` instead, on a data folder that user owns already.
 
 | Variable | Default | What it does |
 |---|---|---|
+| `PUID` | `1000` | The user Encore runs as. |
+| `PGID` | `1000` | The group Encore runs as. |
 | `PORT` | `4533` | The port it listens on. |
 | `ENCORE_MUSIC_DIR` | `/music` | The music folder it reads. |
 | `ENCORE_DATA_DIR` | `/data` | Where the library, covers and sign-in details are kept. |

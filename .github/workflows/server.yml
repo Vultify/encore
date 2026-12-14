@@ -64,21 +64,10 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Check the image starts, answers, and serves the web app
-        run: |
-          mkdir -p music data && sudo chown 1000:1000 data
-          docker run -d --name encore -p 4533:4533 -v "$PWD/music:/music:ro" -v "$PWD/data:/data" encore-server:test
-          for i in $(seq 1 30); do
-            if curl -sf http://localhost:4533/api/status; then
-              echo
-              curl -sf http://localhost:4533/ | grep -q '<div id="root">'
-              docker exec encore fpcalc -version
-              exit 0
-            fi
-            sleep 1
-          done
-          docker logs encore
-          exit 1
+      # Starts it with data folders made by Docker (owned by root), as Unraid's user, and with --user, the ways NAS
+      # systems run it, and checks it serves the web app and has fpcalc.
+      - name: Check the image starts and can write its data folder
+        run: server/test-image.sh encore-server:test
 
       - name: Sign in to GitHub's container registry
         if: startsWith(github.ref, 'refs/tags/v')

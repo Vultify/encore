@@ -27,15 +27,18 @@ COPY --from=build /encore/server/dist ./
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force \
   && mkdir -p /data /music && chown node:node /data
+COPY --chmod=755 server/docker-entrypoint.sh /usr/local/bin/encore-start
 
 ENV NODE_ENV=production \
   PORT=4533 \
   ENCORE_DATA_DIR=/data \
   ENCORE_MUSIC_DIR=/music
-# Runs as Node's own unprivileged user rather than root.
-USER node
+# The server itself runs as an unprivileged user, PUID and PGID (1000, Node's own user, by default). The start
+# script runs as root only to make the data folder theirs first. See server/docker-entrypoint.sh.
+ENV PUID=1000 \
+  PGID=1000
 EXPOSE 4533
 VOLUME /data
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD node -e "fetch('http://127.0.0.1:' + process.env.PORT + '/api/status').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
-CMD ["node", "index.mjs"]
+CMD ["encore-start"]
