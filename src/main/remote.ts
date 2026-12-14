@@ -10,6 +10,12 @@ const listeners = new Set<(now: NowPlaying | null) => void>()
 
 export const nowPlaying = (): NowPlaying | null => latest
 
+// The window is about to show another library, whose player starts fresh.
+export function clearNowPlaying(): void {
+  latest = null
+  listeners.forEach((listener) => listener(latest))
+}
+
 export function onNowPlaying(listener: (now: NowPlaying | null) => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)

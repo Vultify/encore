@@ -97,7 +97,7 @@ Forgot the password? Stop the server, delete `server.db` from the data folder, a
 
 ## The desktop app
 
-The desktop app can play the server's library instead of the music on its own computer. In Settings, under Encore Server, click Connect, type the server's address (like `192.168.1.20:4533`, or your `https://` Tailscale address) and its password, and Encore restarts on the server's library. Set the password in a browser first if the server is new.
+The desktop app can play the server's library instead of the music on its own computer. In Settings, under Encore Server, click Connect, type the server's address (like `192.168.1.20:4533`, or your `https://` Tailscale address) and its password, and the window switches to the server's library. Disconnect switches back to the computer's own library the same way. Set the password in a browser first if the server is new.
 
 Songs and covers stream from the server, and the library, playlists, likes, listening history and identified songs are the server's, the same as in the web app. The tray, mini player, shortcut, equalizer, volume and look stay on the computer. Dropping files in and music folders are left out, since the music lives on the server; Settings has a Scan now button instead.
 

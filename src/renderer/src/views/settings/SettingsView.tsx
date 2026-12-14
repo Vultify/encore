@@ -602,18 +602,19 @@ function useServerStatus(): ServerConnection | null {
 
 const SERVER_STATES: Record<ServerConnection['state'], string> = {
   connected:
-    "Encore shows the library on your Encore Server. Volume, the equalizer and how Encore looks stay set on this computer. Disconnecting restarts Encore on this computer's own library.",
+    "Encore shows the library on your Encore Server. Volume, the equalizer and how Encore looks stay set on this computer. Disconnecting goes back to this computer's own library.",
   unreachable: "Encore Server isn't answering right now. Check that it's running and that this computer can reach it.",
   signedOut: 'Encore Server signed this computer out, as when its password changes. Sign in again to keep using it.'
 }
 
-// Using the library on Encore Server instead of this computer's. Encore restarts to switch, and this computer's own
+// Using the library on Encore Server instead of this computer's. Switching reloads the window, and this computer's own
 // library is left exactly as it was, ready to come back to.
 function ServerSetting() {
   const address = window.encore.server.address
   const status = useServerStatus()
   const [signingIn, setSigningIn] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
 
   if (address === null) {
     return (
@@ -643,13 +644,26 @@ function ServerSetting() {
           disabled={busy}
           onClick={() => {
             setBusy(true)
-            void window.encore.server.disconnect()
+            setProblem(null)
+            // When it works, the window reloads on this computer's library.
+            void window.encore.server
+              .disconnect()
+              .catch(() => "Couldn't disconnect.")
+              .then((reason) => {
+                setProblem(reason)
+                setBusy(false)
+              })
           }}
         >
           Disconnect
         </Button>
       }
     >
+      {problem && (
+        <p className={styles.formError} role="alert">
+          {problem}
+        </p>
+      )}
       {status?.state === 'signedOut' && <ServerSignIn address={address} />}
     </Row>
   )
@@ -669,9 +683,9 @@ function ServerSignIn({ address: knownAddress, onCancel }: { address?: string; o
     event.preventDefault()
     setBusy(true)
     setError(null)
-    // Encore restarts when it works, so only a reason ever comes back.
+    // When it works, the window reloads on the server's library, so only a reason ever matters.
     const reason = await window.encore.server.connect(address, password).catch(() => "Couldn't connect.")
-    setError(reason)
+    setError(reason || null)
     setBusy(false)
   }
 
@@ -716,7 +730,7 @@ function ServerSignIn({ address: knownAddress, onCancel }: { address?: string; o
       )}
       <div className={styles.formActions}>
         <Button type="submit" size="small" variant="primary" disabled={busy || !address.trim() || !password}>
-          {busy ? 'Connecting…' : knownAddress ? 'Sign in' : 'Connect and restart'}
+          {busy ? 'Connecting…' : knownAddress ? 'Sign in' : 'Connect'}
         </Button>
         {onCancel && (
           <Button size="small" disabled={busy} onClick={onCancel}>

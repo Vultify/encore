@@ -267,8 +267,9 @@ const validEqualizer = (value: unknown): EqualizerSettings => (isEqualizerSettin
 
 // Volume and the equalizer are this computer's, whichever library it shows. Where listening left off belongs to the
 // library, so a server's is kept apart.
-export function registerSettingsHandlers(onServer: boolean): void {
-  const savedSession = (): PlayerSession | null => (onServer ? (settings.serverSession ?? null) : (settings.player?.session ?? null))
+// Which library it is gets asked each time, since Encore can switch while it runs.
+export function registerSettingsHandlers(isOnServer: () => boolean): void {
+  const savedSession = (): PlayerSession | null => (isOnServer() ? (settings.serverSession ?? null) : (settings.player?.session ?? null))
 
   ipcMain.handle(Channels.getPlayerSettings, (): PlayerPreferences => {
     const saved = settings.player
@@ -281,6 +282,7 @@ export function registerSettingsHandlers(onServer: boolean): void {
     if (!preferences || !Number.isFinite(preferences.volume) || typeof preferences.muted !== 'boolean') return
     // A session that doesn't pass the checks keeps the last good one, instead of forgetting where listening was.
     const session = preferences.session === null ? null : (validSession(preferences.session) ?? savedSession())
+    const onServer = isOnServer()
     settings.player = {
       volume: Math.min(1, Math.max(0, preferences.volume)),
       muted: preferences.muted,
