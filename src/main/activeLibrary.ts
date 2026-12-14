@@ -126,35 +126,40 @@ export function prepareLocalLibrary(): string | null {
 }
 
 // Shows another library: an Encore Server's, or this computer's with null. This computer's must already be open,
-// through prepareLocalLibrary.
+// through prepareLocalLibrary. The window always comes back, even if the switch fails partway.
 export async function switchLibrary(next: ServerLink | null): Promise<void> {
   const win = getMainWindow()
-  // The page closes first, so where listening left off and the last listen are saved to the library they belong to.
-  if (win && !win.isDestroyed()) await win.loadURL('about:blank').catch(() => {})
-  clearNowPlaying()
-  await workDone()
-
-  if (client) {
-    client.close()
-    client = null
-    link = null
-  } else {
-    folderWatcher?.close()
-    folderWatcher = null
-    stopIdentify()
-    await workDone()
-  }
-  if (next) {
-    if (localOpen) {
-      closeLibrary()
-      localOpen = false
+  try {
+    // An identify run on this computer's library could go on for many minutes, so it's stopped after the song it's
+    // on, and the folder watcher stops bringing in new work.
+    if (!client) {
+      folderWatcher?.close()
+      folderWatcher = null
+      stopIdentify()
     }
-    startServer(next)
-  } else {
-    log.info("Showing this computer's library")
-    startLocal()
+    // The page closes first, so where listening left off and the last listen are saved to the library they belong to.
+    if (win && !win.isDestroyed()) await win.loadURL('about:blank').catch(() => {})
+    clearNowPlaying()
+    await workDone()
+
+    if (client) {
+      client.close()
+      client = null
+      link = null
+    }
+    if (next) {
+      if (localOpen) {
+        closeLibrary()
+        localOpen = false
+      }
+      startServer(next)
+    } else {
+      log.info("Showing this computer's library")
+      startLocal()
+    }
+  } finally {
+    if (win && !win.isDestroyed()) void loadApp(win)
   }
-  if (win && !win.isDestroyed()) void loadApp(win)
 }
 
 // Closes everything as Encore quits.

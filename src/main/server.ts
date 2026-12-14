@@ -271,6 +271,8 @@ export function createServerClient(link: ServerLink): ServerClient {
 // Connecting and disconnecting, which only the main window's Settings may do. Each switches libraries in place.
 export function registerServerHandlers(getMainWindow: () => BrowserWindow | null): void {
   const fromMainWindow = (sender: Electron.WebContents): boolean => sender === getMainWindow()?.webContents
+  // Set while connecting or disconnecting, so only one switch happens at a time.
+  let busy = false
 
   ipcMain.on(Channels.serverAddress, (event) => {
     event.returnValue = currentLink()?.address ?? null
@@ -279,6 +281,17 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
 
   ipcMain.handle(Channels.connectServer, async (event, address: unknown, password: unknown) => {
     if (!fromMainWindow(event.sender) || typeof address !== 'string' || typeof password !== 'string') return "Couldn't connect."
+    if (busy) return 'Encore is already switching libraries.'
+    busy = true
+    try {
+      return await connect(address, password)
+    } finally {
+      busy = false
+    }
+  })
+
+  // Signing in takes a moment, so a Disconnect pressed meanwhile is turned away rather than racing it.
+  async function connect(address: string, password: string): Promise<string> {
     const signedIn = await signIn(address, password)
     if (typeof signedIn === 'string') return signedIn
     const previous = currentLink()
@@ -293,16 +306,22 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
     if (previous) await signOut(previous)
     // The window has reloaded on the new library, so there's no one left to answer.
     return ''
-  })
+  }
 
   ipcMain.handle(Channels.disconnectServer, async (event) => {
     const previous = currentLink()
     if (!fromMainWindow(event.sender) || !previous) return null
-    const problem = prepareLocalLibrary()
-    if (problem) return problem
-    await switchLibrary(null)
-    saveServer(null)
-    await signOut(previous)
-    return null
+    if (busy) return 'Encore is already switching libraries.'
+    busy = true
+    try {
+      const problem = prepareLocalLibrary()
+      if (problem) return problem
+      await switchLibrary(null)
+      saveServer(null)
+      await signOut(previous)
+      return null
+    } finally {
+      busy = false
+    }
   })
 }

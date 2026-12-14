@@ -366,3 +366,36 @@ test("Disconnect stays on the server when this computer's library can't be opene
   await switchesTo(page, null, () => again.getByRole('button', { name: 'Disconnect' }).click())
   await expect((await openSettings(page)).getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
 })
+
+test("connecting while this computer's songs are being identified stops the run instead of waiting for it", async () => {
+  // A stand-in for Apple's song search with no matches. Lookups are spaced 3 seconds apart, as they really are, so
+  // identifying ten songs takes about half a minute.
+  const lookups: Server = createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ resultCount: 0, results: [] }))
+  })
+  await new Promise<void>((done) => lookups.listen(0, '127.0.0.1', done))
+  try {
+    for (let n = 1; n <= 10; n++) writeFileSync(join(localMusic, `song-${n}.mp3`), makeMp3(2, { title: `Song ${n}`, artist: 'Someone' }))
+    encore = await launchEncore(dataDir, {
+      ...SERVER_ENV,
+      ENCORE_LOOKUP_URL: `http://127.0.0.1:${(lookups.address() as { port: number }).port}/search`,
+      ENCORE_LOOKUP_GAP_MS: '3000'
+    })
+    const page = encore.page
+    await importFolder(page, localMusic)
+    // The run is started and left going. Its answer never comes, since the page reloads on the server's library.
+    await page.evaluate(async () => {
+      const api = (window as unknown as { encore: EncoreApi }).encore
+      const tracks = await api.library.getTracks()
+      void api.identify.start(tracks.map((track) => track.id))
+    })
+
+    const started = Date.now()
+    await connect(page, server.url)
+    expect(Date.now() - started).toBeLessThan(12_000)
+    await openLocalFiles(page)
+    await expect(songs(page).filter({ hasText: 'Numb' })).toBeVisible()
+  } finally {
+    lookups.close()
+  }
+})
