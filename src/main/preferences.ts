@@ -40,34 +40,76 @@ export function refreshStartAtSignIn(): void {
   }
 }
 
+// On an Encore Server's library, Identify new songs automatically is the server's own setting, since the server does
+// the identifying, even with Encore closed.
+export interface ServerSetting {
+  get: () => Promise<boolean>
+  set: (on: boolean) => Promise<void>
+  // Called when it's changed from somewhere else, like the web app.
+  onChange: (listener: (on: boolean) => void) => void
+}
+
 interface PreferenceOptions {
   getMainWindow: () => BrowserWindow | null
   // Called after every change, so the rest of the app can follow it.
   onChange: (preferences: Preferences) => void
+  server: ServerSetting | null
 }
 
-export function registerPreferenceHandlers({ getMainWindow, onChange }: PreferenceOptions): void {
+export function registerPreferenceHandlers({ getMainWindow, onChange, server }: PreferenceOptions): void {
   const fromMainWindow = (sender: WebContents): boolean => sender === getMainWindow()?.webContents
+
+  // The server's setting as last heard, kept when the server can't be asked so a dropped request doesn't flip it.
+  let serverIdentify = false
+  const withServer = (local: Preferences): Preferences => (server ? { ...local, identifyNewSongs: serverIdentify } : local)
+  // The look and the rest are this computer's, so a slow or missing server never holds them up. They're answered
+  // with the server's setting as last heard, and if the server says otherwise, every window is told.
+  const current = (): Preferences => {
+    if (server) {
+      void server.get().then(
+        (on) => {
+          if (on === serverIdentify) return
+          serverIdentify = on
+          announce(withServer(preferences()))
+        },
+        () => {}
+      )
+    }
+    return withServer(preferences())
+  }
+
+  const announce = (next: Preferences): void => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send(Channels.preferencesChanged, next)
+    onChange(next)
+  }
 
   const change = (next: Preferences): Preferences => {
     savePreferences(next)
-    for (const win of BrowserWindow.getAllWindows()) win.webContents.send(Channels.preferencesChanged, next)
-    onChange(next)
-    return next
+    const shown = withServer(next)
+    announce(shown)
+    return shown
   }
 
-  ipcMain.handle(Channels.getPreferences, () => preferences())
+  server?.onChange((on) => {
+    serverIdentify = on
+    announce(withServer(preferences()))
+  })
+
+  ipcMain.handle(Channels.getPreferences, current)
   ipcMain.handle(Channels.canStartAtSignIn, () => canStartAtSignIn())
   ipcMain.handle(Channels.miniPlayerCommand, () => miniPlayerCommand())
 
-  ipcMain.handle(Channels.updatePreferences, (event, value: unknown) => {
-    const current = preferences()
-    if (!fromMainWindow(event.sender) || !value || typeof value !== 'object') return current
+  ipcMain.handle(Channels.updatePreferences, async (event, value: unknown) => {
+    if (!fromMainWindow(event.sender) || !value || typeof value !== 'object') return current()
     const changes = value as PreferenceChanges
-    const next = { ...current }
+    const next = preferences()
     if (isAccentChoice(changes.accent)) next.accent = changes.accent
     if (isMotionChoice(changes.motion)) next.motion = changes.motion
-    if (typeof changes.identifyNewSongs === 'boolean') next.identifyNewSongs = changes.identifyNewSongs
+    if (typeof changes.identifyNewSongs === 'boolean') {
+      // If the server can't be told, the switch goes back to what the server has.
+      if (server) serverIdentify = await server.set(changes.identifyNewSongs).then(() => server.get()).catch(() => serverIdentify)
+      else next.identifyNewSongs = changes.identifyNewSongs
+    }
     if (typeof changes.checkForUpdates === 'boolean') next.checkForUpdates = changes.checkForUpdates
     if (isMixSize(changes.topMixSize)) next.topMixSize = changes.topMixSize
     if (typeof changes.startWithWindows === 'boolean') {

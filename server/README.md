@@ -2,7 +2,7 @@
 
 Encore's library, streaming and song identifying, run on a NAS or homelab instead of your own computer. It shares its core with the desktop app (`src/core`).
 
-It's a work in progress. It has the HTTP API and the web app, which phones use too. The desktop app's "Connect to server" is coming next (see [ROADMAP.md](../ROADMAP.md)).
+It's a work in progress. It has the HTTP API, the web app (which phones use too), and the desktop app can connect to it (see [The desktop app](#the-desktop-app)). What's next is in [ROADMAP.md](../ROADMAP.md).
 
 ## Running it
 
@@ -89,11 +89,19 @@ Each browser keeps its own look, volume, equalizer and queue. The library, playl
 
 With "Identify new songs automatically" on in Settings, the server looks up new songs that are missing an album or cover by itself, even with no browser open. That switch is kept on the server, so it's the same in every browser. Matches are never applied on their own: they wait in Local files until you pick or skip each one, from any device.
 
-To identify songs by their sound too, click Connect to AcoustID under Music in Settings and approve the code at acoustid.org with your free AcoustID account. The connection is kept in `server.db`, so deleting it to reset the password also disconnects AcoustID.
+To identify songs by their sound too, click Connect to AcoustID under Music in Settings, then Open acoustid.org and approve Encore with your free AcoustID account. The connection is kept in `server.db`, so deleting it to reset the password also disconnects AcoustID.
 
 On a phone it switches to a phone layout: tap a song to play it, and tap ⋯ for its menu. Adding the page to your home screen uses Encore's logo.
 
 Forgot the password? Stop the server, delete `server.db` from the data folder, and start it again. Your library stays, and the next visit picks a new password. "Identify new songs automatically" is also kept in `server.db`, so it goes back to off, and any new songs still waiting to be looked up are dropped.
+
+## The desktop app
+
+The desktop app can play the server's library instead of the music on its own computer. In Settings, under Encore Server, click Connect, type the server's address (like `192.168.1.20:4533`, or your `https://` Tailscale address) and its password, and Encore restarts on the server's library. Set the password in a browser first if the server is new.
+
+Songs and covers stream from the server, and the library, playlists, likes, listening history and identified songs are the server's, the same as in the web app. The tray, mini player, shortcut, equalizer, volume and look stay on the computer. Dropping files in and music folders are left out, since the music lives on the server; Settings has a Scan now button instead.
+
+If the server stops answering, Encore says so and picks back up once it's reachable again. If the server signs the computer out, as after a password reset, Settings asks for the password again. Disconnect in Settings goes back to the computer's own library, which is left exactly as it was. The sign-in is locked away like the AcoustID connection, so on Linux it needs a keyring.
 
 ## The API
 

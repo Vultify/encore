@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { ImportResult } from '@shared/api'
+import type { ImportResult, ServerConnection } from '@shared/api'
 import { TitleBar, type View } from './components/TitleBar/TitleBar'
 import { NowPlayingStage } from './components/NowPlayingStage/NowPlayingStage'
 import { PlayerDock } from './components/PlayerDock/PlayerDock'
@@ -18,8 +18,7 @@ import { addedFromFolders, library, useLibrary } from './store/library'
 import { identify, useIdentify } from './store/identify'
 import { clearNotice, notify, useNotice } from './store/notice'
 import { shouldAnnounce, useUpdateStatus } from './store/updates'
-import { inBrowser } from './host'
-import { onReconnect } from './web/client'
+import { inBrowser, onServer } from './host'
 import { HomeView } from './views/home/HomeView'
 import type { StatsSpan } from './lib/stats'
 import { IDENTIFY_KEY, LibraryView, type LibraryLocation } from './views/library/LibraryView'
@@ -85,6 +84,33 @@ export default function App() {
   }, [newVersion, shown, busyNotice, showView])
   useEffect(() => window.encore.updates.onShowUpdate(() => showView('settings')), [showView])
 
+  // On an Encore Server's library, says when the server stops answering or signs this computer out, and clears that
+  // once it's back. Trying again reads the library afresh, since whatever changed meanwhile was missed.
+  useEffect(() => {
+    const address = window.encore.server.address
+    if (inBrowser || address === null) return
+    const unreachable = `Can't reach Encore Server at ${address}.`
+    const signedOut = 'Encore Server signed this computer out.'
+    const showUnreachable = (): void =>
+      notify(unreachable, {
+        persist: true,
+        action: { label: 'Try again', run: () => void library.load().then(() => identify.loadSaved(), showUnreachable) }
+      })
+    const show = ({ state }: ServerConnection): void => {
+      if (state === 'connected') {
+        clearNotice(unreachable)
+        clearNotice(signedOut)
+      } else if (state === 'unreachable') {
+        showUnreachable()
+      } else {
+        notify(signedOut, { persist: true, action: { label: 'Sign in', run: () => showView('settings') } })
+      }
+    }
+    // It may have changed before the window was listening, as when the server is off as Encore opens.
+    void window.encore.server.status().then((status) => status && show(status))
+    return window.encore.server.onStatus(show)
+  }, [showView])
+
   useEffect(() => {
     if (!failed) return
     notify(`Couldn't play ${failed.title}. The file may have moved.`)
@@ -124,9 +150,9 @@ export default function App() {
     void loaded.then(() => identify.loadSaved(), () => {})
     // A library that had to start over says so after the music folders are read back in, so that news doesn't
     // replace it.
-    // Encore Server catches up on its music folder by itself when it starts, so the web app doesn't ask again.
+    // Encore Server catches up on its music folder by itself when it starts, so it isn't asked again.
     void loaded
-      .then(() => (inBrowser ? null : window.encore.library.scanMusicFolders().catch(() => null)))
+      .then(() => (onServer ? null : window.encore.library.scanMusicFolders().catch(() => null)))
       .then(addFolderSongs)
       .then(() => window.encore.library.setAsideLibrary())
       .then((kept) => {
@@ -138,10 +164,10 @@ export default function App() {
       })
     const stopWatching = window.encore.library.onFolderImport(addFolderSongs)
     const stopFound = identify.watchFound()
-    // Songs Encore Server found while the web app's connection was down, as when the server restarts, were never
-    // announced, so the library is read again, and then any matches the server saved meanwhile.
-    const stopResyncing = inBrowser
-      ? onReconnect(() => void library.load().then(() => identify.loadSaved(), () => {}))
+    // Songs Encore Server found while the connection was down, as when the server restarts, were never announced, so
+    // the library is read again, and then any matches the server saved meanwhile.
+    const stopResyncing = onServer
+      ? window.encore.server.onReconnect(() => void library.load().then(() => identify.loadSaved(), () => {}))
       : () => {}
     const disconnectHistory = connectHistory()
     const disconnectRemote = connectRemote()
@@ -179,7 +205,7 @@ export default function App() {
     setLocation({ tab: 'Local files', key: null })
   }, [showView])
 
-  const dragging = useFileDrop(inBrowser ? null : addDroppedFiles)
+  const dragging = useFileDrop(onServer ? null : addDroppedFiles)
 
   const goToLibrary = useCallback(
     (next: LibraryLocation) => {

@@ -383,6 +383,29 @@ export interface UpdateControls {
   onShowUpdate: (listener: () => void) => () => void
 }
 
+// How the desktop app stands with the Encore Server whose library it shows. Unreachable means the server didn't
+// answer, as when it's off or this computer is away from home. Signed out means the server no longer knows this
+// computer, as when its password was reset, so it has to sign in again.
+export type ServerConnection =
+  | { state: 'connected'; address: string }
+  | { state: 'unreachable'; address: string }
+  | { state: 'signedOut'; address: string }
+
+export interface ServerControls {
+  // The Encore Server whose library Encore shows, or null for this computer's own library. It only changes when
+  // Encore restarts, so it's known straight away.
+  address: string | null
+  status: () => Promise<ServerConnection | null>
+  onStatus: (listener: (status: ServerConnection) => void) => () => void
+  // Called each time the connection to the server comes back after dropping. Whatever happened meanwhile was missed.
+  onReconnect: (listener: () => void) => () => void
+  // Signs in to the server at that address and restarts Encore on its library. Resolves with the reason in plain
+  // words when it can't, and not at all when it can, since Encore restarts.
+  connect: (address: string, password: string) => Promise<string>
+  // Signs this computer out of the server and restarts Encore on this computer's own library.
+  disconnect: () => Promise<void>
+}
+
 // Which system Encore runs on, for the few words and settings that differ. 'web' is Encore Server's web app in a
 // browser, which has no window, tray, or files of its own to offer.
 export type Platform = 'windows' | 'linux' | 'mac' | 'web'
@@ -397,6 +420,7 @@ export interface EncoreApi {
   settings: SettingsControls
   preferences: PreferenceControls
   updates: UpdateControls
+  server: ServerControls
 }
 
 // The mini player's much smaller set: its own controls, the accent color, and the preferences it follows.
@@ -485,7 +509,13 @@ export const Channels = {
   checkForUpdate: 'updates:check',
   downloadUpdate: 'updates:download',
   installUpdate: 'updates:install',
-  showUpdate: 'updates:show'
+  showUpdate: 'updates:show',
+  serverAddress: 'server:address',
+  serverStatus: 'server:status',
+  serverStatusChanged: 'server:status-changed',
+  serverReconnected: 'server:reconnected',
+  connectServer: 'server:connect',
+  disconnectServer: 'server:disconnect'
 } as const
 
 // Cover art is served to the interface through this private scheme, one file per unique image.

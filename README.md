@@ -43,6 +43,7 @@ It needs FUSE 3, which almost every current distro already has. An AUR package i
 - Closing the window keeps music playing from the system tray.
 - Ctrl + Alt + Space shows a mini player at the bottom of the screen. The shortcut can be changed in Settings.
 - Media keys, headphone buttons, and your system's media controls all work.
+- Can play the library on your own [Encore Server](server/README.md) instead of the music on this computer. Connect from Settings, and come back to this computer's library any time.
 
 ### Identifying songs by their sound
 
