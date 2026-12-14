@@ -46,7 +46,7 @@ It needs FUSE 3, which almost every current distro already has. An AUR package i
 
 ### Identifying songs by their sound
 
-This is optional, and needs a free [AcoustID](https://acoustid.org) account. Click Connect to AcoustID under Music in Settings, then approve the code it shows at acoustid.org. Encore connects as soon as you do. Without it, everything else still works.
+This is optional, and needs a free [AcoustID](https://acoustid.org) account. Click Connect to AcoustID under Music in Settings, then Open acoustid.org and approve Encore there. Encore connects as soon as you do. If acoustid.org has you sign in first, open it again from Settings afterward, since signing in doesn't take you on to the approval page. Without it, everything else still works.
 
 On Linux, Encore locks the connection away in your keyring (GNOME Keyring, KWallet, or anything else that speaks the Secret Service), so it needs one running to keep it. Omarchy has GNOME Keyring already.
 
