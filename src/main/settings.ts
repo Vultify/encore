@@ -207,12 +207,12 @@ export function saveSoundKey(key: string | null): boolean {
 }
 
 // The server Encore is signed in to, or null for this computer's own library. A sign-in that can't be unlocked, as in
-// settings copied from another computer, counts as none.
+// settings copied from another computer or a keyring still locked, is empty, so the server treats this computer as
+// signed out and Settings asks for the password, rather than Encore quietly showing this computer's library.
 export function savedServer(): ServerLink | null {
   const saved = settings.server
   if (!saved || typeof saved.address !== 'string') return null
-  const token = unlock(saved.token)
-  return token ? { address: saved.address, token } : null
+  return { address: saved.address, token: unlock(saved.token) ?? '' }
 }
 
 // Keeps the server sign-in, or forgets it with null. Where listening left off in a server's library is dropped unless

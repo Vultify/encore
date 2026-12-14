@@ -23,7 +23,9 @@ export function notify(text: string, options: { persist?: boolean; action?: Noti
   emit()
 }
 
-export function clearNotice(): void {
+// With some words given, clears the notice only while it still says them, so a newer one stays.
+export function clearNotice(text?: string): void {
+  if (text !== undefined && notice?.text !== text) return
   notice = null
   emit()
 }

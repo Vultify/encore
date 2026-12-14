@@ -224,11 +224,25 @@ test("an address that isn't Encore Server, or a server with no password yet, say
 })
 
 test('a server that is off when Encore opens is noticed, and the library loads by itself once it is back', async () => {
+  // Encore is opened three times, with a wait for the volume to be saved.
+  test.setTimeout(60_000)
   await connect(await open(), server.url)
   const port = Number(new URL(server.url).port)
   await server.stop()
 
+  // Volume is this computer's, so it's still saved while the server is off.
+  const first = await open()
+  await expect(first.getByText(`Can't reach Encore Server at ${server.url}.`)).toBeVisible()
+  // The slider opens from the mute button.
+  const firstDock = first.getByRole('region', { name: 'Player' })
+  await firstDock.getByRole('button', { name: 'Mute' }).hover()
+  await firstDock.getByLabel('Volume').fill('0.3')
+  await first.waitForTimeout(6000)
+  await encore!.app.close()
+  encore = null
+
   const page = await open()
+  await expect(page.getByRole('region', { name: 'Player' }).getByLabel('Volume')).toHaveValue('0.3')
   const toast = page.getByRole('status').filter({ hasText: "Can't reach Encore Server" })
   await expect(page.getByText(`Can't reach Encore Server at ${server.url}.`)).toBeVisible()
   // Trying again while it's still off says so again.

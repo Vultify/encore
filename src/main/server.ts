@@ -19,8 +19,13 @@ const CONNECT_TIMEOUT_MS = 10_000
 // The server sends a keep-alive every 25 seconds, so an event stream quiet for longer than this has dropped without
 // saying so, as when a laptop changes networks.
 const EVENTS_QUIET_MS = 60_000
-// Waits between tries to reopen a dropped event stream, growing up to the last.
-const RECONNECT_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
+// Waits between tries to reopen a dropped event stream, growing up to the last. Kept short, so a server that comes
+// back is noticed within seconds; one computer trying now and then is no load for it.
+const RECONNECT_MS = [1_000, 2_000, 5_000, 10_000]
+// How long a message waits for the server's answer before the server counts as not answering. Scanning and identifying
+// answer only when they're done, so they wait as long as they take.
+const CALL_TIMEOUT_MS = 30_000
+const LONG_CALLS: ReadonlySet<string> = new Set([Channels.scanMusicFolders, Channels.identifyStart, Channels.saveToFiles])
 // Bad gateway, unavailable and gateway timeout.
 const PROXY_GAVE_UP = new Set([502, 503, 504])
 
@@ -140,8 +145,9 @@ export function createServerClient(link: ServerLink): ServerClient {
     try {
       response = await fetch(`${link.address}${path}`, { ...init, headers: { ...(init.headers as Record<string, string>), Cookie: cookie } })
     } catch (error) {
-      // Stopping on purpose isn't the server's fault.
-      if (!init.signal?.aborted) setState('unreachable')
+      // Stopping on purpose isn't the server's fault, but running out of time waiting for it is.
+      const gaveUp = (init.signal?.reason as Error | undefined)?.name === 'TimeoutError'
+      if (!init.signal?.aborted || gaveUp) setState('unreachable')
       throw error
     }
     // A proxy in front of a stopped server, like tailscale serve, answers for it with one of these.
@@ -153,7 +159,8 @@ export function createServerClient(link: ServerLink): ServerClient {
     const response = await request(`/api/call/${encodeURIComponent(channel)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ args })
+      body: JSON.stringify({ args }),
+      signal: LONG_CALLS.has(channel) ? undefined : AbortSignal.timeout(CALL_TIMEOUT_MS)
     }).catch(() => {
       throw new ServerRequestFailed("Couldn't reach Encore Server")
     })
@@ -164,20 +171,22 @@ export function createServerClient(link: ServerLink): ServerClient {
 
   async function file(path: string, incoming: Request): Promise<Response> {
     const range = incoming.headers.get('Range')
-    const response = await request(path, { headers: range ? { Range: range } : {}, signal: incoming.signal }).catch((error: unknown) => {
+    // Asked for as they are, since a proxy that compressed them would leave the length passed on below wrong.
+    const headers = { 'Accept-Encoding': 'identity', ...(range ? { Range: range } : {}) }
+    const response = await request(path, { headers, signal: incoming.signal }).catch((error: unknown) => {
       // The player stopping a request it no longer needs, as when seeking, isn't a failure.
       if (!incoming.signal.aborted) log.warn(`Couldn't fetch ${path} from Encore Server`, error)
       return null
     })
-    const headers = new Headers({ 'Access-Control-Allow-Origin': '*' })
-    if (!response) return new Response(null, { status: 502, headers })
+    const answer = new Headers({ 'Access-Control-Allow-Origin': '*' })
+    if (!response) return new Response(null, { status: 502, headers: answer })
     // A song or cover the server turned down is logged, so a song that won't play can be explained.
     if (!response.ok) log.warn(`Encore Server answered ${response.status} for ${path}${range ? ` (${range})` : ''}`)
     for (const name of FILE_HEADERS) {
       const value = response.headers.get(name)
-      if (value) headers.set(name, value)
+      if (value) answer.set(name, value)
     }
-    return new Response(response.body, { status: response.status, headers })
+    return new Response(response.body, { status: response.status, headers: answer })
   }
 
   // Reads server-sent events: blocks split by a blank line, each with an event name and its data.

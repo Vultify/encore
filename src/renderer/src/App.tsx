@@ -89,21 +89,22 @@ export default function App() {
   useEffect(() => {
     const address = window.encore.server.address
     if (inBrowser || address === null) return
-    let showing = false
+    const unreachable = `Can't reach Encore Server at ${address}.`
+    const signedOut = 'Encore Server signed this computer out.'
     const showUnreachable = (): void =>
-      notify(`Can't reach Encore Server at ${address}.`, {
+      notify(unreachable, {
         persist: true,
         action: { label: 'Try again', run: () => void library.load().then(() => identify.loadSaved(), showUnreachable) }
       })
     const show = ({ state }: ServerConnection): void => {
       if (state === 'connected') {
-        if (showing) clearNotice()
-        showing = false
-        return
+        clearNotice(unreachable)
+        clearNotice(signedOut)
+      } else if (state === 'unreachable') {
+        showUnreachable()
+      } else {
+        notify(signedOut, { persist: true, action: { label: 'Sign in', run: () => showView('settings') } })
       }
-      showing = true
-      if (state === 'unreachable') showUnreachable()
-      else notify('Encore Server signed this computer out.', { persist: true, action: { label: 'Sign in', run: () => showView('settings') } })
     }
     // It may have changed before the window was listening, as when the server is off as Encore opens.
     void window.encore.server.status().then((status) => status && show(status))
