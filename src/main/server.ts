@@ -1,8 +1,9 @@
+import { spawn } from 'node:child_process'
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { Channels, PASSWORD_LENGTH, type ServerConnection } from '../shared/api'
 import { flushSettings, saveServer, type ServerLink } from './settings'
 import { log } from './log'
-import { isLinux } from './platform'
+import { appImagePath, isLinux } from './platform'
 
 // The desktop app showing an Encore Server's library instead of this computer's. The window sends the same messages
 // either way, and in this mode the main process passes them on to the server over HTTP, the way the web app sends
@@ -258,8 +259,21 @@ export function createServerClient(link: ServerLink): ServerClient {
 // when Encore closes, which would leave a restarted copy with a black window.
 function restart(): void {
   flushSettings()
-  if (process.env.ENCORE_NO_RELAUNCH !== '1' && !process.env.ELECTRON_RENDERER_URL) app.relaunch()
+  if (process.env.ENCORE_NO_RELAUNCH !== '1' && !process.env.ELECTRON_RENDERER_URL) relaunch()
   app.quit()
+}
+
+// An AppImage runs from a folder that's unmounted as it closes, which takes Electron's own relaunch helper with it.
+// So a small shell command outside it waits for this copy to close, then opens the AppImage again. Waiting first
+// matters, since a new copy that opened while this one held the one-copy lock would close straight away.
+function relaunch(): void {
+  const appImage = appImagePath()
+  if (!appImage) {
+    app.relaunch()
+    return
+  }
+  const script = 'pid=$1; shift; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; exec "$0" "$@"'
+  spawn('/bin/sh', ['-c', script, appImage, String(process.pid), ...process.argv.slice(1)], { detached: true, stdio: 'ignore' }).unref()
 }
 
 interface ServerOptions {
