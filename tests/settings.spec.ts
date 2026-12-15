@@ -342,3 +342,11 @@ test('desktop backup can be cancelled at confirmation or restored with a safety 
   expect(readdirSync(join(data, 'backups')).filter((name) => name.endsWith('.db'))).toHaveLength(2)
   expect(errors).toEqual([])
 })
+
+test('About links to the published privacy note', async () => {
+  await open()
+  const about = (await openSettings()).getByRole('region', { name: 'About' })
+  const privacy = about.getByRole('link', { name: 'Privacy' })
+  await expect(privacy).toHaveAttribute('href', 'https://github.com/Vultify/encore/blob/main/PRIVACY.md')
+  await about.screenshot({ path: 'test-results/settings-privacy.png' })
+})

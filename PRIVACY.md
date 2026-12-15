@@ -1,35 +1,41 @@
 # Encore privacy
 
-Last updated November 19, 2026
+Last updated December 15, 2026
 
-Encore is a music player for the music on your own computer. It has no accounts, no ads, no analytics, and no crash reporting. I don't collect anything about you or your music, and nothing is ever sent to me.
+Encore plays music from your computer or your own Encore Server. You don't need an account with me. Encore has no ads, analytics or automatic crash reports. I don't receive your music or listening history.
 
-## What stays on your computer
+## On your computer
 
-Your library, playlists, likes, listening history and stats, equalizer, and settings are saved on your computer only, in Encore's folder at `%APPDATA%\encore`. Uninstalling Encore leaves that folder in place, so you can delete it yourself if you want it gone.
+The desktop app keeps your library, song paths, covers, playlists, likes, listening history, stats and settings in your Encore folder. The usual locations are `%APPDATA%\encore` on Windows and `~/.config/encore` on Linux. Uninstalling can leave this folder and its library backups in place.
 
-Encore also keeps a small log of errors in that folder, so a bug report has something to go on. It never leaves your computer unless you attach it to a report yourself.
+Encore keeps a small local log of errors and update activity. Check it for personal details like file paths before attaching it to a bug report.
 
-Encore only changes your song files when you ask it to, with Save tags to file.
+If you connect to AcoustID or Encore Server, the desktop app uses your operating system to encrypt the AcoustID key or server session token in its settings file. On Linux this needs a keyring. Encore remembers the server address and saves the token instead of your password.
 
-## When Encore goes online
+## On your Encore Server
 
-Encore only connects to the internet in these cases:
+When you connect, songs and covers stream from the server to your device. Your local desktop library stays separate. Everyone signed in to the server shares its library, playlists, likes, listening history and AcoustID connection. Only give the password to people you trust. Anyone signed in can manage devices and edit the library. Encore changes music files only when you choose **Save to file** and it has write access.
 
-- **Identifying songs.** When you identify a song, Encore searches Apple's iTunes catalog (itunes.apple.com) with the song's artist and title, and loads the cover art Apple returns. If you turn on Identify new songs automatically, this happens on its own for new songs that are missing an album or cover.
-- **Identifying songs by their sound.** If you turn this on by connecting Encore to your free AcoustID account, Encore makes a fingerprint of the song on your computer and sends only that fingerprint and the song's length to AcoustID (acoustid.org). The audio itself never leaves your computer. Cover art for these matches comes from the Cover Art Archive (coverartarchive.org).
-- **Checking for updates.** Encore asks GitHub (github.com) whether a newer version is out, and downloads it if you choose to update.
+The server keeps its data in `ENCORE_DATA_DIR` (`/data` in Docker by default).
 
-These services have their own privacy policies:
+- **Library backups** include song paths, playlists, likes, matches and listening history. They leave out the music, covers and `server.db`.
+- **Sign-ins** use a one-time setup token for the first password. The server stores hashes of the password and session tokens in `server.db`, along with device labels, sign-in times and approximate last activity. It uses IP addresses to limit sign-in attempts. Sessions expire after 30 days without use. You can sign devices out in the web app under **Settings > Encore Server**.
+- **The server's AcoustID key is unencrypted in `server.db`.** Anyone who can read that file or a copy can use the key. Keep the data folder and its backups private and separate from your music share. Disconnecting in **Settings > Music** makes Encore forget the key. To revoke it even for old copies, disconnect Encore at [AcoustID](https://acoustid.org/).
 
-- [Apple](https://www.apple.com/legal/privacy/)
-- [Cover Art Archive, run by the MetaBrainz Foundation](https://metabrainz.org/privacy)
-- [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)
+The web app uses a cookie to keep you signed in. It saves preferences, volume, equalizer, queue and playback position in your browser's local storage. On a shared computer, sign out and clear the site's data to remove those local settings.
 
-AcoustID doesn't publish a privacy policy. Encore sends it only a song's fingerprint and length, plus Encore's own key and the key from connecting your account. When you connect, it also sends your computer's name, which AcoustID shows you so you know which device is asking.
+Use [HTTPS](server/README.md#tailscale-https-and-listening-away-from-home) when connecting from another device. Over plain HTTP, someone who can read the traffic can see your setup token, password, session cookie and music.
 
-Like any website you visit, these services can see your IP address when Encore connects to them.
+## When Encore contacts other services
+
+Song identification runs on the computer or server that holds the music. If you turn on **Identify new songs automatically**, Encore looks up new songs missing an album or cover. On a server this can happen even when every app and browser is closed.
+
+- **By name.** Encore searches Apple's iTunes catalog using the artist and title, then loads cover art from Apple. If a song has missing tags, the search can include text from its filename.
+- **By sound.** When you connect to AcoustID, Encore sends your computer's name or the label “Encore Server” for approval. It uses its application key and your AcoustID key to check the connection and look up songs. For a sound match, it sends a fingerprint made from the audio and the song's length. Encore never sends the audio to identification services. It requests covers by release group ID from the Cover Art Archive, which can redirect to the Internet Archive.
+- **Desktop updates.** The Windows app and Linux AppImage check GitHub for updates and download them when you choose. You can turn off automatic checks in Settings.
+
+These services can see the IP address of the computer or server making the request. See the privacy policies for [Apple](https://www.apple.com/legal/privacy/), [MetaBrainz](https://metabrainz.org/privacy) and [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Questions
 
-Encore is open source, so you can read exactly what it does. If you have a question, open an issue at [github.com/Vultify/encore](https://github.com/Vultify/encore/issues).
+Open an issue at [github.com/Vultify/encore](https://github.com/Vultify/encore/issues). Issues are public. Leave out passwords, keys and other private details.

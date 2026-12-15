@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Encore Server restricts its sign-in database and AcoustID key to the server user on Linux. Settings links to the updated [privacy note](PRIVACY.md) for desktop and server use.
 - Song lookups time out and stop oversized downloads. Encore checks each cover redirect, and Encore Server limits simultaneous library and artwork requests so playback stays available.
 - Encore Server limits remote commands to supported operations. It skips linked music and covers and treats songs outside the configured music folder as missing.
 - Encore warns before sending a server password or setup token over plain HTTP. The Docker example now mounts music read-only by default.

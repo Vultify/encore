@@ -146,7 +146,7 @@ Use the same protections for local drives and network shares.
 - [x] Recommend HTTPS, warn before sending credentials over plain HTTP and make the Docker example mount music read-only by default.
 - [x] Explicitly allowlist server operations. Enforce music folder boundaries for scans, watchers, streams, artwork and tag writes.
 - [x] Set timeouts for external lookups, check artwork redirects and enforce download limits while streaming. Limit concurrent expensive server requests.
-- [ ] Review server AcoustID key storage. Update [privacy information](PRIVACY.md) for Linux and server use. Give Settings a working Privacy link until the public page is live.
+- [x] Review server AcoustID key storage. Update [privacy information](PRIVACY.md) for Linux and server use. Give Settings a working Privacy link until the public page is live.
 - [ ] Enable automated dependency updates and audit both lockfiles in CI.
 
 ## Phase 8C — NAS and network storage
