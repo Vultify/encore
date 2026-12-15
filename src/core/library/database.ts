@@ -89,11 +89,6 @@ export interface FileStamp {
   modified: number
 }
 
-export interface StoredTrack {
-  track: Track
-  stamp: FileStamp
-}
-
 interface TrackRow {
   id: number
   location: string
@@ -247,13 +242,14 @@ export function trackFile(id: number): { path: string; format: AudioFormat } | n
   return row ? { path: row.location, format: row.format } : null
 }
 
-// Looks up the songs already in the library by path, with the file details they were read from.
-export function storedTracks(paths: string[]): Map<string, StoredTrack> {
-  const statement = library().prepare(`${SELECT_TRACKS} AND t.location_key = ?`)
-  const found = new Map<string, StoredTrack>()
+// A rescan only needs the file details, even when a song has an identified match.
+export function storedStamps(paths: string[]): Map<string, FileStamp> {
+  const statement = library().prepare("SELECT file_size, file_modified FROM tracks WHERE source = 'local' AND location_key = ?")
+  const found = new Map<string, FileStamp>()
   for (const path of paths) {
-    const row = statement.get(locationKey(path)) as TrackRow | undefined
-    if (row) found.set(locationKey(path), { track: toTrack(row), stamp: { size: row.file_size ?? -1, modified: row.file_modified ?? -1 } })
+    const key = locationKey(path)
+    const row = statement.get(key) as Pick<TrackRow, 'file_size' | 'file_modified'> | undefined
+    if (row) found.set(key, { size: row.file_size ?? -1, modified: row.file_modified ?? -1 })
   }
   return found
 }

@@ -1,6 +1,18 @@
 # Encore Roadmap
 
-Build order for Encore. Each phase ends with a working, tested checkpoint that gets committed and pushed.
+Phase 8A is in progress. Version numbers below are targets.
+
+## How we ship each phase
+
+1. Start each phase or subphase on its own branch from the latest `origin/main`. For a large phase, give each independently testable part its own subphase.
+2. Add regression tests, run the relevant checks locally and open a draft pull request against `main`. List the scope, test results and any manual checks still needed.
+3. Fix failures on the same branch. Wait for Windows tests, server tests and the Docker image build to pass on the latest commit. Resolve outstanding review feedback before marking the PR ready and merging.
+4. After merging, branch from the updated `origin/main` for the next milestone.
+
+## Release planning
+
+- [ ] Ship the new AcoustID connection before [user keys become required on January 1, 2027](https://acoustid.org/webservice). If 1.2.0 needs more time, backport the desktop change and its tests to the 1.1.0 line for 1.1.1. Verify the update and explain how to reconnect.
+- [ ] Aim for 1.2.0 after the library, security and NAS checks below. Follow with large-library performance in 1.3.0, maintenance and distribution in 1.4.0, and playback features from 1.5.0 onward. Revisit advanced server features for 2.0 based on demand.
 
 ## Phase 0: Plan
 - [x] Name, goals, and must-have features
@@ -58,14 +70,17 @@ Build order for Encore. Each phase ends with a working, tested checkpoint that g
 - [x] Settings: keybind, accent color, music folders, identify new songs automatically
 - [x] Equalizer: ten bands, presets, and Custom, opened from the player dock
 - [x] App icon and Windows installer: installs per user with no admin prompt, installs silently with `/S`, and upgrades cleanly over older versions, so it works with winget
-- [ ] Start with Windows option, tested in the installed app
 - [x] In-app updates: Encore checks GitHub Releases for new versions and offers to update itself. Tested against a local stand-in for GitHub; checks reach the real Releases once the repo is public
 - [x] AcoustID key in Settings, so anyone can turn on identify by sound with their own free key
 - [x] Open source: MIT license, a README written for everyone, a project audit, then make the repo public
 - [x] About section in Settings and a privacy note (`PRIVACY.md`)
 - [x] Release 1.0.0 on GitHub Releases
-- [ ] Put the privacy page live at vultify.dev/encore/privacy. The domain doesn't resolve yet, so the Privacy link in Settings goes nowhere
-- [ ] winget: submit `Vultify.Encore` to Microsoft's winget catalog
+
+## Desktop releases through 1.1.0
+- [x] Linux version: an AppImage that runs with only FUSE 3, adds itself to the app launcher, and updates itself. Identify by sound with the Linux fpcalc, the AcoustID key in the keyring, start at sign-in, and a `--toggle-mini-player` command for the shortcut on Wayland
+- [x] Every test runs on a GitHub Windows machine (with a 1920 x 1080 screen) for each push to a branch, so changes made on Linux get checked on Windows
+- [x] Release builds without the Windows PC: GitHub builds the Windows installer from the version tag, and `npm run release:linux` adds the AppImage to the same draft
+- [x] Release the Linux version as 1.1.0
 
 ## Phase 8: Encore Server
 Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for movies, and listen from a browser, the desktop app, or a phone. Using Encore on your own computer stays exactly as it is. Each step ships something usable on its own.
@@ -75,7 +90,6 @@ Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for mov
 - [x] A phone layout for the web app, with taps in place of double-clicks and right-clicks
 - [x] Try it as a home server, with the second PC or laptop standing in for a NAS: build the image from this repo there, run it, listen from another computer and a phone over home Wi-Fi, then over mobile data with Tailscale
 - [x] New music shows up without a restart wherever it's stored. Songs on the server's own drives show up within seconds through the folder watcher, which now starts over after an error and before every check. A network share or Docker Desktop doesn't tell the server about new files, so it also checks the music folder every hour (`ENCORE_SCAN_MINUTES`, or 0 for off), and Settings in the web app has a Scan now button. Hourly rather than every few minutes, to wake NAS drives as little as possible
-- [ ] Find out whether the hourly check wakes a NAS's sleeping drives, from a NAS owner or a NAS of our own, and change the default if it does. No NAS to test on yet
 - [x] Encore Server identifies new songs itself, even with no browser open, when "Identify new songs automatically" is on in the web app's Settings. It's one setting kept on the server, and the matches are saved on the server until they're reviewed in any browser
 - [x] "Connect to server" in the desktop app's Settings, to use a server's library instead of a local one. The local library stays untouched, and the sign-in is locked away like the AcoustID connection
 - [x] Switch between this computer's library and Encore Server's by reloading the window instead of restarting Encore, so it's quicker and works the same under `npm run dev`. Disconnect checks this computer's library opens first, and stays connected if it can't
@@ -83,26 +97,122 @@ Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for mov
 - [x] Docs in `server/README.md`: Docker setup, Tailscale for listening away from home, and sleeping NAS drives (the first song after a long quiet spell can take 5 to 10 seconds)
 - [x] HTTPS with a padlock through `tailscale serve`, documented in `server/README.md`. Tried on the home server test: a real Let's Encrypt certificate, the `127.0.0.1` port blocks the plain address, and with `ENCORE_TRUST_PROXY=true` wrong passwords lock out only the phone that typed them
 - [x] Encore Server starts whoever made its data folder, as root through Docker or as Unraid's nobody:users, and `PUID` and `PGID` pick the user it runs as. Checked on every push by `server/test-image.sh`
-- [ ] Unraid Community Apps template, so Unraid users can install it from their app store
-- [ ] A network share that drops out partway through a scan can't swap songs' tags and covers for guesses from their file names. Songs whose files can't be checked are skipped, and a known song whose file can't be read keeps what the library already has. Applies to a desktop drive unplugged mid-scan too
-- [ ] A test that a music folder that's emptied or gone (a share that isn't mounted) keeps every song, playlist, like and identified match, so a scan can never be made to clear the library
-- [ ] Say why when the music folder can't be read, like "permission denied" from the wrong `PUID` and `PGID`, instead of quietly finding 0 songs
-- [ ] Save to file on a read-only music folder (`:ro`) says the folder is read-only, instead of "Couldn't save the tags"
-- [ ] "Music on a network share" in `server/README.md`: mount the share on the host before Encore starts, restart Encore if the share was mounted after it, keep the container path `/music` the same (changing it makes every song new), and mount several shares as folders inside `/music`
-- [ ] Try a network share with no NAS: share a copy of some music over SMB from the second PC, mount it on the laptop running the server, then play, seek, and turn the share off and on again before a scan, during a scan, and while playing
-- [ ] Once everything above works on the home server test: publish the server image to `ghcr.io/vultify/encore-server`. Only a version tag publishes it, and the same tag builds a desktop release draft too, so `package.json` gets that version first. A beta tag like `v1.2.0-beta.1` doesn't move the server's `latest`
-- [ ] Later, if there's demand: our own phone app (Expo), gapless playback, multiple users, transcoding with ffmpeg to save mobile data, and dropping songs into the web app to send them to the server
 
-## Later
-- [ ] Code signing (Azure Trusted Signing, about $10 a month), so Windows stops warning about an unknown publisher
-- [ ] Apple Music source (needs the $99/year Apple developer account)
-- [ ] Lyrics
-- [x] Linux version: an AppImage that runs with only FUSE 3, adds itself to the app launcher, and updates itself. Identify by sound with the Linux fpcalc, the AcoustID key in the keyring, start at sign-in, and a `--toggle-mini-player` command for the shortcut on Wayland
-- [x] Every test runs on a GitHub Windows machine (with a 1920 x 1080 screen) for each push to a branch, so changes made on Linux get checked on Windows
-- [x] Release builds without the Windows PC: GitHub builds the Windows installer from the version tag, and `npm run release:linux` adds the AppImage to the same draft
-- [x] Release the Linux version as 1.1.0
-- [ ] Try a real update from one version to the next: 1.0.0 to 1.1.0 on Windows now, and the AppImage once the next version is out
-- [ ] AUR: publish an `encore-bin` package (or whatever name is free) once AUR sign-ups reopen. Copies from a package already leave updates to the package manager
+## Phase 8A — Library and file safety
+
+Use the same protections for local drives and network shares.
+
+- **8A.1 — Scan and tag safety.** Protect metadata, handle empty streams, isolate tag writes and reduce the cost of rescans.
+- **8A.2 — Migration safety.** Back up the library before schema changes and test recovery.
+- **8A.3 — Track IDs and indexes.** Keep IDs stable and speed up removals.
+- **8A.4 — Storage errors and file tests.** Explain inaccessible folders and verify interrupted reads, external edits and read-only mounts across formats.
+- **8A.5 — Manual backup and restore.** Add controls and document desktop and server recovery.
+
+### Scans and library integrity
+
+- [x] Skip files whose size or modification time cannot be checked. Retry failures on later scans.
+- [x] Keep a known song's tags, cover and last good file details when reading fails. Keep filename guesses for new, readable songs with missing tags.
+- [x] Test that an empty or missing folder preserves songs, playlists, likes, listening history and identified matches through a restart and reconnection.
+- [x] Prevent an in-progress scan from adding a removed song back.
+- [ ] Stop reusing track IDs after removal. Test stale queues and requests from another device against a newly added song.
+- [x] Handle zero-byte streams without throwing.
+- [x] Test empty and corrupt replacements and recovery on the next successful scan.
+- [ ] Exercise downloads that change during a read and a share that drops between directory listing and file checks.
+- [ ] Distinguish an empty folder from an unavailable share or permission failure. Show the reason and a useful next step, including checking PUID and PGID.
+
+### Save tags to file
+
+- [x] Use unique temporary copies and clean up only files Encore created. Ignore them in scans and folder watches.
+- [x] Reject overlapping saves to the same path and check for file changes before replacement.
+- [ ] Simulate an external edit during a save and verify the edited original survives.
+- [x] Keep identified matches if writing or rereading fails. Distinguish a failed save from a successful write followed by a failed library refresh.
+- [ ] Check the read-only mount error message on a real `:ro` volume.
+- [ ] Verify audio length, tags, cover and failure cleanup for MP3, FLAC, WAV and M4A.
+
+### Database protection and quick improvements
+
+- [x] Read only file size and modification time when checking for changed tracks.
+- [ ] Back up existing libraries before migrations and test interrupted upgrades and recovery.
+- [ ] Index `plays.track_id` and `playlist_entries.track_id` in a new migration. Verify existing libraries keep their data.
+- [ ] Offer manual backup and restore. Document recovery for desktop and server.
+
+## Phase 8B — Server security
+
+- [ ] Report failed sign-outs and let the user retry. Resolve the high and critical build dependency advisories and review production advisories. Test packaged apps after upgrades.
+- [ ] Require a single-use setup token for a new server. Document setup and password recovery for Docker and Unraid.
+- [ ] Add password changes, a device list, individual session revocation and Sign out all devices. Review the 180-day idle timeout and limit simultaneous password checks.
+- [ ] Recommend HTTPS, warn before sending credentials over plain HTTP and make the Docker example mount music read-only by default.
+- [ ] Explicitly allowlist server operations. Enforce music folder boundaries for scans, watchers, streams, artwork and tag writes.
+- [ ] Set timeouts for external lookups, check artwork redirects and enforce download limits while streaming. Limit concurrent expensive server requests.
+- [ ] Review server AcoustID key storage. Update [privacy information](PRIVACY.md) for Linux and server use. Give Settings a working Privacy link until the public page is live.
+- [ ] Enable automated dependency updates and audit both lockfiles in CI.
+
+## Phase 8C — NAS and network storage
+
+- [ ] Share a copy of music from the second PC over SMB, mount it on the laptop and test play and seek. Disconnect before scanning, during scanning and during playback. Verify recovery and folder watching without restarting Encore.
+- [ ] Test several shares under `/music`, incorrect PUID and PGID, read-only music and a share mounted late.
+- [ ] Document SMB and NFS in [the server guide](server/README.md). Mount shares on the host before starting Encore, restart after a late mount, keep container paths stable to preserve song identity and put multiple shares in separate subfolders.
+- [ ] Cache missing-file status on the server and share checks between clients. Avoid checking every file whenever a client regains focus.
+- [ ] Expose the scan interval in Settings, including off. Check whether hourly scans wake sleeping NAS drives and adjust the default based on measurements.
+- [ ] Test on physical NAS hardware when available. Prepare an Unraid Community Apps template.
+
+## Phase 8D — Release Encore Server and desktop 1.2.0
+
+- [ ] Upgrade an existing 1.1.0 library. Verify Start with Windows in an installed copy and real updates on Windows (including 1.0.0 to 1.1.0) and Linux AppImage.
+- [ ] Check AMD64 and ARM64 images and persistence across container upgrades. Repeat the home server test on desktop, phone and Tailscale.
+- [ ] Refresh the README, server guide and changelog. If physical NAS testing is pending, disclose it and invite beta testers after the SMB checks pass.
+- [ ] Match the package version to the tag and publish `v1.2.0-beta.1`. A version tag also creates a desktop draft. A beta leaves the image's `latest` tag alone.
+- [ ] Collect feedback, fix release blockers and verify upgrades. Publish desktop 1.2.0 and `ghcr.io/vultify/encore-server` with the stable tag, then submit the Unraid template.
+
+## Phase 9 — Performance and large libraries (1.3.0)
+
+- [ ] Establish repeatable benchmarks at 1,000, 10,000, 50,000 and 100,000 tracks. Measure import, unchanged scans, startup, search, memory, playlist edits and multiple connected clients before and after changes.
+- [ ] Virtualize long song lists, then album and artist grids. Preserve scrolling, keyboard navigation, touch controls and playlist dragging.
+- [ ] Isolate playback progress updates. Reduce redraws, cache normalized search text and avoid unnecessary album and artist regrouping.
+- [ ] Speed up playlist reordering and identification reviews. Return only affected playlists after edits.
+- [ ] Reuse prepared statements, reduce queries per import and evaluate moving expensive database work off the main thread.
+- [ ] Batch large imports and reduce retained track objects. Measure memory and adjust the existing limit of 64 concurrent file checks if needed. Evaluate workers for CPU-heavy metadata parsing.
+- [ ] Bound artwork and accent caches. Clean up unused originals and thumbnails safely.
+- [ ] Synchronize changes to songs, likes, playlists and matches across clients. Fetch only missed changes on reconnect when possible.
+- [ ] Cache authenticated artwork appropriately, reduce duplicate filesystem work and test slow mobile connections.
+
+## Phase 10 — Maintenance and tests (1.4.0)
+
+Refactor one area at a time as related features change.
+
+- [ ] Split Settings into appearance, music, shortcuts, server and updates components.
+- [ ] Extract queue management from the player. Share the decision about which track comes next between playback and prefetching.
+- [ ] Separate migrations, connections and track queries. Group shared API contracts by feature.
+- [ ] Separate desktop server authentication, HTTP calls and event stream handling. Reduce duplication between web and desktop adapters.
+- [ ] Centralize common validation and error handling. Review silently ignored failures.
+- [ ] Add ESLint, Prettier and CI checks. Separate fast unit tests from integration tests.
+- [ ] Investigate native Wayland mini-player failures and add Linux desktop CI alongside Windows.
+- [ ] Automate migration and performance regression checks. Write a contributor guide and architecture overview.
+
+## Phase 11 — Distribution and polish
+
+These can progress independently of the server work.
+
+- [ ] Sign Windows releases, submit `Vultify.Encore` to winget and publish `encore-bin` on the AUR when registration permits.
+- [ ] Publish the privacy page at vultify.dev/encore/privacy and verify the Settings link.
+- [ ] Improve installation, troubleshooting, first-run guidance, accessibility, keyboard controls and recovery messages.
+- [ ] Add diagnostics and an option to export sanitized logs.
+
+## Phase 12 — Playback and music features (1.5.0 onward)
+
+- [ ] True gapless playback, then ReplayGain and optional adjustable crossfade.
+- [ ] Local synchronized lyrics, smart playlists and duplicate detection.
+- [ ] Manual metadata editing, advanced filtering and sorting, and listening history.
+- [ ] M3U and M3U8 import and export, better queue restoration and additional supported audio formats.
+
+## Phase 13 — Longer-term options (2.0 and beyond)
+
+- [ ] Native Expo phone app and offline downloads if the web app proves insufficient.
+- [ ] Multiple accounts with private playlists, likes and listening history.
+- [ ] Optional FFmpeg transcoding and selectable streaming quality.
+- [ ] Remote playback controls and handoff between desktop and mobile.
+- [ ] Reconsider uploads only if demand justifies the additional risk and maintenance.
+- [ ] Evaluate Apple Music as a second source if demand warrants the developer account and integration work.
 
 ## Notes
 - **Encore Server is Docker only.** Nearly every NAS runs Docker (Synology, QNAP, Unraid, TrueNAS Scale, and more). One user with a password to start. Remote access is left to Tailscale or a reverse proxy and documented, not built in, so nothing is exposed to the internet by default.

@@ -30,7 +30,7 @@ export async function serveMedia(request: Request): Promise<Response> {
   const id = Number(new URL(request.url).pathname.slice(1))
   const file = isId(id) ? trackFile(id) : null
   const info = file ? await stat(file.path).catch(() => null) : null
-  if (!file || !info?.isFile()) return new Response(null, { status: 404, headers: OPEN_TO_PAGE })
+  if (!file || !info?.isFile() || info.size === 0) return new Response(null, { status: 404, headers: OPEN_TO_PAGE })
 
   const size = info.size
   const headers = { ...OPEN_TO_PAGE, 'Content-Type': CONTENT_TYPES[file.format], 'Accept-Ranges': 'bytes' }

@@ -56,3 +56,18 @@ test('writes tags and a cover into an MP3 without changing its length, and refus
   expect(readFileSync(broken, 'utf8')).toBe('not really audio')
   expect(readdirSync(dir).sort()).toEqual(['broken.mp3', 'numb.mp3'])
 })
+
+test('tag saves leave unrelated files alone and reject concurrent writes to the same song', async () => {
+  const path = join(dir, 'song.mp3')
+  const other = join(dir, '.encore-saving-song.mp3')
+  writeFileSync(other, 'keep me')
+  const track = song(path, 'mp3')
+  await expect(writeTags(track, null)).rejects.toThrow()
+  expect(readFileSync(other, 'utf8')).toBe('keep me')
+  writeFileSync(path, makeMp3(3, { title: 'Original' }))
+  const first = writeTags(track, null)
+  await expect(writeTags(track, null)).rejects.toThrow('already being saved')
+  await first
+  expect(readFileSync(other, 'utf8')).toBe('keep me')
+  expect(readdirSync(dir).sort()).toEqual(['.encore-saving-song.mp3', 'song.mp3'])
+})

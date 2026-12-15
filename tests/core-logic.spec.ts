@@ -1,13 +1,15 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { setCoreHost } from '../src/core/host'
-import { allTracks, closeLibrary, openLibrary } from '../src/core/library/database'
-import { importMusic } from '../src/core/library/import'
+import { allTracks, closeLibrary, library, openLibrary, removeTracks, saveMatch, setLiked, storedStamps } from '../src/core/library/database'
+import { importMusic, saveToFiles } from '../src/core/library/import'
 import { createPlaylist, allPlaylists } from '../src/core/library/playlists'
 import { serveMedia } from '../src/core/library/media'
 import { serveArtwork } from '../src/core/library/artwork'
+import { listeningStats, startListen, updateListen } from '../src/core/library/history'
+import { makePng } from './fixtures/png'
 import { makeMp3 } from './fixtures/audio'
 
 // Encore Server will run the core without Electron, so nothing in it may reach for Electron or the desktop app.
@@ -64,6 +66,103 @@ test.describe('the core in plain Node', () => {
     expect((await ranged.arrayBuffer()).byteLength).toBe(100)
 
     expect((await serveMedia(new Request('encore-media://track/999'))).status).toBe(404)
+  })
+
+  test('a failed reread keeps the last good tags, cover and stamp until a later scan succeeds', async () => {
+    const music = join(dir, 'music')
+    const path = join(music, 'guess.mp3')
+    const scan = () => importMusic([music], { automatic: true })
+    writeFileSync(path, makeMp3(3, { title: 'Original', artist: 'Band', album: 'First', cover: makePng(16, 16, [50, 60, 70]) }))
+    const [original] = (await scan()).added
+    expect(original.artworkId).toBeTruthy()
+    const before = storedStamps([path])
+    writeFileSync(path, '')
+    expect((await scan()).updated).toEqual([])
+    expect(allTracks()).toEqual([original])
+    expect((await serveMedia(new Request(`encore-media://track/${original.id}`))).status).toBe(404)
+    writeFileSync(path, 'not really audio')
+    expect((await scan()).updated).toEqual([])
+    expect(storedStamps([path])).toEqual(before)
+    writeFileSync(path, makeMp3(4, { title: 'Recovered' }))
+    expect((await scan()).updated).toMatchObject([{ id: original.id, title: 'Recovered' }])
+  })
+
+  test('a temporarily unreadable song is retried even when its stamp stays the same after access returns', async () => {
+    test.skip(process.platform === 'win32' || process.getuid?.() === 0, 'Requires Unix file permissions')
+    const path = join(dir, 'music', 'song.mp3')
+    writeFileSync(path, makeMp3(2, { title: 'Original' }))
+    const [original] = (await importMusic([path])).added
+    writeFileSync(path, makeMp3(3, { title: 'New tags' }))
+    chmodSync(path, 0)
+    try {
+      expect((await importMusic([path], { automatic: true })).updated).toEqual([])
+      expect(allTracks()).toEqual([original])
+    } finally {
+      chmodSync(path, 0o600)
+    }
+    expect((await importMusic([path], { automatic: true })).updated).toMatchObject([{ id: original.id, title: 'New tags' }])
+  })
+
+  test('a library failure after writing tags leaves the match available and reports that the file changed', async () => {
+    const path = join(dir, 'music', 'song.mp3')
+    writeFileSync(path, makeMp3(2, { title: 'Original' }))
+    const [{ id }] = (await importMusic([path])).added
+    saveMatch(id, {
+      source: 'itunes', sourceId: '123', title: 'Matched', artist: 'Band', album: 'Album',
+      albumArtist: null, trackNumber: 1, discNumber: null, year: null, artworkId: null
+    })
+    library().exec("CREATE TRIGGER fail_refresh BEFORE UPDATE ON tracks BEGIN SELECT RAISE(ABORT, 'test'); END")
+    const result = await saveToFiles([id])
+    expect(result.failed[0].reason).toContain('tags were written')
+    expect(allTracks()[0].identified).toBe(true)
+    library().exec('DROP TRIGGER fail_refresh')
+    expect((await saveToFiles([id])).saved).toMatchObject([{ id, identified: false, title: 'Matched' }])
+  })
+
+  test('an empty or offline music folder preserves the library through restart and reconnection', async () => {
+    const music = join(dir, 'music')
+    const offline = join(dir, 'offline')
+    const scan = () => importMusic([music], { automatic: true })
+    writeFileSync(join(music, 'song.mp3'), makeMp3(3, { title: 'Original' }))
+    const [{ id }] = (await scan()).added
+    createPlaylist('Keep', [id])
+    setLiked([id], true)
+    saveMatch(id, {
+      source: 'itunes', sourceId: '123', title: 'Matched', artist: 'Band', album: 'Album',
+      albumArtist: null, trackNumber: 1, discNumber: null, year: null, artworkId: null
+    })
+    updateListen(startListen(id, null)!, 2, true)
+    const snapshot = () => ({ tracks: allTracks(), playlists: allPlaylists(), history: listeningStats(0, 'day') })
+    const before = snapshot()
+    renameSync(music, offline)
+    await scan()
+    expect(snapshot()).toEqual(before)
+    mkdirSync(music)
+    await scan()
+    closeLibrary()
+    openLibrary()
+    expect(snapshot()).toEqual(before)
+    rmSync(music, { recursive: true })
+    renameSync(offline, music)
+    expect(await scan()).toEqual({ found: 1, added: [], updated: [] })
+    expect(snapshot()).toEqual(before)
+  })
+
+  test('a removal during a scan wins over pending updates', async () => {
+    const path = join(dir, 'music', 'song.mp3')
+    writeFileSync(path, makeMp3(2, { title: 'Original' }))
+    const [{ id }] = (await importMusic([path])).added
+    writeFileSync(path, makeMp3(3, { title: 'Updated' }))
+    const result = await importMusic([path], {
+      automatic: true,
+      onProgress: ({ done }) => {
+        if (done && allTracks().length) removeTracks([id])
+      }
+    })
+    expect(result.updated).toEqual([])
+    expect(allTracks()).toEqual([])
+    expect((await importMusic([path], { automatic: true })).added).toEqual([])
+    expect((await importMusic([path])).added).toHaveLength(1)
   })
 
   test('serves saved covers by id and nothing else', async () => {

@@ -11,8 +11,9 @@ const positive = (value: number | null | undefined): number | null => (value && 
 // Reads one song's tags and cover. Anything missing is filled from the file name and the folder's cover image.
 export async function readTrack(
   { path, format }: AudioFile,
-  folderCover: (folder: string) => Promise<string | null>
-): Promise<NewTrack> {
+  folderCover: (folder: string) => Promise<string | null>,
+  mode: 'new' | 'refresh'
+): Promise<NewTrack | null> {
   const fileTitle = basename(path, extname(path))
   const track: NewTrack = {
     path,
@@ -30,6 +31,8 @@ export async function readTrack(
 
   try {
     const { common, format: audio } = await parseFile(path)
+    // Some parsers accept empty or truncated input without finding an audio stream.
+    if (mode === 'refresh' && !audio.codec && !audio.sampleRate && !audio.duration) return null
     const cover = selectCover(common.picture)
 
     // Some files, including some iTunes purchases, fill in only the "sort as" fields, so those are the backup.
@@ -42,8 +45,10 @@ export async function readTrack(
     track.year = positive(common.year)
     track.duration = positive(audio.duration)
     track.artworkId = cover ? await saveArtwork(cover.data, cover.format) : null
-  } catch {
-    // Damaged or unusual files keep the file name fallback.
+  } catch (error) {
+    // New, unusual formats can still be listed by name. Never turn a filesystem error
+    // into a song, or a failed reread into an update that erases known tags.
+    if (mode === 'refresh' || (error as NodeJS.ErrnoException)?.syscall) return null
   }
 
   // Without an artist tag, the title is usually "Artist - Title", whether it came from the tag or the file name.
