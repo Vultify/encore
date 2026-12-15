@@ -101,3 +101,16 @@ test('a music folder deleted and made again is heard again once the watcher rest
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('folder scans and individual watcher paths skip temporary tag copies', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'encore-saving-'))
+  try {
+    const copy = join(dir, '.encore-saving-12345678-1234-1234-1234-123456789abc.mp3')
+    const song = join(dir, 'original.mp3')
+    writeFileSync(copy, '')
+    writeFileSync(song, '')
+    expect(await findAudioFiles([dir, copy])).toEqual([{ path: song, format: 'mp3' }])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

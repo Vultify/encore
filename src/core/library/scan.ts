@@ -1,5 +1,5 @@
 import { readdir, stat } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { AUDIO_FORMATS, type AudioFormat } from '../../shared/api'
 import { locationKey } from './paths'
 
@@ -8,7 +8,11 @@ export interface AudioFile {
   format: AudioFormat
 }
 
+// Temporary tag copies have an audio extension so the tag writer recognizes them.
+export const isSavingCopy = (path: string): boolean => /^\.encore-saving-[a-f0-9-]{36}\.\w+$/i.test(basename(path))
+
 function formatOf(path: string): AudioFormat | null {
+  if (isSavingCopy(path)) return null
   const ext = extname(path).slice(1).toLowerCase() as AudioFormat
   return AUDIO_FORMATS.includes(ext) ? ext : null
 }
