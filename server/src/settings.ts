@@ -1,3 +1,4 @@
+import { closeSync, constants, fchmodSync, fstatSync, openSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { SOUND_KEY } from '../../src/shared/api'
@@ -17,8 +18,36 @@ export interface ServerSettings {
   close: () => void
 }
 
+// Run before the first SQLite connection. New journals inherit the database mode,
+// but a previous run may have left readable copies of the AcoustID key in them.
+export function protectServerDatabase(path: string, create: boolean): void {
+  if (process.platform === 'win32') return
+  for (const suffix of ['', '-wal', '-shm', '-journal']) {
+    const flags = constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    let fd: number
+    try {
+      fd = openSync(path + suffix, flags | (!suffix && create ? constants.O_CREAT : 0), 0o600)
+    } catch (error) {
+      if (suffix && (error as NodeJS.ErrnoException).code === 'ENOENT') continue
+      throw error
+    }
+    try {
+      const file = fstatSync(fd)
+      if (!file.isFile() || file.nlink !== 1) throw new Error('Server database files must be regular files without hard links.')
+      if (file.mode & 0o077) {
+        fchmodSync(fd, 0o600)
+        if (fstatSync(fd).mode & 0o077) throw new Error('Use a private data volume that supports Unix permissions.')
+      }
+    } finally {
+      closeSync(fd)
+    }
+  }
+}
+
 export function openSettings(dataDir: string): ServerSettings {
-  const db = new DatabaseSync(join(dataDir, 'server.db'))
+  const path = join(dataDir, 'server.db')
+  protectServerDatabase(path, true)
+  const db = new DatabaseSync(path)
   db.exec('PRAGMA journal_mode = WAL')
   db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
   // The line is kept in order of position, so a song moved to the back gets the next position.
