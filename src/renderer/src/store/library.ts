@@ -83,13 +83,15 @@ class LibraryStore {
     else if (updated.length) notify(`Updated ${songCount(updated.length)}`)
     else notify(result.found ? 'No new music in the music folder' : 'No supported songs found in the music folder')
     // Songs taken out of the folder show up greyed out.
-    await this.checkFiles().catch(() => {})
+    await this.checkFiles()
     return fresh
   }
 
   // Looks for songs whose files have moved or been deleted, and for missing ones that came back.
   async checkFiles(): Promise<void> {
-    const missing = await api().library.findMissing()
+    // A busy server can decline the check. Keep the last known set until the next scan or focus.
+    const missing = await api().library.findMissing().catch(() => null)
+    if (!missing) return
     const changed = missing.length !== this.state.missing.size || missing.some((id) => !this.state.missing.has(id))
     if (changed) this.update({ missing: new Set(missing) })
   }
@@ -171,8 +173,13 @@ class LibraryStore {
   }
 
   // Writes identified songs' tags into their files, swaps in the songs as they now read from disk, and says how it went.
-  async saveToFiles(trackIds: number[]): Promise<void> {
-    const { saved, failed } = await api().library.saveToFiles(trackIds)
+  async saveToFiles(trackIds: number[]): Promise<boolean> {
+    const result = await api().library.saveToFiles(trackIds).catch(() => null)
+    if (!result) {
+      notify("Couldn't confirm the tag save. Check the files before trying again.")
+      return false
+    }
+    const { saved, failed } = result
     this.replaceTracks(saved)
 
     if (failed.length === 0) {
@@ -182,6 +189,7 @@ class LibraryStore {
     } else {
       notify(`Saved ${saved.length} of ${saved.length + failed.length}. Couldn't save ${failed[0].title}: ${failed[0].reason}`)
     }
+    return failed.length === 0
   }
 
   // Puts back a song's own tags after it was identified as something else.

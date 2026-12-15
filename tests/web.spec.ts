@@ -486,6 +486,9 @@ test('Identify new songs automatically is kept on the server, and its matches wa
     await expect(otherLibrary.getByRole('region', { name: 'Identify songs' })).toContainText('1 match is ready to review', { timeout: 15_000 })
     await other.close()
 
+    const busyOnce = (channel: string) => page.route(`**/api/call/${channel}`, (route) =>
+      route.fulfill({ status: 429, json: { error: 'Server busy. Try again shortly.' } }), { times: 1 })
+    await busyOnce(Channels.findMissing)
     // A page opened later still has it, and picking it saves the album.
     await page.reload()
     const library = page.getByRole('region', { name: 'Library' })
@@ -493,7 +496,20 @@ test('Identify new songs automatically is kept on the server, and its matches wa
     const banner = library.getByRole('region', { name: 'Identify songs' })
     await expect(banner).toContainText('1 match is ready to review')
     await banner.getByRole('button', { name: 'Review match' }).click()
-    await library.getByRole('button', { name: 'Use this match' }).click()
+    await busyOnce(Channels.identifyApply)
+    const apply = library.getByRole('button', { name: 'Use this match' })
+    await apply.click()
+    await expect(page.getByRole('status').filter({ hasText: "Couldn't confirm that match" })).toBeVisible()
+    await expect(apply).toBeEnabled()
+    await page.screenshot({ path: 'test-results/lookup-retry.png' })
+    await apply.click()
+
+    await busyOnce(Channels.saveToFiles)
+    const save = library.getByRole('button', { name: 'Save to the files too' })
+    await save.click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Save to file' }).click()
+    await expect(page.getByRole('status').filter({ hasText: "Couldn't confirm the tag save" })).toBeVisible()
+    await expect(save).toBeEnabled()
     await library.getByRole('button', { name: 'Back to Local files' }).click()
     await expect(library.getByRole('list', { name: 'Local files' }).getByRole('listitem').filter({ hasText: 'Papercut' })).toContainText('Hybrid Theory')
     await page.reload()

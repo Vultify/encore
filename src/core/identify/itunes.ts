@@ -1,5 +1,5 @@
-import { coreHost } from '../host'
 import { LookupError, remember, type FoundCandidate } from './candidates'
+import { lookupJson } from './download'
 
 // Tests point this at a local stand-in so they never depend on Apple's servers.
 const SEARCH_URL = process.env.ENCORE_LOOKUP_URL ?? 'https://itunes.apple.com/search'
@@ -57,10 +57,10 @@ function toCandidate(track: Required<Pick<ItunesTrack, 'trackId' | 'trackName' |
   }
 }
 
-async function request(url: URL): Promise<Response> {
+async function request(url: URL) {
   await waitTurn()
   try {
-    return await coreHost().fetch(url.toString())
+    return await lookupJson(url.toString())
   } catch {
     throw new LookupError("Couldn't reach Apple's music search. Check your internet connection.")
   }
@@ -75,9 +75,11 @@ async function ask(endpoint: 'search' | 'lookup', params: Record<string, string>
     await sleep(BUSY_RETRY_MS)
     response = await request(url)
   }
-  if (!response.ok) throw new LookupError("Apple's music search isn't answering right now. Try again in a few minutes.")
-  const body = (await response.json().catch(() => ({}))) as { results?: ItunesTrack[] }
-  return body.results ?? []
+  const results = (response.body as { results?: ItunesTrack[] } | null)?.results
+  if (!response.ok || !Array.isArray(results)) {
+    throw new LookupError("Apple's music search isn't answering right now. Try again in a few minutes.")
+  }
+  return results
 }
 
 function songsFrom(results: ItunesTrack[]): FoundCandidate[] {

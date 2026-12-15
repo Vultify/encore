@@ -100,7 +100,11 @@ class IdentifyStore {
 
   // Saves the picked match. The song changes everywhere in the library right away.
   async apply(trackId: number, candidateId: string): Promise<void> {
-    const track = await api().apply(trackId, candidateId)
+    const track = await api().apply(trackId, candidateId).catch(() => undefined)
+    if (track === undefined) {
+      notify("Couldn't confirm that match. Try again in a moment.")
+      return
+    }
     if (!track) {
       notify("Couldn't save that match. Try identifying the song again.")
       return

@@ -1,6 +1,7 @@
 import { SOUND_KEY, type SoundConnection } from '../../shared/api'
 import { coreHost } from '../host'
 import { ACOUSTID_API, APP_KEY, waitTurn } from './acoustidKeys'
+import { lookupJson } from './download'
 
 // Connecting Encore to someone's AcoustID account, which identify by sound needs from 1 January 2027. Encore asks
 // AcoustID for a key and an approval link, the person approves Encore at acoustid.org, and the key starts working.
@@ -17,11 +18,9 @@ let waiting: { key: string; url: string; expires: number } | null = null
 async function ask(method: string, params: Record<string, string>): Promise<Record<string, unknown> | null> {
   const body = new URLSearchParams({ client: APP_KEY, format: 'json', ...params })
   await waitTurn()
-  const response = await coreHost()
-    .fetch(`${ACOUSTID_API}${method}`, { method: 'POST', body })
-    .catch(() => null)
-  const answer = (await response?.json().catch(() => null)) as Record<string, unknown> | null
-  return answer && typeof answer === 'object' ? answer : null
+  const response = await lookupJson(`${ACOUSTID_API}${method}`, { method: 'POST', body }).catch(() => null)
+  const answer = response?.body
+  return answer && typeof answer === 'object' ? (answer as Record<string, unknown>) : null
 }
 
 // What AcoustID says about a key: pending, approved, declined, expired, revoked or unknown. Null if it can't be asked.

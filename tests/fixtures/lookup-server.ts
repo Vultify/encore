@@ -81,7 +81,10 @@ export async function startLookupServer(
     const url = new URL(request.url ?? '/', origin)
     const json = { 'Content-Type': 'text/javascript; charset=utf-8' }
 
-    if (url.pathname.startsWith('/art/') || url.pathname.startsWith('/release-group/')) {
+    if (url.pathname.startsWith('/release-group/')) {
+      // The Cover Art Archive redirects to the actual image.
+      response.writeHead(307, { Location: '/art/cover.png' }).end()
+    } else if (url.pathname.startsWith('/art/')) {
       response.writeHead(200, { 'Content-Type': 'image/png' }).end(cover)
     } else if (url.pathname === '/v2/lookup' && request.method === 'POST') {
       void readBody(request).then((sent) => {

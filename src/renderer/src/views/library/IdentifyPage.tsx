@@ -71,8 +71,11 @@ function Review({ item, track }: { item: ReviewItem; track: Track }) {
   const use = async (): Promise<void> => {
     if (!picked) return
     setSaving(true)
-    await identify.apply(item.trackId, picked)
-    setSaving(false)
+    try {
+      await identify.apply(item.trackId, picked)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -189,8 +192,7 @@ function Summary({ items, onDone }: { items: ReviewItem[]; onDone: () => void })
 
   const save = async (): Promise<void> => {
     setConfirming(false)
-    await library.saveToFiles(toSave.map((track) => track.id))
-    setSaved(true)
+    setSaved(await library.saveToFiles(toSave.map((track) => track.id)))
   }
 
   return (

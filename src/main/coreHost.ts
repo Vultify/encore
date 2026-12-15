@@ -1,4 +1,5 @@
 import { hostname } from 'node:os'
+import { Readable } from 'node:stream'
 import { app, nativeImage, net } from 'electron'
 import fpcalcWindows from '../../resources/bin/win/fpcalc.exe?asset&asarUnpack'
 import fpcalcLinux from '../../resources/bin/linux/fpcalc?asset&asarUnpack'
@@ -24,11 +25,52 @@ async function openImage(path: string): Promise<CoverImage | null> {
   }
 }
 
+// net.fetch rejects manual redirects without exposing the destination. For artwork,
+// pass each hop back to the core for validation while retaining Chromium's proxy settings.
+function artworkRequest(url: string, signal: AbortSignal): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted()
+    const request = net.request({ url, redirect: 'manual', credentials: 'omit' })
+    const abort = (): void => {
+      request.abort()
+      reject(signal.reason)
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    request.once('close', () => signal.removeEventListener('abort', abort))
+    request.on('error', reject)
+    request.once('redirect', (status, _method, location) => {
+      resolve(new Response(null, { status, headers: { location } }))
+      request.abort()
+    })
+    request.once('response', (response) => {
+      const status = response.statusCode
+      if (status !== 200 || !(response instanceof Readable)) {
+        reject(new Error('Artwork unavailable'))
+        request.abort()
+        return
+      }
+      const headers = new Headers()
+      for (const name of ['content-length', 'content-type']) {
+        const value = response.headers[name]
+        if (typeof value === 'string') headers.set(name, value)
+      }
+      response.once('close', () => {
+        if (!response.readableEnded) request.abort()
+      })
+      resolve(new Response(Readable.toWeb(response) as ReadableStream, { headers }))
+    })
+    request.end()
+  })
+}
+
 // Gives the core what it needs from Electron. Called once the data folder is settled and before the library opens.
 export function startCore(): void {
   setCoreHost({
     dataDir: app.getPath('userData'),
-    fetch: (input, init) => net.fetch(input instanceof URL ? input.toString() : input, init),
+    fetch: (input, init) => {
+      if (init?.redirect === 'manual' && typeof input === 'string' && init.signal) return artworkRequest(input, init.signal)
+      return net.fetch(input instanceof URL ? input.toString() : input, init)
+    },
     openImage,
     soundKey: () => soundKey() ?? (FALLBACK_KEY || null),
     soundKeyFromConnecting: () => soundKey() !== null,
