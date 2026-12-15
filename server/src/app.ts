@@ -69,7 +69,7 @@ async function jsonBody(c: Context): Promise<Record<string, unknown>> {
 // in that form, with only the Range header a player sends for seeking.
 function coreRequest(c: Context, url: string): Request {
   const range = c.req.header('range')
-  return new Request(url, { headers: range ? { Range: range } : {} })
+  return new Request(url, { method: c.req.method, headers: range ? { Range: range } : {} })
 }
 
 export function createApp({ version, trustProxy, auth, events, scanner, handlers, webDir }: AppOptions): Hono {

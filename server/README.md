@@ -24,14 +24,16 @@ The image isn't published yet. Until it is, build it from this repo with `docker
 
 Encore runs as user 1000 unless you set `PUID` and `PGID`, and makes the `encore-data` folder that user's when it starts, whoever made it. Set them to the user that owns your music, so Encore can read it: `99` and `100` on Unraid, or the numbers `id` prints for your user on a Synology or other Linux system. Encore never changes who owns your music. If you drop the container's capabilities (`cap_drop: [ALL]`), run it with `user:` instead, on a data folder that user owns already.
 
-The example mounts your music read-only. Playback and library edits still work. To let **Save to file** write tags into your songs, remove `:ro` from the music mount, give the container user write access to those files and run `docker compose up -d` again. Keep `/data` writable in either case.
+Keep the music and data folders separate. Mount additional music folders directly under `/music` instead of linking to them. Keep mount paths stable. Songs from a previous music folder stay in the library but appear missing until the original path is available again.
+
+The example mounts your music read-only. Playback and library edits still work. To let **Save to file** write tags into your songs, remove `:ro` from the music mount, give the container user write access to those files and run `docker compose up -d` again. Keep `/data` writable in either case. Saving tags needs space for one temporary copy of the song in `/data` and one beside the original.
 
 | Variable | Default | What it does |
 |---|---|---|
 | `PUID` | `1000` | The user Encore runs as. |
 | `PGID` | `1000` | The group Encore runs as. |
 | `PORT` | `4533` | The port it listens on. |
-| `ENCORE_MUSIC_DIR` | `/music` | The music folder it reads. |
+| `ENCORE_MUSIC_DIR` | `/music` | The music folder it reads. Use a real directory or mount point. Encore skips symbolic links and junctions. |
 | `ENCORE_DATA_DIR` | `/data` | Where the library, covers and sign-in details are kept. |
 | `ENCORE_SCAN_MINUTES` | `60` | How often it checks the music folder for new songs, in minutes, or `0` for never. Songs on the server's own drives show up within seconds anyway, but a network share or Docker Desktop doesn't tell the server about new files. Each check can wake sleeping NAS drives, which is why it's hourly. |
 | `ENCORE_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, Nginx) or `tailscale serve`, so wrong passwords are counted per visitor instead of locking everyone out together. Only when the server can't be reached except through the proxy. |

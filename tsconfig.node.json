@@ -5,6 +5,7 @@
     "lib": ["ES2023"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "customConditions": ["node"],
     "types": ["node", "electron-vite/node"],
     "strict": true,
     "noUnusedLocals": true,

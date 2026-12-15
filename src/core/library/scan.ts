@@ -1,7 +1,7 @@
-import { readdir, stat } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { AUDIO_FORMATS, type AudioFormat } from '../../shared/api'
-import { locationKey } from './paths'
+import { checkLibraryPath, locationKey, musicStat } from './paths'
 
 export interface AudioFile {
   path: string
@@ -25,7 +25,7 @@ export const isSystemFolder = (name: string): boolean => SYSTEM_FOLDERS.has(name
 // Lists a folder one level at a time, so a subfolder that can't be opened is skipped instead of hiding everything
 // else. Links and junctions aren't followed.
 async function walk(folder: string, files: AudioFile[], onError: (error: unknown) => void): Promise<void> {
-  const entries = await readdir(folder, { withFileTypes: true }).catch(onError)
+  const entries = await checkLibraryPath(folder).then(() => readdir(folder, { withFileTypes: true })).catch(onError)
   if (!entries) return
   for (const entry of entries) {
     const path = join(folder, entry.name)
@@ -40,7 +40,7 @@ async function walk(folder: string, files: AudioFile[], onError: (error: unknown
 
 // Collects every supported music file under one dropped path, going into subfolders.
 async function collect(path: string, onError: (error: unknown) => void): Promise<AudioFile[]> {
-  const info = await stat(path).catch(onError)
+  const info = await musicStat(path).catch(onError)
   if (!info) return []
 
   if (info.isFile()) {

@@ -1,7 +1,8 @@
-import { watch, type FSWatcher } from 'node:fs'
-import { stat } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { lstatSync, realpathSync, watch, type FSWatcher } from 'node:fs'
+import { extname, join, resolve } from 'node:path'
 import { AUDIO_FORMATS, type AudioFormat } from '../../shared/api'
+import { serverMusicDir } from '../host'
+import { musicStat, pathComponents } from './paths'
 import { isSavingCopy, isSystemFolder } from './scan'
 
 // A song being downloaded or copied fires many changes in a row, so files are only read once things go quiet.
@@ -17,7 +18,7 @@ async function songsOrFolders(paths: string[]): Promise<string[]> {
   const kept = await Promise.all(
     paths.map(async (path) => {
       // Renames can report both names. The old one disappearing is expected.
-      const info = await stat(path).catch(() => null)
+      const info = await musicStat(path).catch(() => null)
       return info?.isDirectory() || (info?.isFile() && isSong(path)) ? path : null
     })
   )
@@ -78,6 +79,13 @@ export function createFolderWatcher(onSongs: (paths: string[]) => void): FolderW
 
   const start = (folder: string): void => {
     try {
+      const root = serverMusicDir()
+      if (root !== undefined) {
+        const linked = process.platform === 'win32'
+          ? [...pathComponents(root)].some((part) => lstatSync(part).isSymbolicLink())
+          : realpathSync.native(root) !== resolve(root)
+        if (folder !== root || linked) return retryLater(folder)
+      }
       const watcher = watch(folder, { recursive: true }, (_event, name) => {
         // A song deleted on a watched drive lands in its Recycle Bin, which isn't music to add.
         if (!name || isSavingCopy(name) || name.split(/[\\/]/).some(isSystemFolder)) return

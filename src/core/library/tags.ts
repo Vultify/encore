@@ -1,12 +1,23 @@
+import type { FileHandle } from 'node:fs/promises'
 import { basename, dirname, extname } from 'node:path'
-import { parseFile, selectCover } from 'music-metadata'
+import { parseFile, parseFromTokenizer, selectCover } from 'music-metadata'
+import { FileTokenizer } from 'strtok3'
 import type { NewTrack } from '../../shared/api'
 import type { AudioFile } from './scan'
+import { serverMusicDir } from '../host'
+import { openLibraryFile } from './paths'
 import { saveArtwork } from './artwork'
 import { guessFromName } from './fallbacks'
 
 const clean = (value: string | undefined): string | null => value?.trim() || null
 const positive = (value: number | null | undefined): number | null => (value && value > 0 ? value : null)
+
+// Keep random access to trailing tags without letting the parser reopen a changed path.
+class SongTokenizer extends FileTokenizer {
+  constructor(file: FileHandle, path: string, size: number) {
+    super(file, { fileInfo: { path, size } })
+  }
+}
 
 // Reads one song's tags and cover. Anything missing is filled from the file name and the folder's cover image.
 export async function readTrack(
@@ -30,8 +41,13 @@ export async function readTrack(
     artworkId: null
   }
 
+  const server = serverMusicDir() !== undefined
+  const opened = server ? await openLibraryFile(path, 'music').catch(onError ?? (() => null)) : null
+  if (server && !opened) return null
   try {
-    const { common, format: audio } = await parseFile(path)
+    const { common, format: audio } = opened
+      ? await parseFromTokenizer(new SongTokenizer(opened.file, path, opened.size))
+      : await parseFile(path)
     // Some parsers accept empty or truncated input without finding an audio stream.
     if (mode === 'refresh' && !audio.codec && !audio.sampleRate && !audio.duration) return null
     const cover = selectCover(common.picture)
@@ -54,6 +70,8 @@ export async function readTrack(
       return null
     }
     if (mode === 'refresh') return null
+  } finally {
+    await opened?.file.close()
   }
 
   // Without an artist tag, the title is usually "Artist - Title", whether it came from the tag or the file name.

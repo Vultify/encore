@@ -1,7 +1,7 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { saveArtwork } from './artwork'
-import { locationKey } from './paths'
+import { checkLibraryPath, locationKey, openLibraryFile } from './paths'
 
 export interface NameGuess {
   artist: string | null
@@ -47,18 +47,23 @@ const MAX_COVER_BYTES = 20 * 1024 * 1024
 
 // Finds and saves the cover image sitting in a folder, if it has one.
 async function findFolderCover(folder: string): Promise<string | null> {
-  const names = await readdir(folder).catch(() => [])
-  const match = names
+  const names = await checkLibraryPath(folder).then(() => readdir(folder)).catch(() => [])
+  const matches = names
     .map((name) => ({ name, base: name.slice(0, -extname(name).length).toLowerCase(), type: COVER_TYPES[extname(name).toLowerCase()] }))
     .filter((file) => file.type && COVER_NAMES.includes(file.base))
-    .sort((a, b) => COVER_NAMES.indexOf(a.base) - COVER_NAMES.indexOf(b.base))[0]
-  if (!match) return null
-
-  const path = join(folder, match.name)
-  const info = await stat(path).catch(() => null)
-  if (!info || info.size > MAX_COVER_BYTES) return null
-  const data = await readFile(path).catch(() => null)
-  return data ? saveArtwork(data, match.type) : null
+    .sort((a, b) => COVER_NAMES.indexOf(a.base) - COVER_NAMES.indexOf(b.base))
+  for (const match of matches) {
+    const opened = await openLibraryFile(join(folder, match.name), 'music').catch(() => null)
+    if (!opened) continue
+    try {
+      if (opened.size > MAX_COVER_BYTES) continue
+      const data = await opened.file.readFile().catch(() => null)
+      if (data?.length) return saveArtwork(data, match.type)
+    } finally {
+      await opened.file.close()
+    }
+  }
+  return null
 }
 
 // One lookup per import, so a folder full of songs is only searched once.

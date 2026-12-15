@@ -1,8 +1,7 @@
-import { createReadStream } from 'node:fs'
-import { stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import type { AudioFormat } from '../../shared/api'
 import { isId } from '../validate'
+import { openLibraryFile } from './paths'
 import { trackFile } from './database'
 
 const CONTENT_TYPES: Record<AudioFormat, string> = {
@@ -29,20 +28,26 @@ const OPEN_TO_PAGE = { 'Access-Control-Allow-Origin': '*' }
 export async function serveMedia(request: Request): Promise<Response> {
   const id = Number(new URL(request.url).pathname.slice(1))
   const file = isId(id) ? trackFile(id) : null
-  const info = file ? await stat(file.path).catch(() => null) : null
-  if (!file || !info?.isFile() || info.size === 0) return new Response(null, { status: 404, headers: OPEN_TO_PAGE })
+  const opened = file && await openLibraryFile(file.path, 'music').catch(() => null)
+  if (!file || !opened || opened.size === 0) {
+    await opened?.file.close()
+    return new Response(null, { status: 404, headers: OPEN_TO_PAGE })
+  }
 
-  const size = info.size
+  const { size } = opened
   const headers = { ...OPEN_TO_PAGE, 'Content-Type': CONTENT_TYPES[file.format], 'Accept-Ranges': 'bytes' }
   const rangeHeader = request.headers.get('Range')
   const range = parseRange(rangeHeader, size)
 
   if (rangeHeader && !range) {
+    await opened.file.close()
     return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } })
   }
 
   const { start, end } = range ?? { start: 0, end: size - 1 }
-  const body = Readable.toWeb(createReadStream(file.path, { start, end })) as ReadableStream
+  const head = request.method === 'HEAD'
+  if (head) await opened.file.close()
+  const body = head ? null : Readable.toWeb(opened.file.createReadStream({ start, end })) as ReadableStream
   return new Response(body, {
     status: range ? 206 : 200,
     headers: {

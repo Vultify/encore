@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { Channels, type Track } from '../../src/shared/api'
@@ -38,7 +38,8 @@ if (process.env.ENCORE_ACOUSTID_KEY && !settings.soundKey()) {
   console.warn('ENCORE_ACOUSTID_KEY is no longer used. To identify songs by their sound, connect to AcoustID under Music in the web app\'s Settings.')
 }
 setCoreHost({
-  dataDir: config.dataDir,
+  dataDir: realpathSync.native(config.dataDir),
+  musicDir: config.musicDir,
   fetch,
   openImage,
   // From connecting to AcoustID in the web app's Settings, kept in server.db.
@@ -81,10 +82,50 @@ const scanner = createScanner(config.musicDir, events, {
   }
 })
 
-const handlers = coreHandlers({ musicFolders: () => [config.musicDir] })
-// Importing reads any path it's given, which is only safe from the desktop app's own drag and drop. The server
-// only ever reads its music folder.
-delete handlers[Channels.importPaths]
+// New desktop operations stay private until explicitly enabled here. In particular, importPaths accepts arbitrary paths.
+const core = coreHandlers({ musicFolders: () => [config.musicDir] })
+const handlers: typeof core = {}
+for (const channel of [
+  Channels.getTracks,
+  Channels.startListen,
+  Channels.updateListen,
+  Channels.listeningStats,
+  Channels.setLiked,
+  Channels.removeTracks,
+  Channels.findMissing,
+  Channels.accentColor,
+  Channels.listPlaylists,
+  Channels.createPlaylist,
+  Channels.renamePlaylist,
+  Channels.removePlaylist,
+  Channels.reorderPlaylists,
+  Channels.addToPlaylist,
+  Channels.removeFromPlaylist,
+  Channels.movePlaylistEntry,
+  Channels.identifyApply,
+  Channels.identifyRestore,
+  Channels.identifySaved,
+  Channels.identifyDismiss,
+  Channels.soundConnection,
+  Channels.connectSound,
+  Channels.disconnectSound
+]) {
+  handlers[channel] = core[channel]
+}
+
+// Let active saves finish their final rename and cleanup before closing the database.
+const saves = new Set<Promise<unknown>>()
+let stopping = false
+handlers[Channels.saveToFiles] = async (args, reply) => {
+  if (stopping) throw new InvalidRequest('Server is stopping')
+  const saving = Promise.resolve(core[Channels.saveToFiles](args, reply))
+  saves.add(saving)
+  try {
+    return await saving
+  } finally {
+    saves.delete(saving)
+  }
+}
 handlers[Channels.scanMusicFolders] = () => scanner.scan()
 // Lookups from browsers go through the server's one line of lookups, ahead of the new songs it looks up by itself.
 handlers[Channels.identifyStart] = ([trackIds], reply) =>
@@ -140,11 +181,14 @@ const server = serve({ fetch: app.fetch, port: config.port }, ({ port }) => {
 })
 
 // Docker stops a container with SIGTERM, and the library is closed cleanly before leaving.
-function stop(): void {
+async function stop(): Promise<void> {
+  if (stopping) return
+  stopping = true
   if (scanTimer) clearInterval(scanTimer)
   watcher.close()
   identifier.close()
   server.close()
+  await Promise.allSettled(saves)
   auth.close()
   settings.close()
   closeLibrary()
