@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -85,6 +85,7 @@ test('one standalone backup includes WAL changes and can be restored and upgrade
   closeLibrary()
   expect(readdirSync(backups)).toHaveLength(1)
   checkOriginal(snapshot)
+  if (process.platform !== 'win32') expect(statSync(snapshot).mode & 0o777).toBe(0o600)
   // Exercise recovery in a separate directory without any original journal files.
   const restored = join(dir, 'restored')
   mkdirSync(restored)
@@ -143,28 +144,54 @@ test('a later migration failure rolls back earlier steps and preserves the backu
   checkOriginal(snapshot)
 })
 
-test('an abrupt server exit between schema steps leaves a recoverable library', () => {
-  olderLibrary().close()
-  // Terminate the child immediately after the first pending DDL, before COMMIT.
+// Simulate losing the server process after a write, before SQLite commits it.
+function interruptAfter(statement: string, ...args: string[]): void {
   const script = `
     const { DatabaseSync } = require('node:sqlite')
     const exec = DatabaseSync.prototype.exec
     DatabaseSync.prototype.exec = function(sql) {
       const result = exec.call(this, sql)
-      if (sql.includes('CREATE TABLE removed_tracks')) process.exit(73)
+      if (sql.includes(${JSON.stringify(statement)})) process.exit(73)
       return result
     }
     import('./server/dist/index.mjs')
   `
-  const child = spawnSync(process.execPath, ['-e', script], {
+  const child = spawnSync(process.execPath, ['-e', script, 'server', ...args], {
     env: { ...process.env, ENCORE_DATA_DIR: dir, ENCORE_MUSIC_DIR: join(dir, 'music') },
     timeout: 10_000, encoding: 'utf8'
   })
   expect(child.status, child.stderr).toBe(73)
+}
+
+test('an abrupt server exit between schema steps leaves a recoverable library', () => {
+  olderLibrary().close()
+  interruptAfter('CREATE TABLE removed_tracks')
   checkOriginal(path)
   checkOriginal(snapshot)
   openLibrary()
   checkUpgraded()
+})
+
+test('an interrupted restore rolls back replaced tracks and leaves a readable safety copy', () => {
+  olderLibrary().close()
+  openLibrary()
+  library().exec('UPDATE tracks SET liked_at = 456 WHERE id = 42')
+  closeLibrary()
+  new DatabaseSync(join(dir, 'server.db')).close()
+
+  interruptAfter('INSERT INTO main."tracks"', 'restore', snapshot, '--confirm')
+  const copies = readdirSync(backups).filter((name) => name.endsWith('.db') && join(backups, name) !== snapshot)
+  expect(copies).toHaveLength(1)
+  for (const file of [path, join(backups, copies[0])]) {
+    const db = new DatabaseSync(file, { readOnly: true })
+    try {
+      expect(db.prepare('SELECT liked_at FROM tracks WHERE id = 42').get()?.liked_at).toBe(456)
+      expect(db.prepare('PRAGMA integrity_check').get()?.integrity_check).toBe('ok')
+    } finally {
+      db.close()
+    }
+  }
+  checkOriginal(snapshot)
 })
 
 test('an older app refuses a future schema without changing its version', () => {

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -29,6 +29,7 @@ test.afterEach(() => {
 
 test('restore includes committed WAL changes, keeps a safety copy and never reuses newer IDs', () => {
   const snapshot = createLibraryBackup(dir)
+  if (process.platform !== 'win32') expect(statSync(snapshot).mode & 0o777).toBe(0o600)
   const original = readFileSync(snapshot)
   db.exec(`DELETE FROM tracks;
     INSERT INTO tracks (id, location, location_key, format, title, added_at) VALUES (9,'b','b','mp3','New',1)`)
@@ -39,6 +40,15 @@ test('restore includes committed WAL changes, keeps a safety copy and never reus
   expect(readFileSync(snapshot)).toEqual(original)
   restoreLibraryBackup(dir, safety)
   expect(db.prepare('SELECT title FROM tracks').all()).toEqual([{ title: 'New' }])
+})
+
+test('a restored empty library still remembers the last ID it handed out', () => {
+  db.exec("DELETE FROM tracks; UPDATE sqlite_sequence SET seq = 42 WHERE name = 'tracks'")
+  const snapshot = createLibraryBackup(dir)
+  db.exec("DELETE FROM sqlite_sequence WHERE name = 'tracks'")
+  restoreLibraryBackup(dir, snapshot)
+  const added = db.prepare("INSERT INTO tracks (location,location_key,format,title,added_at) VALUES ('c','c','mp3','C',1)").run()
+  expect(added.lastInsertRowid).toBe(43)
 })
 
 test('rejects live, damaged, foreign and newer databases without touching the library', () => {

@@ -1,6 +1,6 @@
 # Encore Roadmap
 
-Phase 8A is in progress. Version numbers below are targets.
+Phase 8A is complete. Phase 8B is next. Version numbers below are targets.
 
 ## How we ship each phase
 
@@ -136,6 +136,7 @@ Use the same protections for local drives and network shares.
 - [x] Back up existing libraries before migrations and test interrupted upgrades and recovery.
 - [x] Index `plays.track_id` and `playlist_entries.track_id` in a new migration. Verify existing libraries keep their data.
 - [x] Offer manual backup and restore. Document recovery for desktop and server.
+- [x] Review Phase 8A. Verify interrupted restores, private backup files and stable IDs, and measure large library updates.
 
 ## Phase 8B — Server security
 

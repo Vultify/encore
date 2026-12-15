@@ -185,7 +185,7 @@ test("connecting plays the server's library, and going back finds this computer'
   // Liking a song is saved on the server.
   await songs(page).filter({ hasText: 'Faint' }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Like' }).click()
-  await expect.poll(async () => (await askServer<{ title: string; likedAt: number | null }[]>('library:get-tracks')).find((track) => track.title === 'Faint')?.likedAt).not.toBeNull()
+  await expect.poll(async () => (await askServer<{ title: string; likedAt: number | null }[]>('library:get-tracks')).find((track) => track.title === 'Faint')?.likedAt).toEqual(expect.any(Number))
 
   // Settings shows the server, with its Scan now in place of music folders.
   const connected = await openSettings(page)
@@ -193,6 +193,11 @@ test("connecting plays the server's library, and going back finds this computer'
   const music = page.getByRole('region', { name: 'Music' })
   await expect(music.getByRole('button', { name: 'Scan now' })).toBeVisible()
   await expect(music.getByText('Music folders')).toHaveCount(0)
+  await expect(music.getByText('Library backups')).toHaveCount(0)
+  expect(await page.evaluate(async () => {
+    const api = (window as unknown as { encore: EncoreApi }).encore
+    return [await api.backupLibrary(), await api.restoreLibrary()]
+  })).toEqual([null, null])
   await connected.screenshot({ path: 'test-results/server-connected-settings.png' })
 
   // Identify new songs automatically is the server's own setting.
