@@ -1,3 +1,4 @@
+import { serverAddress } from '../shared/serverAddress'
 import { dialog, ipcMain, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { coreHost } from '../core/host'
@@ -37,21 +38,6 @@ interface CallAnswer {
   error?: string
 }
 
-// Turns what was typed into the server's address: http:// is assumed, and only the scheme, name and port are kept,
-// since the server answers at its root. Null when it isn't an address at all.
-export function serverAddress(typed: string): string | null {
-  const text = typed.trim()
-  if (!text) return null
-  try {
-    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`)
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
-    if (url.username || url.password) return null
-    return url.origin
-  } catch {
-    return null
-  }
-}
-
 // Finds the session token in the sign-in answer's cookies.
 function sessionToken(response: Response): string | null {
   for (const cookie of response.headers.getSetCookie()) {
@@ -71,7 +57,7 @@ async function answerOf(response: Response): Promise<{ error?: string; [key: str
 // didn't work in plain words.
 export async function signIn(typedAddress: string, password: string): Promise<ServerLink | string> {
   const address = serverAddress(typedAddress)
-  if (!address) return "That doesn't look like an address. Try something like 192.168.1.20:4533."
+  if (!address) return "That doesn't look like an address. Try something like https://music.example.com."
   if (password.length < PASSWORD_LENGTH.min || password.length > PASSWORD_LENGTH.max) return 'Wrong password'
 
   const status = await fetch(`${address}/api/status`, { signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS) }).catch(() => null)
@@ -86,6 +72,7 @@ export async function signIn(typedAddress: string, password: string): Promise<Se
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'User-Agent': 'Encore desktop' },
     body: JSON.stringify({ password }),
+    redirect: 'error',
     signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS)
   }).catch(() => null)
   if (!response) return `Couldn't reach Encore Server at ${address}.`

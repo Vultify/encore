@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { PASSWORD_LENGTH, type ServerControls, type ServerDevice } from '@shared/api'
+import { HttpWarning } from '@/components/HttpWarning'
 import { Button } from '@/components/Button/Button'
 import { ConfirmDialog } from '@/components/Dialog/Dialog'
 import { clearNotice, notify } from '@/store/notice'
@@ -138,6 +139,7 @@ export function PasswordChange({ security, onCancel }: { security: Security; onC
 
   return (
     <form className={styles.serverForm} onSubmit={(event) => void submit(event)} aria-describedby={error ? errorId : undefined}>
+      <HttpWarning className={styles.formError} credentials="passwords" />
       {fields.map(([name, label]) => (
         <label className={styles.field} key={name}>
           {label}

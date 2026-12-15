@@ -146,7 +146,13 @@ test("connecting plays the server's library, and going back finds this computer'
   const section = await openSettings(page)
   await section.getByRole('button', { name: 'Connect', exact: true }).click()
   const address = server.url.replace('http://', '')
+  const warning = section.getByText(/HTTP sends your password without encryption/)
+  await section.getByLabel('Address').fill(server.url)
+  await expect(warning).toBeVisible()
+  await section.getByLabel('Address').fill(`HTTPS://${address}`)
+  await expect(warning).toHaveCount(0)
   await section.getByLabel('Address').fill(address)
+  await expect(warning).toBeVisible()
   await section.getByLabel('Password').fill('not the password')
   await section.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(section.getByRole('alert')).toHaveText('Wrong password')
@@ -217,6 +223,28 @@ test("connecting plays the server's library, and going back finds this computer'
   await expect(songs(page).filter({ hasText: 'Home Song' })).toBeVisible()
   await expect(songs(page).filter({ hasText: 'Numb' })).toHaveCount(0)
   await expect((await openSettings(page)).getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
+})
+
+test('desktop sign-in never forwards a password through a redirect', async () => {
+  const paths: string[] = []
+  const proxy = createServer((request, response) => {
+    paths.push(request.url!)
+    if (request.url === '/api/status') response.end(JSON.stringify({ version: '1.2.0', needsSetup: false }))
+    else if (request.url === '/api/sign-in') response.writeHead(307, { Location: '/elsewhere' }).end()
+    else response.writeHead(400).end()
+  })
+  await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done))
+  try {
+    const section = await openSettings(await open())
+    await section.getByRole('button', { name: 'Connect', exact: true }).click()
+    await section.getByLabel('Address').fill(`http://127.0.0.1:${(proxy.address() as { port: number }).port}`)
+    await section.getByLabel('Password').fill(PASSWORD)
+    await section.getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(section.getByRole('alert')).toBeVisible()
+    expect(paths).toEqual(['/api/status', '/api/sign-in'])
+  } finally {
+    proxy.close()
+  }
 })
 
 test("an address that isn't Encore Server, or a server with no password yet, says so", async () => {
@@ -366,6 +394,7 @@ test('a server that signed this computer out asks for the password again, and ke
   await page.getByRole('button', { name: 'Sign in' }).click()
   const section = page.getByRole('region', { name: 'Encore Server' })
   await expect(section.getByLabel('Address')).toHaveCount(0)
+  await expect(section.getByText(/HTTP sends your password without encryption/)).toBeVisible()
   await section.getByLabel('Password').fill(PASSWORD)
   await switchesTo(page, server.url, () => section.getByRole('button', { name: 'Sign in' }).click())
 

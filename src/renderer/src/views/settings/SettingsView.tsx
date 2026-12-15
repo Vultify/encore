@@ -15,6 +15,7 @@ import {
   type UpdateStatus
 } from '@shared/api'
 import { shortcutFor, shortcutLabel } from '@shared/shortcut'
+import { HttpWarning } from '@/components/HttpWarning'
 import { Button, buttonClass } from '@/components/Button/Button'
 import { Panel } from '@/components/Panel/Panel'
 import { Segmented } from '@/components/Segmented/Segmented'
@@ -754,12 +755,13 @@ function ServerSignIn({ address: knownAddress, onCancel }: { address?: string; o
             autoComplete="url"
             spellCheck={false}
             autoFocus
-            placeholder="192.168.1.20:4533"
+            placeholder="https://music.example.com"
             value={address}
             onChange={(event) => setAddress(event.target.value)}
           />
         </label>
       )}
+      <HttpWarning className={styles.formError} address={address} />
       <label className={styles.field}>
         <span id={passwordId}>Password</span>
         <input
