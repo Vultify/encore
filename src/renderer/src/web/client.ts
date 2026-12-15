@@ -1,11 +1,7 @@
+import type { ScanState } from '@shared/api'
+
 // Talks to Encore Server over HTTP from the web app: the setup and sign-in requests, the same messages the desktop
 // app sends over IPC, and one stream of server-sent events for progress and results.
-
-export interface ScanState {
-  scanning: boolean
-  done: number
-  total: number
-}
 
 export interface ServerStatus {
   version: string

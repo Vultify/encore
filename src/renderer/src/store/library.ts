@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { ImportResult, Playlist, Track } from '@shared/api'
 import { songCount } from '@/lib/format'
-import { notify } from './notice'
+import { notify, notifyScanIssue } from './notice'
 
 export interface LibraryState {
   tracks: Track[]
@@ -54,20 +54,14 @@ class LibraryStore {
       notify('Something went wrong adding those songs')
       return null
     }
-    if (result.found === 0) {
-      notify(nothingFound)
-      return null
-    }
     this.applyImport(result)
     const { added, updated } = result
-    notify(
-      added.length > 0
-        ? `Added ${songCount(added.length)}`
-        : updated.length > 0
-          ? `Updated ${songCount(updated.length)}`
-          : 'Those songs are already in your library'
-    )
-    return result
+    if (result.issue) notifyScanIssue(result.issue)
+    else if (!result.found) notify(nothingFound)
+    else if (added.length) notify(`Added ${songCount(added.length)}`)
+    else if (updated.length) notify(`Updated ${songCount(updated.length)}`)
+    else notify('Those songs are already in your library')
+    return result.found ? result : null
   }
 
   // Reads the music folders again on request, for Encore Server's Scan now button. Songs it finds are also announced
@@ -84,13 +78,10 @@ class LibraryStore {
     }
     const fresh = this.applyImport(result)
     const { added, updated } = result
-    notify(
-      added.length > 0
-        ? addedFromFolders(added.length)
-        : updated.length > 0
-          ? `Updated ${songCount(updated.length)}`
-          : 'No new music in the music folder'
-    )
+    if (result.issue) notifyScanIssue(result.issue)
+    else if (added.length) notify(addedFromFolders(added.length))
+    else if (updated.length) notify(`Updated ${songCount(updated.length)}`)
+    else notify(result.found ? 'No new music in the music folder' : 'No supported songs found in the music folder')
     // Songs taken out of the folder show up greyed out.
     await this.checkFiles().catch(() => {})
     return fresh

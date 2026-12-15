@@ -156,6 +156,27 @@ test('on Wayland, the shortcut is a command to give a key in the desktop, and En
   await row.screenshot({ path: 'test-results/settings-shortcut-wayland.png' })
 })
 
+test('an empty music folder and one that went offline give different advice', async () => {
+  const dataDir = temp.keep(makeDataDir())
+  const root = temp.make('encore-share-')
+  const music = join(root, 'music')
+  mkdirSync(music)
+  await open(dataDir)
+  await pickFolder(music)
+  const settings = await openSettings()
+  await settings.getByRole('button', { name: 'Add folder' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'No songs in that folder yet' })).toBeVisible()
+  await app.close()
+
+  renameSync(music, join(root, 'offline'))
+  await open(dataDir)
+  const warning = page.getByRole('status').filter({ hasText: 'Check the folder, drive or network share' })
+  await expect(warning).toBeVisible()
+  await expect(warning).not.toContainText('Docker')
+  await warning.getByRole('button', { name: 'Got it' }).click()
+  await expect(warning).toHaveAttribute('data-visible', 'false')
+})
+
 test('music folders: adding one reads its songs, new songs show up by themselves, and it is caught up after a restart', async () => {
   const dataDir = makeDataDir()
   temp.keep(dataDir)

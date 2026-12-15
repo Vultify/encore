@@ -6,6 +6,8 @@ set -eu
 image="${1:-encore-server:test}"
 work="$(mktemp -d)"
 mkdir "$work/music"
+fixture="$(dirname "$0")/../tests/fixtures/silence.flac"
+cp "$fixture" "$work/music/song.flac"
 
 stop() { docker rm -f encore-test > /dev/null 2>&1 || true; }
 fail() { echo "FAILED: $1" >&2; docker logs encore-test >&2 || true; exit 1; }
@@ -43,6 +45,36 @@ start "$work/made-by-docker"
 curl -sf http://localhost:4533/ | grep -q '<div id="root">' || fail "the web app isn't served"
 docker exec encore-test fpcalc -version > /dev/null || fail "fpcalc is missing"
 expect_owner 1000:1000
+
+echo "Saving tags on a read-only music mount reports the problem and keeps the match"
+docker exec -i --user 1000:1000 encore-test node --input-type=module <<'NODE'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+
+const api = `http://127.0.0.1:${process.env.PORT}/api`
+const headers = { 'Content-Type': 'application/json' }
+const setup = await fetch(`${api}/setup`, { method: 'POST', headers, body: JSON.stringify({ password: crypto.randomUUID() }) })
+assert.equal(setup.status, 200)
+headers.Cookie = setup.headers.get('set-cookie').split(';')[0]
+async function call(channel, ...args) {
+  const response = await fetch(`${api}/call/library:${channel}`, { method: 'POST', headers, body: JSON.stringify({ args }) })
+  assert.equal(response.status, 200)
+  return (await response.json()).result
+}
+
+await call('scan-folders')
+const [{ id }] = await call('get-tracks')
+// Seed a match without depending on a public lookup service.
+const db = new DatabaseSync(`${process.env.ENCORE_DATA_DIR}/library.db`)
+db.prepare("INSERT INTO track_matches (track_id, source, source_id, title, matched_at) VALUES (?, 'test', '1', 'Matched', 1)").run(id)
+db.close()
+assert.deepEqual(await call('save-to-files', [id]), {
+  saved: [],
+  failed: [{ trackId: id, title: 'Matched', reason: 'The music folder is mounted read-only.' }]
+})
+assert.equal((await call('get-tracks'))[0].identified, true)
+NODE
+cmp "$fixture" "$work/music/song.flac" || fail "the read-only file changed"
 
 echo "The same on Unraid, as nobody:users (99:100)"
 start "$work/unraid" -e PUID=99 -e PGID=100

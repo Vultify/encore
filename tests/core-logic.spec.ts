@@ -1,4 +1,6 @@
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import fs from 'node:fs/promises'
+import { mock } from 'node:test'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -111,7 +113,7 @@ test.describe('the core in plain Node', () => {
     writeFileSync(path, makeMp3(3, { title: 'New tags' }))
     chmodSync(path, 0)
     try {
-      expect((await importMusic([path], { automatic: true })).updated).toEqual([])
+      expect(await importMusic([path], { automatic: true })).toMatchObject({ updated: [], issue: 'permission' })
       expect(allTracks()).toEqual([original])
     } finally {
       chmodSync(path, 0o600)
@@ -151,10 +153,10 @@ test.describe('the core in plain Node', () => {
     const snapshot = () => ({ tracks: allTracks(), playlists: allPlaylists(), history: listeningStats(0, 'day') })
     const before = snapshot()
     renameSync(music, offline)
-    await scan()
+    expect((await scan()).issue).toBe('unavailable')
     expect(snapshot()).toEqual(before)
     mkdirSync(music)
-    await scan()
+    expect((await scan()).issue).toBeUndefined()
     closeLibrary()
     openLibrary()
     expect(snapshot()).toEqual(before)
@@ -162,6 +164,72 @@ test.describe('the core in plain Node', () => {
     renameSync(offline, music)
     expect(await scan()).toEqual({ found: 1, added: [], updated: [] })
     expect(snapshot()).toEqual(before)
+  })
+
+  test('a share lost after listing keeps the last good file details until the next scan', async () => {
+    const music = join(dir, 'music')
+    const path = join(music, 'song.mp3')
+    const offline = join(dir, 'offline')
+    const scan = () => importMusic([music], { automatic: true })
+    writeFileSync(path, makeMp3(2, { title: 'Original' }))
+    const [original] = (await scan()).added
+    const before = storedStamps([path])
+    writeFileSync(path, makeMp3(3, { title: 'Recovered' }))
+    const list = fs.readdir
+    const listing = mock.method(fs, 'readdir', async (...args: Parameters<typeof list>) => {
+      const entries = await list(...args)
+      if (args[0] === music) renameSync(music, offline)
+      return entries
+    })
+    try {
+      expect(await scan()).toMatchObject({ found: 1, updated: [], issue: 'unavailable' })
+      expect(storedStamps([path])).toEqual(before)
+      expect(allTracks()).toEqual([original])
+    } finally {
+      listing.mock.restore()
+    }
+    renameSync(offline, music)
+    expect((await scan()).updated).toMatchObject([{ id: original.id, title: 'Recovered' }])
+  })
+
+  // Change the file after the scan took its first stamp, as the tag reader opens it.
+  async function changeDuringRead(path: string, contents: Buffer) {
+    const open = fs.open
+    const reading = mock.method(fs, 'open', async (...args: Parameters<typeof open>) => {
+      if (args[0] === path) writeFileSync(path, contents)
+      return open(...args)
+    })
+    try {
+      return await importMusic([path])
+    } finally {
+      reading.mock.restore()
+    }
+  }
+
+  test('a download that grows as the tag reader opens it waits for a stable scan', async () => {
+    const path = join(dir, 'music', 'song.mp3')
+    writeFileSync(path, makeMp3(2, { title: 'Partial' }))
+    const result = await changeDuringRead(path, makeMp3(4, { title: 'Complete' }))
+    expect(result).toMatchObject({ found: 1, added: [], issue: 'changed' })
+    expect(storedStamps([path]).size).toBe(0)
+    expect((await importMusic([path])).added).toMatchObject([{ title: 'Complete' }])
+  })
+
+  test('a replacement truncated during a failed reread reports the change and keeps the original', async () => {
+    const path = join(dir, 'music', 'song.mp3')
+    writeFileSync(path, makeMp3(2, { title: 'Original' }))
+    const [original] = (await importMusic([path])).added
+    writeFileSync(path, makeMp3(3, { title: 'Replacement' }))
+    expect(await changeDuringRead(path, Buffer.alloc(0))).toMatchObject({ updated: [], issue: 'changed' })
+    expect(allTracks()).toEqual([original])
+  })
+
+  test('a folder containing only removed songs is still readable and nonempty', async () => {
+    const music = join(dir, 'music')
+    writeFileSync(join(music, 'song.mp3'), makeMp3(2, { title: 'Removed' }))
+    const [song] = (await importMusic([music])).added
+    removeTracks([song.id])
+    expect(await importMusic([music], { automatic: true })).toEqual({ found: 1, added: [], updated: [] })
   })
 
   test('a removal during a scan wins over pending updates', async () => {

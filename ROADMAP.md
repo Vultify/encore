@@ -118,17 +118,17 @@ Use the same protections for local drives and network shares.
 - [x] Stop reusing track IDs after removal. Test stale queues and requests from another device against a newly added song.
 - [x] Handle zero-byte streams without throwing.
 - [x] Test empty and corrupt replacements and recovery on the next successful scan.
-- [ ] Exercise downloads that change during a read and a share that drops between directory listing and file checks.
-- [ ] Distinguish an empty folder from an unavailable share or permission failure. Show the reason and a useful next step, including checking PUID and PGID.
+- [x] Exercise downloads that change during a read and a share that drops between directory listing and file checks.
+- [x] Distinguish an empty folder from an unavailable share or permission failure. Show the reason and a useful next step, including checking PUID and PGID.
 
 ### Save tags to file
 
 - [x] Use unique temporary copies and clean up only files Encore created. Ignore them in scans and folder watches.
 - [x] Reject overlapping saves to the same path and check for file changes before replacement.
-- [ ] Simulate an external edit during a save and verify the edited original survives.
+- [x] Simulate an external edit during a save and verify the edited original survives.
 - [x] Keep identified matches if writing or rereading fails. Distinguish a failed save from a successful write followed by a failed library refresh.
-- [ ] Check the read-only mount error message on a real `:ro` volume.
-- [ ] Verify audio length, tags, cover and failure cleanup for MP3, FLAC, WAV and M4A.
+- [x] Check the read-only mount error message on a real `:ro` volume.
+- [x] Verify audio length, tags, cover and failure cleanup for MP3, FLAC, WAV and M4A.
 
 ### Database protection and quick improvements
 

@@ -108,7 +108,7 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
       version,
       needsSetup: auth.needsSetup(),
       signedIn: isSignedIn,
-      scan: scanner.state(),
+      scan: scanner.state(isSignedIn),
       songs: isSignedIn ? trackCount() : null
     })
   })

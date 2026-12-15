@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import type { ImportProgress, ImportResult, NewTrack, SaveToFilesResult } from '../../shared/api'
+import type { ImportProgress, ImportResult, NewTrack, SaveToFilesResult, ScanIssue } from '../../shared/api'
 import { clearMatch, forgetRemoved, removedLocations, saveTracks, storedStamps, trackById, trackLocations, type FileStamp } from './database'
 import { locationKey } from './paths'
 import { artworkPath } from './artwork'
@@ -15,8 +15,8 @@ const STAT_BATCH = 64
 
 const sameStamp = (a: FileStamp, b: FileStamp): boolean => a.size === b.size && a.modified === b.modified
 
-async function fileStamp(path: string): Promise<FileStamp | null> {
-  const info = await stat(path).catch(() => null)
+async function fileStamp(path: string, onError: (error: unknown) => void = () => {}): Promise<FileStamp | null> {
+  const info = await stat(path).catch(onError)
   return info?.isFile() ? { size: info.size, modified: Math.round(info.mtimeMs) } : null
 }
 
@@ -37,7 +37,13 @@ export function importMusic(paths: string[], options: ImportOptions = {}): Promi
 }
 
 async function importPaths(paths: string[], { onProgress, automatic = false }: ImportOptions): Promise<ImportResult> {
-  const found = await findAudioFiles(paths)
+  let issue: ScanIssue | undefined
+  const onError = (error: unknown): void => {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'EACCES' || code === 'EPERM') issue = 'permission'
+    else if (issue !== 'permission') issue = 'unavailable'
+  }
+  const found = await findAudioFiles(paths, onError)
   let files = found
   if (automatic) {
     const removed = removedLocations(found.map((file) => file.path))
@@ -51,7 +57,7 @@ async function importPaths(paths: string[], { onProgress, automatic = false }: I
   const toRead: { file: AudioFile; stamp: FileStamp; isNew: boolean }[] = []
   for (let start = 0; start < files.length; start += STAT_BATCH) {
     const batch = files.slice(start, start + STAT_BATCH)
-    const stamps = await Promise.all(batch.map((file) => fileStamp(file.path)))
+    const stamps = await Promise.all(batch.map((file) => fileStamp(file.path, onError)))
     batch.forEach((file, index) => {
       const stamp = stamps[index]
       const previous = stored.get(locationKey(file.path))
@@ -76,10 +82,11 @@ async function importPaths(paths: string[], { onProgress, automatic = false }: I
     while (next < toRead.length) {
       const index = next++
       const { file, stamp, isNew } = toRead[index]
-      const track = await readTrack(file, folderCover, isNew ? 'new' : 'refresh')
+      const track = await readTrack(file, folderCover, isNew ? 'new' : 'refresh', onError)
       // A download or a disappearing drive can change the file while its tags are being read.
-      const after = track && (await fileStamp(file.path))
-      if (track && after && sameStamp(stamp, after)) read[index] = { track, stamp }
+      const after = await fileStamp(file.path, onError)
+      if (after && !sameStamp(stamp, after)) issue ??= 'changed'
+      else if (track && after) read[index] = { track, stamp }
       done += 1
       report()
     }
@@ -93,7 +100,8 @@ async function importPaths(paths: string[], { onProgress, automatic = false }: I
   const removed = removedLocations(read.flatMap(({ track }) => [track.path]))
   const saved = saveTracks(read.filter(({ track }) => !removed.has(locationKey(track.path))))
   return {
-    found: files.length,
+    issue,
+    found: found.length,
     added: saved.filter((track) => !stored.has(locationKey(track.path))),
     updated: saved.filter((track) => stored.has(locationKey(track.path)))
   }

@@ -50,7 +50,9 @@ const toAllWindows = (channel: string, payload?: unknown): void => {
 // Reads songs that appeared in a music folder while Encore is open, and hands any new or changed ones to the window.
 async function importFromFolders(paths: string[]): Promise<void> {
   const result = await trackWork(importMusic(paths, { automatic: true })).catch(() => null)
-  if (result && (result.added.length > 0 || result.updated.length > 0)) getMainWindow()?.webContents.send(Channels.folderImport, result)
+  if (result && (result.issue || result.added.length || result.updated.length)) {
+    getMainWindow()?.webContents.send(Channels.folderImport, result)
+  }
 }
 
 export function watchMusicFolders(folders: string[]): void {

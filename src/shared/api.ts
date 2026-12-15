@@ -57,7 +57,11 @@ export interface Playlist {
   updatedAt: number
 }
 
+export type ScanIssue = 'permission' | 'unavailable' | 'changed'
+
 export interface ImportResult {
+  // A partial scan can still add songs. Never send raw filesystem errors to clients.
+  issue?: ScanIssue
   // Every supported song found in what was dropped, new or not.
   found: number
   added: Track[]
@@ -67,6 +71,11 @@ export interface ImportResult {
 export interface ImportProgress {
   done: number
   total: number
+}
+
+export interface ScanState extends ImportProgress {
+  scanning: boolean
+  issue?: ScanIssue
 }
 
 export interface LibraryControls {

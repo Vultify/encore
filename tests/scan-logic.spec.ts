@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -96,6 +96,25 @@ test('a music folder deleted and made again is heard again once the watcher rest
         { timeout: 20_000, intervals: [3000] }
       )
       .toContain(join(music, 'new.mp3'))
+  } finally {
+    watcher.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a watcher batch skips the old name of a renamed song', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'encore-rename-'))
+  const oldPath = join(dir, 'old.mp3')
+  const newPath = join(dir, 'new.mp3')
+  const heard: string[] = []
+  const watcher = createFolderWatcher((paths) => heard.push(...paths))
+  try {
+    watcher.watch([dir])
+    writeFileSync(oldPath, '')
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    renameSync(oldPath, newPath)
+    await expect.poll(() => heard, { timeout: 10_000 }).toContain(newPath)
+    expect(heard).not.toContain(oldPath)
   } finally {
     watcher.close()
     rmSync(dir, { recursive: true, force: true })

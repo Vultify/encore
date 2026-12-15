@@ -1,12 +1,6 @@
-import { Channels, type ImportResult } from '../../src/shared/api'
+import { Channels, type ImportResult, type ScanState } from '../../src/shared/api'
 import { importMusic } from '../../src/core/library/import'
 import type { Events } from './events'
-
-export interface ScanState {
-  scanning: boolean
-  done: number
-  total: number
-}
 
 // Reads the music folder into the library, showing its progress to anyone listening. A scan asked for while one
 // is running joins that one instead of starting another. Songs it adds or changes are sent to open browsers the same
@@ -22,8 +16,20 @@ export function createScanner(musicDir: string, events: Events, { beforeScan = (
   let state: ScanState = { scanning: false, done: 0, total: 0 }
   let running: Promise<ImportResult> | null = null
 
+  // A watcher batch can report a problem, but only a full scan confirms the folder recovered.
+  let issue: ImportResult['issue']
+  function publish(result: ImportResult, fullScan: boolean): void {
+    const recovered = fullScan && issue && !result.issue
+    if (fullScan || result.issue) issue = result.issue
+    if (recovered || result.issue || result.added.length || result.updated.length) {
+      events.send(Channels.folderImport, { ...result, issue })
+    }
+    afterScan(result)
+  }
+
   return {
-    state: (): ScanState => state,
+    state: (signedIn: boolean): ScanState => signedIn ? { ...state, issue } : state,
+    fromWatcher: (result: ImportResult): void => publish(result, false),
     scan(): Promise<ImportResult> {
       if (running) return running
       beforeScan()
@@ -36,8 +42,7 @@ export function createScanner(musicDir: string, events: Events, { beforeScan = (
         }
       })
         .then((result) => {
-          if (result.added.length > 0 || result.updated.length > 0) events.send(Channels.folderImport, result)
-          afterScan(result)
+          publish(result, true)
           return result
         })
         .finally(() => {
