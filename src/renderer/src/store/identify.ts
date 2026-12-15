@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { MAX_IDS_PER_REQUEST, type IdentifyResult, type MatchCandidate, type Track } from '@shared/api'
 import { needsIdentifying } from '@shared/identify'
 import { onServer } from '@/host'
+import { readWhenAvailable } from './serverBusy'
 import { library } from './library'
 import { notify } from './notice'
 import { preferences } from './preferences'
@@ -122,7 +123,7 @@ class IdentifyStore {
   // Matches Encore Server found by itself wait for review like any others. These are read once the library is
   // loaded, so every song they're for is known. In the desktop app there are none.
   loadSaved(): void {
-    api().saved().then((results) => results.forEach((result) => this.addSaved(result)), () => {})
+    readWhenAvailable(api().saved).then((results) => results.forEach((result) => this.addSaved(result)), () => {})
   }
 
   // Matches the server finds while the page is open arrive one at a time.

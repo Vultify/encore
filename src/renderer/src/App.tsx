@@ -152,17 +152,19 @@ export default function App() {
     // A library that had to start over says so after the music folders are read back in, so that news doesn't
     // replace it.
     // Encore Server catches up on its music folder by itself when it starts, so it isn't asked again.
-    void loaded
-      .then(() => (onServer ? null : window.encore.library.scanMusicFolders().catch(() => null)))
-      .then(addFolderSongs)
-      .then(() => window.encore.library.setAsideLibrary())
-      .then((kept) => {
-        if (!kept) return
-        notify(`Your library file was damaged, so Encore started a new one. The old file is kept in Encore's folder as ${kept}.`, {
-          persist: true,
-          action: { label: 'Got it', run: () => {} }
+    if (!onServer) {
+      void loaded
+        .then(() => window.encore.library.scanMusicFolders().catch(() => null))
+        .then(addFolderSongs)
+        .then(() => window.encore.library.setAsideLibrary())
+        .then((kept) => {
+          if (!kept) return
+          notify(`Your library file was damaged, so Encore started a new one. The old file is kept in Encore's folder as ${kept}.`, {
+            persist: true,
+            action: { label: 'Got it', run: () => {} }
+          })
         })
-      })
+    }
     const stopWatching = window.encore.library.onFolderImport(addFolderSongs)
     const stopFound = identify.watchFound()
     // Songs Encore Server found while the connection was down, as when the server restarts, were never announced, so

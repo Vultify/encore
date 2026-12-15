@@ -67,7 +67,7 @@ function allowed(target: URL, archive: boolean): boolean {
   if (target.protocol !== 'https:' || target.port) return false
   if (target.hostname.endsWith('.mzstatic.com') || target.hostname === 'coverartarchive.org') return true
   // Cover Art Archive sends covers through archive.org and its storage nodes.
-  return archive && (target.hostname === 'archive.org' || /^ia\d+\.[a-z]+\.archive\.org$/.test(target.hostname))
+  return archive && (target.hostname === 'archive.org' || /^(?:ia|dn)\d+\.[a-z]+\.archive\.org$/.test(target.hostname))
 }
 
 export async function fetchImage(url: string): Promise<{ data: Uint8Array<ArrayBuffer>; type: string } | null> {

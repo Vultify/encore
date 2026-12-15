@@ -157,7 +157,7 @@ With "Identify new songs automatically" on in Settings, the server looks up new 
 
 Each external lookup has 15 seconds to finish, including any artwork redirects. Encore stops downloading at 4 MiB for lookup results or 10 MiB for a cover. A missing cover doesn't prevent you from applying a match.
 
-Across all devices, Encore allows four expensive library or lookup requests at once. It handles up to eight remote cover previews and 128 local thumbnail requests separately. If a group is full, extra requests get HTTP 429 with a one-second retry hint. Playback, server status and stopping a lookup stay available.
+Across all devices, Encore allows four expensive library or lookup requests at once. Separate limits allow four bulk reads (songs, playlists, saved matches or listening stats), eight remote cover previews and 128 local thumbnail requests. If a group is full, extra requests get HTTP 429 with a one-second retry hint. Playback, server status and stopping a lookup stay available.
 
 To identify songs by their sound too, click Connect to AcoustID under Music in Settings, then Open acoustid.org and approve Encore with your free AcoustID account. The connection is kept in `server.db`.
 

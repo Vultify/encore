@@ -31,7 +31,11 @@ test('artwork checks the initial URL and every redirect before making a request'
 })
 
 test('archive redirects share a deadline and stop after five hops', async () => {
-  const targets = ['https://archive.org/download/mbid-example/image.jpg', 'https://ia800403.us.archive.org/6/items/mbid-example/image.jpg']
+  const targets = [
+    'https://archive.org/download/mbid-example/image.jpg',
+    'https://ia800403.us.archive.org/6/items/mbid-example/image.jpg',
+    'https://dn711006.ca.archive.org/0/items/mbid-example/image.jpg'
+  ]
   const signals = new Set<AbortSignal>()
   const seen: string[] = []
   setCoreHost(testCoreHost(async (url, init) => {

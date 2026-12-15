@@ -1,6 +1,6 @@
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type ServerResponse } from 'node:http'
+import { createServer, request, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -40,6 +40,37 @@ test('busy lookups and preview downloads are bounded across devices and recover 
     expect((await second.post('/api/sign-in', { password })).status).toBe(200)
     await waitForScan(first)
     const [track] = await first.call<Track[]>(Channels.getTracks)
+    // Hold four signed-in reads open by sending the last byte of each request later.
+    const firstUrl = server.url
+    const reads = Array.from({ length: 4 }, () => {
+      const read = request(`${firstUrl}/api/call/${Channels.getTracks}`, {
+        method: 'POST',
+        headers: { Cookie: first.setCookieHeader(), 'Content-Type': 'application/json', 'Content-Length': '2' }
+      })
+      read.write('{')
+      return read
+    })
+    try {
+      const status = async (channel: string) => {
+        const response = await second.post(`/api/call/${channel}`, {})
+        await response.body?.cancel()
+        return response.status
+      }
+      await expect.poll(() => status(Channels.getTracks)).toBe(429)
+      for (const channel of [Channels.listPlaylists, Channels.identifySaved, Channels.listeningStats]) {
+        expect(await status(channel), channel).toBe(429)
+      }
+      expect(await second.call(Channels.findMissing)).toEqual([])
+    } finally {
+      await Promise.all(reads.map(async (read) => {
+        const response = once(read, 'response')
+        read.end('}')
+        const [reply] = await response
+        reply.resume()
+        await once(reply, 'end')
+      }))
+    }
+    expect(await second.call<Track[]>(Channels.getTracks)).toHaveLength(1)
     await first.call(Channels.identifyStart, [track.id])
 
     const candidate = 'itunes-2'
@@ -68,6 +99,7 @@ test('busy lookups and preview downloads are bounded across devices and recover 
     expect((await browser(server.url).send(preview)).status).toBe(401)
     expect(await second.status()).toMatchObject({ signedIn: true })
     await second.call(Channels.identifyStop)
+    expect(await second.call<Track[]>(Channels.getTracks)).toHaveLength(1)
     const song = await second.send(`/media/track/${track.id}`, { headers: { Range: 'bytes=0-9' } })
     expect(song.status).toBe(206)
     expect((await song.arrayBuffer()).byteLength).toBe(10)
