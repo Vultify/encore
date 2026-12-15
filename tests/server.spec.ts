@@ -8,40 +8,13 @@ import { Channels, type IdentifyResult, type Playlist, type Track } from '../src
 import { makeMp3 } from './fixtures/audio'
 import { makePng } from './fixtures/png'
 import { startServer, type RunningServer } from './fixtures/server'
+import { browser, waitForScan } from './fixtures/server-client'
 import { startLookupServer } from './fixtures/lookup-server'
 
 // Runs the built Encore Server (npm run build:server) as its own process, the way the Docker image does, and talks
 // to it over HTTP like a browser would.
 
 const PASSWORD = 'correct horse battery'
-
-// A browser holding one signed-in cookie.
-function browser(url: string) {
-  let cookie = ''
-  const send = async (path: string, init: RequestInit = {}): Promise<Response> => {
-    const response = await fetch(`${url}${path}`, { ...init, headers: { ...(init.headers as object), ...(cookie && { Cookie: cookie }) } })
-    const set = response.headers.get('set-cookie')
-    if (set) cookie = set.split(';')[0].endsWith('=') ? '' : set.split(';')[0]
-    return response
-  }
-  const post = (path: string, body: unknown): Promise<Response> =>
-    send(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  return {
-    send,
-    post,
-    status: async () => (await send('/api/status')).json(),
-    call: async <T>(channel: string, ...args: unknown[]): Promise<T> => {
-      const response = await post(`/api/call/${channel}`, { args })
-      expect(response.status, channel).toBe(200)
-      return ((await response.json()) as { result: T }).result
-    },
-    setCookieHeader: () => cookie
-  }
-}
-
-async function waitForScan(client: ReturnType<typeof browser>): Promise<void> {
-  await expect.poll(async () => (await client.status()).scan.scanning, { timeout: 10_000 }).toBe(false)
-}
 
 test.describe('Encore Server', () => {
   let dir: string
@@ -159,6 +132,32 @@ test.describe('Encore Server', () => {
       body: 'args=[]'
     })
     expect(form.status).toBe(400)
+  })
+
+  test('signed-in clients cannot call desktop operations or choose a different scan folder', async () => {
+    const client = browser(server.url)
+    await client.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })
+    await waitForScan(client)
+    const outside = join(dir, 'other')
+    mkdirSync(outside)
+    writeFileSync(join(outside, 'other.mp3'), makeMp3(3, { title: 'Other' }))
+
+    for (const channel of [
+      Channels.importPaths,
+      Channels.addMusicFolder,
+      Channels.restoreLibrary,
+      Channels.folderImport,
+      'library:unknown',
+      'constructor',
+      '__proto__'
+    ]) {
+      const response = await client.post(`/api/call/${encodeURIComponent(channel)}`, { args: [[outside]] })
+      expect(response.status, channel).toBe(404)
+      expect(await response.json()).toEqual({ error: 'Unknown message' })
+    }
+
+    await client.call(Channels.scanMusicFolders, [outside])
+    expect((await client.call<Track[]>(Channels.getTracks)).map((track) => track.title)).toEqual(['Numb'])
   })
 
   test('playing a song or loading its cover renews the browser cookie', async () => {

@@ -2,6 +2,7 @@ import { basename, dirname, extname } from 'node:path'
 import { parseFile, selectCover } from 'music-metadata'
 import type { NewTrack } from '../../shared/api'
 import type { AudioFile } from './scan'
+import { checkLibraryPath } from './paths'
 import { saveArtwork } from './artwork'
 import { guessFromName } from './fallbacks'
 
@@ -15,6 +16,12 @@ export async function readTrack(
   mode: 'new' | 'refresh',
   onError?: (error: unknown) => void
 ): Promise<NewTrack | null> {
+  try {
+    await checkLibraryPath(path)
+  } catch (error) {
+    onError?.(error)
+    return null
+  }
   const fileTitle = basename(path, extname(path))
   const track: NewTrack = {
     path,

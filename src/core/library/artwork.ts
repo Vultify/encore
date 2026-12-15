@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { mkdir, open, rename, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { lstat, mkdir, rename, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { ARTWORK_ID } from '../../shared/api'
 import { coreHost } from '../host'
+import { checkLibraryPath, openLibraryFile } from './paths'
 
 const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -30,7 +30,10 @@ const saved = new Set<string>()
 const artworkDir = (): string => join(coreHost().dataDir, 'artwork')
 
 // Where a saved cover lives on disk, for writing it into a song file.
-export const artworkPath = (id: string): string => join(artworkDir(), id)
+export function artworkPath(id: string): string {
+  if (!ARTWORK_ID.test(id)) throw new Error('Invalid artwork ID')
+  return join(artworkDir(), id)
+}
 
 // Serves encore-art://local/<id> from the artwork folder. Anything that isn't a valid id gets a 404.
 // The interface may read the image itself, not just show it, so it can hand the cover to the Windows media overlay.
@@ -43,15 +46,12 @@ export async function serveArtwork(request: Request): Promise<Response> {
 // Streams an image file from disk, or a 404 when it isn't there. The file is opened once and both its size and its
 // bytes come from that open file, so a cover replaced or removed meanwhile can't send a size that doesn't match.
 async function serveFile(path: string, headers: Record<string, string> = {}): Promise<Response> {
-  const file = await open(path).catch(() => null)
-  const info = await file?.stat().catch(() => null)
-  if (!file || !info?.isFile()) {
-    await file?.close()
-    return new Response(null, { status: 404, headers })
-  }
+  const opened = await openLibraryFile(path, 'artwork').catch(() => null)
+  if (!opened) return new Response(null, { status: 404, headers })
+  const { file, size } = opened
   const body = Readable.toWeb(file.createReadStream()) as ReadableStream
   const type = CONTENT_TYPES[extname(path).slice(1).toLowerCase()] ?? 'application/octet-stream'
-  return new Response(body, { headers: { ...headers, 'Content-Type': type, 'Content-Length': String(info.size) } })
+  return new Response(body, { headers: { ...headers, 'Content-Type': type, 'Content-Length': String(size) } })
 }
 
 // Small copies are this wide, enough for a 150 px tile on a high-DPI screen.
@@ -77,42 +77,55 @@ async function makeThumbnail(id: string): Promise<string> {
   const original = artworkPath(id)
   const thumbnail = thumbnailPath(id)
   try {
+    await checkLibraryPath(original, 'artwork')
     const image = await coreHost().openImage(original)
     if (!image || image.width <= THUMBNAIL_WIDTH) return original
     const small = await image.resized(THUMBNAIL_WIDTH, id.endsWith('.png') ? 'png' : 'jpeg')
     await mkdir(thumbnailDir(), { recursive: true })
-    await writeFile(`${thumbnail}.tmp`, small)
-    await rename(`${thumbnail}.tmp`, thumbnail)
+    await checkLibraryPath(thumbnailDir(), 'artwork')
+    const temporary = `${thumbnail}.${randomUUID()}.tmp`
+    await writeFile(temporary, small, { flag: 'wx' })
+    await rename(temporary, thumbnail)
     return thumbnail
   } catch {
     return original
   }
 }
 
+async function getThumbnail(id: string): Promise<string> {
+  const kept = thumbnailPath(id)
+  try {
+    await checkLibraryPath(thumbnailDir(), 'artwork')
+    await lstat(kept)
+    return kept
+  } catch {
+    return inTurn(() => makeThumbnail(id))
+  }
+}
+
 export async function serveThumbnail(request: Request): Promise<Response> {
   const id = new URL(request.url).pathname.slice(1)
   if (!ARTWORK_ID.test(id)) return new Response(null, { status: 404 })
-  if (!thumbnails.has(id)) {
-    const kept = thumbnailPath(id)
-    thumbnails.set(id, existsSync(kept) ? Promise.resolve(kept) : inTurn(() => makeThumbnail(id)))
-  }
+  if (!thumbnails.has(id)) thumbnails.set(id, getThumbnail(id))
   return serveFile(await thumbnails.get(id)!)
 }
 
 // Saves a cover image named by its content hash and returns that name as the artwork id.
 export async function saveArtwork(data: Uint8Array, mimeType: string): Promise<string | null> {
-  const ext = EXTENSIONS[mimeType.toLowerCase()]
-  if (!ext || data.length === 0) return null
+  const type = mimeType.toLowerCase()
+  if (!Object.hasOwn(EXTENSIONS, type) || data.length === 0) return null
 
-  const id = `${createHash('sha1').update(data).digest('hex')}.${ext}`
-  if (saved.has(id)) return id
-
-  await mkdir(artworkDir(), { recursive: true })
-  try {
-    await writeFile(join(artworkDir(), id), data, { flag: 'wx' })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return null
+  const id = `${createHash('sha1').update(data).digest('hex')}.${EXTENSIONS[type]}`
+  const path = artworkPath(id)
+  if (!saved.has(id)) {
+    try {
+      await mkdir(artworkDir(), { recursive: true })
+      await checkLibraryPath(artworkDir(), 'artwork')
+      await writeFile(path, data, { flag: 'wx' })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return null
+    }
+    saved.add(id)
   }
-  saved.add(id)
-  return id
+  return checkLibraryPath(path, 'artwork').then(() => id, () => null)
 }

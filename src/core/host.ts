@@ -14,6 +14,8 @@ export interface CoverImage {
 export interface CoreHost {
   // The folder holding library.db and the saved covers.
   dataDir: string
+  // Only the server confines the library to one configured music folder.
+  musicDir?: string
   // Every request to Apple, AcoustID and the Cover Art Archive. The desktop app uses Electron's, which follows the
   // system's proxy settings.
   fetch: typeof fetch
@@ -38,6 +40,8 @@ let current: CoreHost | null = null
 export function setCoreHost(next: CoreHost): void {
   current = next
 }
+
+export const serverMusicDir = (): string | undefined => current?.musicDir
 
 export function coreHost(): CoreHost {
   if (!current) throw new Error('Encore core was used before setCoreHost was called')

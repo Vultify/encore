@@ -39,6 +39,7 @@ if (process.env.ENCORE_ACOUSTID_KEY && !settings.soundKey()) {
 }
 setCoreHost({
   dataDir: config.dataDir,
+  musicDir: config.musicDir,
   fetch,
   openImage,
   // From connecting to AcoustID in the web app's Settings, kept in server.db.
@@ -81,10 +82,38 @@ const scanner = createScanner(config.musicDir, events, {
   }
 })
 
-const handlers = coreHandlers({ musicFolders: () => [config.musicDir] })
-// Importing reads any path it's given, which is only safe from the desktop app's own drag and drop. The server
-// only ever reads its music folder.
-delete handlers[Channels.importPaths]
+// New desktop operations stay private until explicitly enabled here. In particular, importPaths accepts arbitrary paths.
+const core = coreHandlers({ musicFolders: () => [config.musicDir] })
+const handlers: typeof core = {}
+for (const channel of [
+  Channels.getTracks,
+  Channels.startListen,
+  Channels.updateListen,
+  Channels.listeningStats,
+  Channels.setLiked,
+  Channels.removeTracks,
+  Channels.findMissing,
+  Channels.accentColor,
+  Channels.saveToFiles,
+  Channels.listPlaylists,
+  Channels.createPlaylist,
+  Channels.renamePlaylist,
+  Channels.removePlaylist,
+  Channels.reorderPlaylists,
+  Channels.addToPlaylist,
+  Channels.removeFromPlaylist,
+  Channels.movePlaylistEntry,
+  Channels.identifyApply,
+  Channels.identifyRestore,
+  Channels.identifySaved,
+  Channels.identifyDismiss,
+  Channels.soundConnection,
+  Channels.connectSound,
+  Channels.disconnectSound
+]) {
+  handlers[channel] = core[channel]
+}
+
 handlers[Channels.scanMusicFolders] = () => scanner.scan()
 // Lookups from browsers go through the server's one line of lookups, ahead of the new songs it looks up by itself.
 handlers[Channels.identifyStart] = ([trackIds], reply) =>

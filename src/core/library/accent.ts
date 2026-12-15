@@ -1,6 +1,7 @@
 import { ARTWORK_ID } from '../../shared/api'
 import { coreHost } from '../host'
 import { artworkPath } from './artwork'
+import { checkLibraryPath } from './paths'
 import { pickAccent } from './palette'
 
 // A small copy of the cover is plenty to find its main color, and quick to read.
@@ -13,7 +14,9 @@ const accents = new Map<string, Promise<string | null>>()
 // may still be being saved or the drive may be waking up.
 async function sampleAccent(artworkId: string): Promise<string | null> {
   try {
-    const sample = await (await coreHost().openImage(artworkPath(artworkId)))?.pixels(SAMPLE_SIZE)
+    const path = artworkPath(artworkId)
+    await checkLibraryPath(path, 'artwork')
+    const sample = await (await coreHost().openImage(path))?.pixels(SAMPLE_SIZE)
     if (sample) return pickAccent(sample.data, sample.order)
   } catch {
     // Treated the same as a cover that couldn't be opened.

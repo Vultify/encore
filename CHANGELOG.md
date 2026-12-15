@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Encore Server limits remote commands to supported operations. It skips linked music and covers and treats songs outside the configured music folder as missing.
 - Encore warns before sending a server password or setup token over plain HTTP. The Docker example now mounts music read-only by default.
 - In the web app, open Settings under Encore Server to change your password, see signed-in devices or sign out one or all of them. Changing the password signs everyone out.
 - New Encore servers require a single-use token from the data folder to set the first password. Existing passwords still work. See the [Docker and Unraid setup and recovery guide](server/README.md#set-the-first-password).

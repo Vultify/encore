@@ -1,13 +1,15 @@
+import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import { mock } from 'node:test'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { setCoreHost } from '../src/core/host'
+import { coreHost, setCoreHost } from '../src/core/host'
 import { allTracks, closeLibrary, library, openLibrary, removeTracks, saveMatch, setLiked, storedStamps } from '../src/core/library/database'
 import { importMusic, saveToFiles } from '../src/core/library/import'
 import { createPlaylist, allPlaylists } from '../src/core/library/playlists'
+import { writeTags } from '../src/core/library/writeTags'
 import { serveMedia } from '../src/core/library/media'
 import { serveArtwork } from '../src/core/library/artwork'
 import { listeningStats, startListen, updateListen } from '../src/core/library/history'
@@ -103,6 +105,37 @@ test.describe('the core in plain Node', () => {
     expect((await ranged.arrayBuffer()).byteLength).toBe(100)
 
     expect((await serveMedia(new Request('encore-media://track/999'))).status).toBe(404)
+  })
+
+  test('server tag edits stay private until the verified file is ready', async () => {
+    const musicDir = join(dir, 'music')
+    const dataDir = join(dir, 'data')
+    setCoreHost({ ...coreHost(), musicDir })
+    const path = join(musicDir, 'song.mp3')
+    writeFileSync(path, makeMp3(3, { title: 'Original' }))
+    const [track] = (await importMusic([musicDir])).added
+    const before = readdirSync(dataDir)
+    let visible: string[] = []
+    await writeTags({
+      ...track,
+      get title() {
+        visible = readdirSync(musicDir)
+        return 'Matched'
+      }
+    }, null)
+    expect(visible).toEqual(['song.mp3'])
+    expect(readdirSync(dataDir)).toEqual(before)
+    expect(readdirSync(musicDir)).toEqual(['song.mp3'])
+  })
+
+  test('a desktop song replaced by a named pipe fails without waiting for a writer', async () => {
+    test.skip(process.platform === 'win32', 'POSIX named pipes only')
+    const path = join(dir, 'music', 'song.mp3')
+    writeFileSync(path, makeMp3(3, { title: 'Original' }))
+    const [track] = (await importMusic([path])).added
+    renameSync(path, join(dir, 'original.mp3'))
+    execFileSync('mkfifo', [path])
+    expect((await serveMedia(new Request(`encore-media://track/${track.id}`))).status).toBe(404)
   })
 
   test('a failed reread keeps the last good tags, cover and stamp until a later scan succeeds', async () => {

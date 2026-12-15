@@ -1,7 +1,6 @@
-import { stat } from 'node:fs/promises'
 import type { ImportProgress, ImportResult, NewTrack, SaveToFilesResult, ScanIssue } from '../../shared/api'
 import { clearMatch, forgetRemoved, removedLocations, saveTracks, storedStamps, trackById, trackLocations, type FileStamp } from './database'
-import { locationKey } from './paths'
+import { locationKey, musicStat } from './paths'
 import { artworkPath } from './artwork'
 import { writeTags, WriteError } from './writeTags'
 import { findAudioFiles, type AudioFile } from './scan'
@@ -16,7 +15,7 @@ const STAT_BATCH = 64
 const sameStamp = (a: FileStamp, b: FileStamp): boolean => a.size === b.size && a.modified === b.modified
 
 async function fileStamp(path: string, onError: (error: unknown) => void = () => {}): Promise<FileStamp | null> {
-  const info = await stat(path).catch(onError)
+  const info = await musicStat(path).catch(onError)
   return info?.isFile() ? { size: info.size, modified: Math.round(info.mtimeMs) } : null
 }
 
@@ -150,7 +149,7 @@ export async function findMissing(): Promise<number[]> {
   const missing: number[] = []
   for (let start = 0; start < songs.length; start += STAT_BATCH) {
     const batch = songs.slice(start, start + STAT_BATCH)
-    const found = await Promise.all(batch.map(({ location }) => stat(location).then((info) => info.isFile(), () => false)))
+    const found = await Promise.all(batch.map(({ location }) => musicStat(location).then((info) => info.isFile(), () => false)))
     batch.forEach(({ id }, i) => {
       if (!found[i]) missing.push(id)
     })
