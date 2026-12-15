@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { existsSync, statSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -57,6 +58,17 @@ test.describe('Encore Server', () => {
   test.afterEach(async () => {
     await server.stop()
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('a failed second start leaves the running server’s setup token usable', async () => {
+    const duplicate = spawnSync(process.execPath, ['server/dist/index.mjs'], {
+      env: { ...process.env, PORT: new URL(server.url).port, ENCORE_DATA_DIR: join(dir, 'data'), ENCORE_MUSIC_DIR: join(dir, 'music') },
+      timeout: 10_000,
+      encoding: 'utf8'
+    })
+    expect(duplicate.stderr).toContain('EADDRINUSE')
+    const response = await browser(server.url).post('/api/setup', { password: PASSWORD, setupToken: server.setupToken })
+    expect(response.status).toBe(200)
   })
 
   test('only the current setup token can claim a new server, once', async () => {
