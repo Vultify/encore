@@ -123,10 +123,11 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
   // Every password try counts toward the limit, before the slow check starts, and only a right one clears it.
   const limited = async (c: Context, action: 'setup' | 'sign-in' | 'change', check: () => Promise<boolean>): Promise<Response> => {
     const address = clientAddress(c, trustProxy)
-    const wait = limiter.attempt(address)
-    if (wait > 0) return c.json({ error: 'Too many tries. Wait a few minutes and try again.' }, 429, { 'Retry-After': String(wait) })
     const started = generation
-    const accepted = await limiter.run(check)
+    const accepted = await limiter.run(address, check)
+    if (typeof accepted === 'number') {
+      return c.json({ error: 'Too many tries. Wait a few minutes and try again.' }, 429, { 'Retry-After': String(accepted) })
+    }
     if (accepted === null) return c.json({ error: 'Server busy. Try again shortly.' }, 429, { 'Retry-After': '1' })
     if (started !== generation) return c.json({ error: 'Please sign in again.' }, 401)
     if (!accepted) {

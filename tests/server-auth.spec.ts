@@ -11,19 +11,19 @@ test('the password queue runs two checks, bounds waiting and releases a slot on 
   let release!: () => void
   const gate = new Promise<void>((resolve) => { release = resolve })
   let started = 0
-  const jobs = Array.from({ length: 10 }, (_, i) => limiter.run(async () => {
+  const jobs = Array.from({ length: 10 }, (_, i) => limiter.run('busy', async () => {
     started++
     await gate
     if (i === 0) throw new Error('check failed')
     return true
   }))
   expect(started).toBe(2)
-  expect(await limiter.run(async () => true)).toBeNull()
+  for (let i = 0; i < 10; i++) expect(await limiter.run('waiting', async () => true)).toBeNull()
   release()
   const results = await Promise.allSettled(jobs)
   expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(9)
   expect(started).toBe(10)
-  expect(await limiter.run(async () => true)).toBe(true)
+  expect(await limiter.run('waiting', async () => true)).toBe(true)
 })
 
 test('an older server keeps recent sessions and expires idle ones without counting event heartbeats', () => {
@@ -46,6 +46,17 @@ test('an older server keeps recent sessions and expires idle ones without counti
     auth.close()
     auth = openAuth(dir)
     expect(auth.devices('active')).toEqual(devices)
+    // A downgraded server still inserts only the original columns.
+    auth.close()
+    const older = new DatabaseSync(join(dir, 'server.db'))
+    older.prepare('INSERT INTO sessions (token_hash, created_at, used_at) VALUES (?, ?, ?)').run(
+      createHash('sha256').update('downgrade').digest('hex'), lastUsed, lastUsed
+    )
+    older.close()
+    auth = openAuth(dir)
+    const rolledBack = auth.devices('downgrade')[0]
+    expect(rolledBack.id).toMatch(/^[a-f0-9]{32}$/)
+    expect(auth.revokeDevice('active', rolledBack.id)).toBe(true)
     expect(auth.checkSession('active').renew).toBe(true)
     expect(auth.devices('active')[0].lastUsedAt).toBeGreaterThan(lastUsed)
     const desktop = auth.startSession('Encore desktop')

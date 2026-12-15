@@ -95,10 +95,12 @@ export function openAuth(dataDir: string): Auth {
     transaction(() => db.exec(`
       ALTER TABLE sessions ADD COLUMN device_id TEXT;
       ALTER TABLE sessions ADD COLUMN name TEXT NOT NULL DEFAULT 'Unknown device';
-      UPDATE sessions SET device_id = lower(hex(randomblob(16)));
       CREATE UNIQUE INDEX session_device ON sessions(device_id);
     `))
   }
+
+  // A downgraded server can still insert rows with only the original columns.
+  db.exec('UPDATE sessions SET device_id = lower(hex(randomblob(16))) WHERE device_id IS NULL')
 
   const stored = (): { salt: Uint8Array; hash: Uint8Array } | undefined =>
     db.prepare('SELECT salt, hash FROM password WHERE id = 1').get() as { salt: Uint8Array; hash: Uint8Array } | undefined
@@ -235,12 +237,20 @@ export function createSignInLimiter({ attempts = 10, windowMs = 15 * 60 * 1000 }
   const recent = (address: string, now: number): number[] => (tries.get(address) ?? []).filter((at) => now - at < windowMs)
 
   return {
-    async run(check: () => Promise<boolean>): Promise<boolean | null> {
-      if (running < 2) running++
-      else {
-        if (waiting.length >= 8) return null
-        await new Promise<void>((resolve) => waiting.push(resolve))
+    // Return the check result, seconds to wait for this address, or null if the server is full.
+    async run(address: string, check: () => Promise<boolean>): Promise<boolean | number | null> {
+      const now = Date.now()
+      const kept = recent(address, now)
+      if (kept.length >= attempts) {
+        tries.set(address, kept)
+        return Math.ceil((kept[0] + windowMs - now) / 1000)
       }
+      if (waiting.length >= 8) return null
+      // Addresses with no recent tries are dropped as others come in, so the list can't grow without end.
+      for (const [other, times] of tries) if (times.every((at) => now - at >= windowMs)) tries.delete(other)
+      tries.set(address, [...kept, now])
+      if (running < 2) running++
+      else await new Promise<void>((resolve) => waiting.push(resolve))
       try {
         return await check()
       } finally {
@@ -248,19 +258,6 @@ export function createSignInLimiter({ attempts = 10, windowMs = 15 * 60 * 1000 }
         if (next) next()
         else running--
       }
-    },
-    // Counts a try and returns 0, or returns the seconds this address has to wait without counting it.
-    attempt(address: string): number {
-      const now = Date.now()
-      const kept = recent(address, now)
-      if (kept.length >= attempts) {
-        tries.set(address, kept)
-        return Math.ceil((kept[0] + windowMs - now) / 1000)
-      }
-      // Addresses with no recent tries are dropped as others come in, so the list can't grow without end.
-      for (const [other, times] of tries) if (times.every((at) => now - at >= windowMs)) tries.delete(other)
-      tries.set(address, [...kept, now])
-      return 0
     },
     succeeded(address: string): void {
       tries.delete(address)
