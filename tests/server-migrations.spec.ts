@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from '@playwright/test'
 import { startServer } from './fixtures/server'
+import { openSettings, protectServerDatabase } from '../server/src/settings'
 import { coreHost, setCoreHost } from '../src/core/host'
 import { allTracks, closeLibrary, library, openLibrary } from '../src/core/library/database'
 import { MIGRATIONS } from '../src/core/library/schema'
@@ -297,4 +298,81 @@ test('restore refuses to run without the server settings database to lock', () =
   expect(result.status).toBe(1)
   expect(result.stderr).toContain('Missing server.db')
   expect(existsSync(join(dir, 'server.db'))).toBe(false)
+})
+
+test('server sign-in and AcoustID files are owner-only on first start and upgrade', async () => {
+  test.skip(process.platform === 'win32', 'Windows uses ACLs instead of Unix file modes')
+  mkdirSync(join(dir, 'music'))
+  const file = join(dir, 'data', 'server.db')
+  for (const upgrade of [false, true]) {
+    if (upgrade) {
+      const db = new DatabaseSync(file)
+      db.exec("INSERT INTO settings VALUES ('acoustidKey', 'testUserKey')")
+      db.close()
+      chmodSync(file, 0o644)
+    }
+    const server = await startServer(dir)
+    try {
+      for (const suffix of ['', '-wal', '-shm']) expect(statSync(file + suffix).mode & 0o777).toBe(0o600)
+    } finally {
+      await server.stop()
+    }
+  }
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    expect(db.prepare("SELECT value FROM settings WHERE key = 'acoustidKey'").get()?.value).toBe('testUserKey')
+  } finally {
+    db.close()
+  }
+})
+
+test('leftover SQLite files are private and links cannot change unrelated permissions', () => {
+  test.skip(process.platform === 'win32', 'Windows uses ACLs instead of Unix file modes')
+  const file = join(dir, 'server.db')
+  const files = ['', '-wal', '-shm', '-journal'].map((suffix) => file + suffix)
+  for (const name of files) {
+    writeFileSync(name, '')
+    chmodSync(name, 0o644)
+  }
+  protectServerDatabase(file, false)
+  for (const name of files) expect(statSync(name).mode & 0o777).toBe(0o600)
+
+  const other = join(dir, 'other')
+  writeFileSync(other, '')
+  chmodSync(other, 0o644)
+  symlinkSync(other, path + '-wal')
+  expect(() => protectServerDatabase(path, true)).toThrow()
+  expect(statSync(other).mode & 0o777).toBe(0o644)
+})
+
+test('private permissions cannot leave another account owning the server database', () => {
+  test.skip(!process.geteuid, 'Requires Unix ownership')
+  const file = join(dir, 'server.db')
+  writeFileSync(file, '', { mode: 0o600 })
+  const owner = statSync(file).uid
+  const original = process.geteuid
+  try {
+    process.geteuid = () => owner + 1
+    expect(() => protectServerDatabase(file, false)).toThrow(/owner/)
+  } finally {
+    process.geteuid = original
+  }
+})
+
+test('disconnect clears the AcoustID key from the database and idle journal', () => {
+  const settings = openSettings(dir)
+  const file = join(dir, 'server.db')
+  const key = 'testDisconnectKey'
+  try {
+    settings.saveSoundKey(key)
+    expect(readFileSync(file).includes(key)).toBe(true)
+    settings.setIdentifyNewSongs(true)
+    expect(readFileSync(file + '-wal').includes(key)).toBe(true)
+    settings.saveSoundKey(null)
+    expect(settings.soundKey()).toBeNull()
+    expect(readFileSync(file + '-wal').includes(key)).toBe(false)
+  } finally {
+    settings.close()
+  }
+  expect(readFileSync(file).includes(key)).toBe(false)
 })

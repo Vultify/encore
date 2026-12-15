@@ -6,6 +6,8 @@ It's a work in progress. It has the HTTP API, the web app (which phones use too)
 
 ## Running it
 
+**Keep `/data` private.** On Linux, use a local volume that supports owner-only permissions. Encore checks the database and its SQLite files before startup and restore. If it cannot restrict access, check the volume and the configured PUID. This applies even if you never connect to AcoustID.
+
 **Use [HTTPS](#tailscale-https-and-listening-away-from-home) when connecting from another device**, even at home. The Compose example exposes plain HTTP on port 4533. Anyone who can read that traffic can see your setup token, password or session cookie.
 
 ```yaml
@@ -159,7 +161,7 @@ Each external lookup has 15 seconds to finish, including any artwork redirects. 
 
 Across all devices, Encore allows four expensive library or lookup requests at once. Separate limits allow four bulk reads (songs, playlists, saved matches or listening stats), eight remote cover previews and 128 local thumbnail requests. If a group is full, extra requests get HTTP 429 with a one-second retry hint. Playback, server status and stopping a lookup stay available.
 
-To identify songs by their sound too, click Connect to AcoustID under Music in Settings, then Open acoustid.org and approve Encore with your free AcoustID account. The connection is kept in `server.db`.
+To identify songs by their sound too, click Connect to AcoustID under Music in Settings, then Open acoustid.org and approve Encore with your free AcoustID account. The server needs the original key for automatic lookups. It stores the key unencrypted in `server.db`. Keep the data folder and backups private, outside the music share. See [Encore privacy](../PRIVACY.md) for how to revoke a key.
 
 On a phone it switches to a phone layout: tap a song to play it, and tap ⋯ for its menu. Adding the page to your home screen uses Encore's logo.
 

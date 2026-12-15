@@ -624,7 +624,7 @@ function SoundSetting() {
 }
 
 const ABOUT_LINKS = [
-  { label: 'Privacy', url: 'https://vultify.dev/encore/privacy' },
+  { label: 'Privacy', url: 'https://github.com/Vultify/encore/blob/main/PRIVACY.md' },
   { label: 'License', url: 'https://github.com/Vultify/encore/blob/main/LICENSE' },
   { label: 'Source code', url: 'https://github.com/Vultify/encore' }
 ]

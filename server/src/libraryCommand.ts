@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { createLibraryBackup, restoreLibraryBackup } from '../../src/core/library/backup'
+import { protectServerDatabase } from './settings'
 
 export function runLibraryCommand(dataDir: string, args: string[]): void {
   const [command, source, confirmation] = args
@@ -17,6 +18,7 @@ export function runLibraryCommand(dataDir: string, args: string[]): void {
   // Hold an exclusive lock until the library is restored so it cannot start midway.
   const settings = join(dataDir, 'server.db')
   if (!existsSync(settings)) throw new Error('Missing server.db. Follow the offline recovery steps in the server guide.')
+  protectServerDatabase(settings, false)
   const lock = new DatabaseSync(settings)
   try {
     try {

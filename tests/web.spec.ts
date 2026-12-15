@@ -118,6 +118,7 @@ test('a new server picks a password, then plays the library in the browser witho
   // Settings keeps what a browser can use, and adds signing out.
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
   const settings = page.getByRole('region', { name: 'Settings' })
+  await expect(settings.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', 'https://github.com/Vultify/encore/blob/main/PRIVACY.md')
   await expect(settings.getByRole('region', { name: 'Look' })).toBeVisible()
   await expect(settings.getByRole('region', { name: 'Mini player' })).toHaveCount(0)
   await expect(settings.getByRole('region', { name: 'Startup' })).toHaveCount(0)
