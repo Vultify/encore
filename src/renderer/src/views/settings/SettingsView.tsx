@@ -798,6 +798,7 @@ function ServerSignIn({ address: knownAddress, onCancel }: { address?: string; o
 // Signs this browser out of Encore Server. Other devices stay signed in.
 function SignOutRow() {
   const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
   return (
     <Row
       title="Signed in to Encore Server"
@@ -808,13 +809,23 @@ function SignOutRow() {
           disabled={busy}
           onClick={() => {
             setBusy(true)
-            void window.encore.server.disconnect()
+            setFailed(false)
+            void window.encore.server.disconnect().catch(() => {
+              setFailed(true)
+              setBusy(false)
+            })
           }}
         >
           Sign out
         </Button>
       }
-    />
+    >
+      {failed && (
+        <p className={styles.formError} role="alert">
+          Couldn't confirm sign-out. This browser may still be signed in. Check your connection and try again.
+        </p>
+      )}
+    </Row>
   )
 }
 

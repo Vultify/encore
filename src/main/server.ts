@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { coreHost } from '../core/host'
 import { createLibraryBackup } from '../core/library/backup'
 import { Channels, PASSWORD_LENGTH, type ServerConnection } from '../shared/api'
-import { saveServer, type ServerLink } from './settings'
+import { savedServer, saveServer, type ServerLink } from './settings'
 import { log } from './log'
 import { isLinux } from './platform'
 import { currentLink, currentServer, prepareLocalLibrary, switchLibrary } from './activeLibrary'
@@ -94,14 +94,15 @@ export async function signIn(typedAddress: string, password: string): Promise<Se
   return token ? { address, token } : "Couldn't sign in to Encore Server."
 }
 
-// Asks the server to forget this computer's sign-in. If it can't be reached, the sign-in simply runs out there later.
-async function signOut(link: ServerLink): Promise<void> {
-  await fetch(`${link.address}/api/sign-out`, {
+async function signOut(link: ServerLink): Promise<boolean> {
+  const response = await fetch(`${link.address}/api/sign-out`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: `${SESSION_COOKIE}=${link.token}` },
     body: '{}',
+    redirect: 'error',
     signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS)
-  }).catch(() => {})
+  }).catch(() => null)
+  return !!response?.ok && (await answerOf(response))?.signedIn === false
 }
 
 // Thrown for a message the server couldn't answer, with the reason in plain words.
@@ -328,20 +329,46 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
     }
   })
 
+  // Keep the token for retries. A server that's offline must never lock someone out of local music.
+  async function endSession(link: ServerLink, disconnecting = false): Promise<boolean> {
+    while (!link.token || !(await signOut(link))) {
+      const win = getMainWindow()
+      if (!win || win.isDestroyed()) return false
+      const buttons = disconnecting ? ['Cancel', 'Disconnect anyway'] : ['Continue']
+      if (link.token || disconnecting) buttons.unshift('Retry')
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning',
+        message: "Couldn't confirm sign-out",
+        detail: link.token
+          ? `The session on ${link.address} may still be active. Check your connection and try again.`
+          : `Encore couldn't unlock the saved sign-in. The session on ${link.address} may still be active.`,
+        buttons,
+        defaultId: 0,
+        cancelId: buttons.indexOf(disconnecting ? 'Cancel' : 'Continue')
+      })
+      if (buttons[response] !== 'Retry') return buttons[response] === 'Disconnect anyway'
+      if (!link.token) {
+        const saved = savedServer()
+        if (saved?.address === link.address) link = saved
+      }
+    }
+    return true
+  }
+
   // Signing in takes a moment, so a Disconnect pressed meanwhile is turned away rather than racing it.
   async function connect(address: string, password: string): Promise<string> {
     const signedIn = await signIn(address, password)
     if (typeof signedIn === 'string') return signedIn
     const previous = currentLink()
     if (!saveServer(signedIn)) {
-      await signOut(signedIn)
+      await endSession(signedIn)
       return isLinux
         ? "There's no keyring to lock the sign-in away safely, so Encore didn't keep it. Start a keyring like GNOME Keyring and try again."
         : "Windows couldn't lock the sign-in away safely, so Encore didn't keep it. Try again after restarting Encore."
     }
     await switchLibrary(signedIn)
     // Signing in again replaces this computer's old sign-in on the same server.
-    if (previous) await signOut(previous)
+    if (previous) await endSession(previous)
     // The window has reloaded on the new library, so there's no one left to answer.
     return ''
   }
@@ -354,9 +381,9 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
     try {
       const problem = prepareLocalLibrary()
       if (problem) return problem
+      if (!(await endSession(previous, true))) return "Couldn't confirm sign-out. Encore stayed connected."
       await switchLibrary(null)
       saveServer(null)
-      await signOut(previous)
       return null
     } finally {
       busy = false

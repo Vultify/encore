@@ -22,12 +22,13 @@ export class ServerError extends Error {
   }
 }
 
-async function send<T>(path: string, body?: unknown): Promise<T> {
+async function send<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     // Never answered from the browser's cache, since the status changes as the server scans.
+    signal,
     cache: 'no-store'
   })
   const answer = (await response.json().catch(() => null)) as (T & { error?: string }) | null
@@ -41,7 +42,8 @@ export const signIn = (password: string): Promise<unknown> => send('/api/sign-in
 
 // Signing out starts the page over, which brings back the sign-in screen.
 export async function signOut(): Promise<void> {
-  await send('/api/sign-out', {}).catch(() => {})
+  const answer = await send<{ signedIn: boolean }>('/api/sign-out', {}, AbortSignal.timeout(10_000))
+  if (answer?.signedIn !== false) throw new Error("Couldn't confirm sign-out.")
   location.reload()
 }
 

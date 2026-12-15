@@ -288,7 +288,9 @@ test('a server that is off when Encore opens is noticed, and the library loads b
 test('a stopped server behind a proxy, like tailscale serve, is noticed as not answering', async () => {
   // Passes everything on to the server, or answers 502 Bad Gateway for it, as a proxy does when the server is down.
   let serverDown = false
+  let signOutAttempts = 0
   const proxy: Server = createServer((incoming, outgoing) => {
+    if (incoming.url === '/api/sign-out') signOutAttempts++
     if (serverDown) return void outgoing.writeHead(502).end('Bad Gateway')
     const target = new URL(server.url)
     const forward = httpRequest(
@@ -309,6 +311,20 @@ test('a stopped server behind a proxy, like tailscale serve, is noticed as not a
     serverDown = true
     const page = await open()
     await expect(page.getByText(`Can't reach Encore Server at ${address}.`)).toBeVisible()
+
+    // Retry once, then cancel the offline disconnect until the proxy is back.
+    await encore!.app.evaluate(({ dialog }) => {
+      let attempts = 0
+      dialog.showMessageBox = (async () => ({ response: attempts++, checkboxChecked: false })) as typeof dialog.showMessageBox
+    })
+    const settings = await openSettings(page)
+    const disconnect = settings.getByRole('button', { name: 'Disconnect', exact: true })
+    await disconnect.click()
+    await expect(settings.getByRole('alert')).toContainText("Couldn't confirm sign-out")
+    expect(signOutAttempts).toBe(2)
+    serverDown = false
+    await switchesTo(page, null, () => disconnect.click())
+    expect(signOutAttempts).toBe(3)
   } finally {
     proxy.closeAllConnections()
     proxy.close()

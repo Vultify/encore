@@ -102,6 +102,21 @@ test('a new server picks a password, then plays the library in the browser witho
   await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
 })
 
+test('failed sign-out keeps Settings open for a retry until the server confirms', async ({ page }) => {
+  await setUp(page)
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+  const button = page.getByRole('button', { name: 'Sign out' })
+  for (const status of [502, 200]) {
+    await page.route('**/api/sign-out', (route) => route.fulfill({ status, body: 'Gateway error' }), { times: 1 })
+    await button.click()
+    await expect(page.getByRole('alert')).toContainText("Couldn't confirm sign-out")
+    await expect(button).toBeEnabled()
+  }
+  await page.screenshot({ path: 'test-results/sign-out-retry.png' })
+  await button.click()
+  await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
+})
+
 test('signing in, with a wrong password first, and the page served with the right headers', async ({ page, request }) => {
   await setUp(page)
   await page.context().clearCookies()
