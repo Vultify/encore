@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { makeWav } from './fixtures/audio'
@@ -307,4 +307,38 @@ test('Start at sign-in waits for the installed app, and a sign-in start stays in
   await page.waitForLoadState('load')
   await page.waitForTimeout(800)
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(false)
+})
+
+test('desktop backup can be cancelled at confirmation or restored with a safety copy', async () => {
+  const data = temp.keep(makeDataDir())
+  await open(data)
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const settings = await openSettings()
+  await settings.getByRole('button', { name: 'Back up library' }).click()
+  const saved = settings.getByRole('status').filter({ hasText: 'Backup saved to' })
+  await expect(saved).toBeVisible()
+  const path = await saved.locator('code').innerText()
+  await settings.getByRole('region', { name: 'Music' }).screenshot({ path: 'test-results/library-backup.png' })
+  const song = join(data, 'After.wav')
+  writeFileSync(song, makeWav(3))
+  await page.evaluate((file) => (window as unknown as { encore: EncoreApi }).encore.library.importPaths([file]), song)
+  const tracks = () => page.evaluate(() => (window as unknown as { encore: EncoreApi }).encore.library.getTracks())
+  await pickFolder(path)
+  const answer = (response: number) => app.evaluate(({ dialog }, choice) => {
+    dialog.showMessageBox = (async () => ({ response: choice, checkboxChecked: false })) as typeof dialog.showMessageBox
+    dialog.showMessageBoxSync = () => 0
+  }, response)
+  const restore = settings.getByRole('button', { name: 'Restore backup' })
+  await answer(0)
+  await restore.click()
+  await expect(restore).toBeEnabled()
+  expect(await tracks()).toHaveLength(1)
+  await answer(1)
+  await restore.click()
+  await expect(settings).toBeHidden()
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  expect(await tracks()).toEqual([])
+  expect(readdirSync(join(data, 'backups')).filter((name) => name.endsWith('.db'))).toHaveLength(2)
+  expect(errors).toEqual([])
 })

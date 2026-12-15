@@ -8,6 +8,7 @@ import { isIdList } from '../../src/core/validate'
 import { closeLibrary, openLibrary } from '../../src/core/library/database'
 import { importMusic } from '../../src/core/library/import'
 import { createFolderWatcher } from '../../src/core/library/watch'
+import { runLibraryCommand } from './libraryCommand'
 import { config } from './config'
 import { openImage } from './images'
 import { openAuth } from './auth'
@@ -18,6 +19,16 @@ import { createIdentifier } from './identify'
 import { createApp } from './app'
 
 declare const __APP_VERSION__: string
+
+if (process.argv.length > 2) {
+  try {
+    runLibraryCommand(config.dataDir, process.argv.slice(2))
+    process.exit(0)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : 'Library command failed.')
+    process.exit(1)
+  }
+}
 
 mkdirSync(config.dataDir, { recursive: true })
 

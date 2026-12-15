@@ -61,13 +61,21 @@ o.bind("CTRL + ALT + SPACE", "Encore mini player", "/home/you/Applications/Encor
 
 Hyprland also picks where windows go, so the mini player floats in the middle of the screen instead of at the bottom.
 
+## Back up and restore your library
+
+For the library on this computer, open **Settings > Music > Back up library**. Copy the saved `.db` file to a private location on another drive. The snapshot includes song paths, matches, playlists, likes and listening history. Keep separate copies of your music, artwork and settings. For an Encore Server library, use the [server recovery commands](server/README.md#back-up-and-restore-the-library) on the host.
+
+To go back, choose **Restore backup**, pick a trusted snapshot from this library and confirm. Encore stops playback, checks the file and saves your current library before replacing it. The window reloads and the previous playback queue clears. Check your playlists and likes. If you picked the wrong snapshot, restore the safety copy shown after recovery. Keep your music at the same paths. Songs in watched folders can show up again after a scan.
+
+The backups folder sits beside `library.db`, normally under `%APPDATA%\Encore` on Windows or `~/.config/encore` on Linux. Allow space for both the safety copy and a working copy of the backup. If Encore cannot open, follow the offline steps below.
+
 ## Library upgrades
 
 When an update needs to change the database schema, Encore first saves a verified copy of `library.db` in the `backups` folder beside it. A file like `library-v5-before-v7.db` contains your library, playlists, likes and listening history before the upgrade. Keep separate backups of music files, artwork and settings. Retrying the same upgrade replaces its snapshot after verification. Copies for other version pairs stay on disk.
 
 If Encore reports damage or a failed verification, preserve the original database and its journal files before attempting recovery. If the backup folder is inaccessible, check free space and write permissions in Encore's data folder, then restart. SQLite rolls back unfinished changes automatically.
 
-If you need to restore a snapshot, quit Encore completely or stop the server first. Move `library.db` and any `library.db-wal` and `library.db-shm` files together to a separate folder for safekeeping. Copy the snapshot into the data folder as `library.db`, then start a compatible version of Encore. Changes made since the snapshot will be missing from the restored library.
+For offline recovery, quit Encore completely, including the tray, or stop the server first. Move `library.db` and any `library.db-wal`, `library.db-shm` and `library.db-journal` files together to a separate folder for safekeeping. Copy the snapshot into the data folder as `library.db`, then start a compatible version of Encore. Changes made since the snapshot will be missing from the restored library.
 
 ## Privacy
 

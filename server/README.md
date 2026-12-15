@@ -34,9 +34,34 @@ Encore runs as user 1000 unless you set `PUID` and `PGID`, and makes the `encore
 
 Open `http://<server-address>:4533` in a browser. The first person to open a new server picks its password, so set it up straight away. After that the server reads the music folder, showing its progress, and the library opens.
 
+## Back up and restore the library
+
+Run these commands on the server host from the folder with your Compose file. They use the same data volume and user as the server. Browsers and connected desktop apps cannot run them.
+
+You can take a snapshot while the server is running.
+
+```sh
+docker compose run --rm encore encore-start backup
+```
+
+The command prints the snapshot's path inside the container. With the example mounts above, `/data/backups` is `./encore-data/backups` on the host. Keep a private copy on another drive. The snapshot contains song paths, playlists, likes, matches and listening history. Back up your music, covers and `server.db` separately. That last file holds sign-in details, the AcoustID connection and server settings.
+
+**Restoring replaces the whole library for every device.** Close connected apps and browser tabs. Use only a trusted snapshot from this server with the same music mount. Put it in the backups folder if needed. Stop the server, then replace `example.db` below with the actual filename.
+
+```sh
+docker compose stop encore
+docker compose run --rm encore encore-start restore /data/backups/example.db --confirm
+```
+
+On success, the command prints the path to a safety copy of the previous library. Run `docker compose start encore`, reconnect and check your playlists. To undo the restore, stop the server again and restore that safety copy. The server scans the mounted music folder on startup, so files added since the snapshot can reappear.
+
+Without Docker, use the server account and the same `ENCORE_DATA_DIR` as usual. Run `npm run server -- backup` or, with the server stopped, `npm run server -- restore /path/to/example.db --confirm`.
+
+If the current library is missing, damaged or unable to upgrade, leave the server stopped. Preserve the entire data folder first. Move `library.db` and any `library.db-wal`, `library.db-shm` and `library.db-journal` files together to a separate folder. Copy a known good standalone snapshot into the data folder as `library.db`. Check that the server user can read and write it and start a compatible server version. Keep the original files until you verify recovery.
+
 ## Library upgrades
 
-Before a schema upgrade, the server saves a verified copy of `library.db` under `ENCORE_DATA_DIR/backups` (normally `/data/backups` inside Docker). Encore creates the backup folder with owner-only access on Linux. For recovery, use the container user (the configured `PUID`) or a host administrator account. Allow space for a copy of the library and keep separate backups of your music, covers and server sign-in data. If the backup fails, check free space and the container user's write permissions, then restart the container. Stop the container before any [manual recovery](../README.md#library-upgrades).
+Before a schema upgrade, the server saves a verified copy of `library.db` under `ENCORE_DATA_DIR/backups` (normally `/data/backups` inside Docker). Encore creates the backup folder with owner-only access on Linux. For recovery, use the container user (the configured `PUID`) or a host administrator account. Allow space for a copy of the library and keep separate backups of your music, covers and server sign-in data. If the backup fails, check free space and the container user's write permissions, then restart the container. Stop the container before any [manual recovery](#back-up-and-restore-the-library).
 
 ## Tailscale: HTTPS and listening away from home
 

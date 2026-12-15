@@ -422,6 +422,8 @@ export type Platform = 'windows' | 'linux' | 'mac' | 'web'
 
 export interface EncoreApi {
   platform: Platform
+  backupLibrary: () => Promise<string | null>
+  restoreLibrary: () => Promise<string | null>
   window: WindowControls
   library: LibraryControls
   playlists: PlaylistControls
@@ -500,6 +502,8 @@ export const Channels = {
   updateListen: 'library:update-listen',
   listeningStats: 'library:listening-stats',
   setAsideLibrary: 'library:set-aside',
+  backupLibrary: 'library:backup',
+  restoreLibrary: 'library:restore',
   getPreferences: 'preferences:get',
   preferencesChanged: 'preferences:changed',
   updatePreferences: 'preferences:update',
