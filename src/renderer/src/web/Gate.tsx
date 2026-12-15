@@ -226,7 +226,7 @@ function PasswordForm({ title, description, action, setup = false, onDone }: Pas
             {error.message}
           </p>
         )}
-        <Button type="submit" variant="primary" disabled={busy || !password || (setup && !setupToken.trim())}>
+        <Button type="submit" variant="primary" disabled={busy || !password}>
           {busy ? 'One moment…' : action}
         </Button>
       </form>

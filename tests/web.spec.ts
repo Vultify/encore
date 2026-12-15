@@ -48,6 +48,7 @@ test('a new server picks a password, then plays the library in the browser witho
 
   // Mistakes are caught before anything is sent.
   const token = page.getByLabel('Setup token')
+  await page.getByLabel('New password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Set password' }).click()
   await expect(page.getByRole('alert')).toContainText('Enter the setup token')
   await token.fill('incorrect')
