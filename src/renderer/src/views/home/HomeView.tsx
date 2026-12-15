@@ -8,6 +8,7 @@ import { TrackList } from '@/components/TrackList/TrackList'
 import { ChevronDownIcon, MusicIcon, PlayIcon, ShuffleIcon, UploadIcon } from '@/components/icons'
 import { useLibraryGroups } from '@/hooks/useLibraryGroups'
 import { formatListening, playCount, songCount } from '@/lib/format'
+import { readWhenAvailable } from '@/store/serverBusy'
 import { onServer } from '@/host'
 import { chartBars, spanInfo, spanStart, SPANS, topArtists, topSongs, type ArtistStat, type SongStat, type StatsSpan } from '@/lib/stats'
 import { player } from '@/player/player'
@@ -36,9 +37,9 @@ function useStats(span: StatsSpan): { span: StatsSpan; stats: ListeningStats } |
   const [result, setResult] = useState<{ span: StatsSpan; stats: ListeningStats } | null>(null)
   useEffect(() => {
     let current = true
-    void window.encore.library.listeningStats(spanStart(span), spanInfo(span).bucket).then((stats) => {
+    void readWhenAvailable(() => window.encore.library.listeningStats(spanStart(span), spanInfo(span).bucket)).then((stats) => {
       if (current && stats) setResult({ span, stats })
-    })
+    }, () => {})
     return () => {
       current = false
     }

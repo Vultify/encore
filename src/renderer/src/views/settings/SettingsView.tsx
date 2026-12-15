@@ -5,6 +5,7 @@ import {
   hasNewVersion,
   PASSWORD_LENGTH,
   roundMixSize,
+  SERVER_BUSY,
   TOP_MIX,
   type AccentChoice,
   type MotionChoice,
@@ -23,6 +24,7 @@ import { Switch } from '@/components/Switch/Switch'
 import { CloseIcon, FolderIcon } from '@/components/icons'
 import { identify } from '@/store/identify'
 import { library } from '@/store/library'
+import { serverBusy } from '@/store/serverBusy'
 import { notify } from '@/store/notice'
 import { usePreferences } from '@/store/preferences'
 import { inBrowser, onServer } from '@/host'
@@ -533,7 +535,8 @@ function SoundSetting() {
   useEffect(() => {
     let current = true
     let checking = false
-    const check = (fallback: SoundConnection | null): void => {
+    let retry: ReturnType<typeof setTimeout>
+    const check = (): void => {
       if (checking) return
       checking = true
       const clicksBefore = clicks.current
@@ -541,17 +544,22 @@ function SoundSetting() {
         .soundConnection()
         .then(
           (next) => current && clicks.current === clicksBefore && setConnection(next),
-          () => current && fallback && setConnection(fallback)
+          (error) => {
+            if (!current || waiting || clicks.current !== clicksBefore) return
+            if (serverBusy(error)) retry = setTimeout(check, SOUND_CHECK_MS)
+            else setConnection({ state: 'off', reason: 'unreachable' })
+          }
         )
         .finally(() => (checking = false))
     }
     if (!waiting) {
-      if (connection === null) check({ state: 'off' })
+      if (connection === null) check()
       return () => {
         current = false
+        clearTimeout(retry)
       }
     }
-    const timer = setInterval(() => check(null), SOUND_CHECK_MS)
+    const timer = setInterval(check, SOUND_CHECK_MS)
     return () => {
       current = false
       clearInterval(timer)
@@ -563,8 +571,14 @@ function SoundSetting() {
   const act = async (action: () => Promise<SoundConnection>): Promise<void> => {
     clicks.current += 1
     setBusy(true)
-    setConnection(await action().catch((): SoundConnection => ({ state: 'off', reason: 'unreachable' })))
-    setBusy(false)
+    try {
+      setConnection(await action())
+    } catch (error) {
+      if (serverBusy(error)) notify(SERVER_BUSY)
+      else setConnection({ state: 'off', reason: 'unreachable' })
+    } finally {
+      setBusy(false)
+    }
   }
 
   const control =

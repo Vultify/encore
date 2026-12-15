@@ -1,10 +1,11 @@
-import { Hono, type Context } from 'hono'
+import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { streamSSE } from 'hono/streaming'
+import type { HttpBindings } from '@hono/node-server'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { serveStatic } from '@hono/node-server/serve-static'
-import { ARTWORK_SCHEME, MEDIA_SCHEME } from '../../src/shared/api'
+import { ARTWORK_SCHEME, Channels, MEDIA_SCHEME, SERVER_BUSY } from '../../src/shared/api'
 import { InvalidRequest, type Handler } from '../../src/core/handlers'
 import { serveMedia } from '../../src/core/library/media'
 import { serveArtwork, serveThumbnail } from '../../src/core/library/artwork'
@@ -22,6 +23,46 @@ const KEEP_ALIVE_MS = 25_000
 const MAX_QUEUED_EVENTS = 1000
 // The web app's page, as server/web.vite.config.ts builds it.
 const WEB_PAGE = 'web.html'
+
+// These calls can walk a library, write files, decode an image or wait on an outside service.
+// Playback, status and stopping an identify run stay available even when every slot is in use.
+const EXPENSIVE_CALLS: ReadonlySet<string> = new Set([
+  Channels.scanMusicFolders,
+  Channels.findMissing,
+  Channels.saveToFiles,
+  Channels.identifyStart,
+  Channels.identifyApply,
+  Channels.connectSound,
+  Channels.soundConnection,
+  Channels.accentColor
+])
+
+// These reads can hold a whole library in memory until the client finishes downloading it.
+const BULK_READS: ReadonlySet<string> = new Set([
+  Channels.getTracks,
+  Channels.listPlaylists,
+  Channels.identifySaved,
+  Channels.listeningStats
+])
+
+// Bound work across all devices. A disconnected browser can leave the operation running,
+// so keep counting it until the handler finishes, including when it throws.
+function concurrencyLimit(max: number): MiddlewareHandler {
+  let active = 0
+  return async (c, next) => {
+    if (active >= max) return c.json({ error: SERVER_BUSY }, 429, { 'Retry-After': '1' })
+    active++
+    try {
+      await next()
+    } finally {
+      // Hono returns before the Node adapter finishes sending a response body.
+      // A slow reader still holds an image buffer or a thumbnail file handle.
+      const outgoing = (c.env as HttpBindings).outgoing
+      if (outgoing.closed || outgoing.writableFinished) active--
+      else outgoing.once('close', () => { active-- })
+    }
+  }
+}
 
 export interface AppOptions {
   version: string
@@ -128,7 +169,7 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
     if (typeof accepted === 'number') {
       return c.json({ error: 'Too many tries. Wait a few minutes and try again.' }, 429, { 'Retry-After': String(accepted) })
     }
-    if (accepted === null) return c.json({ error: 'Server busy. Try again shortly.' }, 429, { 'Retry-After': '1' })
+    if (accepted === null) return c.json({ error: SERVER_BUSY }, 429, { 'Retry-After': '1' })
     if (started !== generation) return c.json({ error: 'Please sign in again.' }, 401)
     if (!accepted) {
       if (action === 'change') return c.json({ error: 'Wrong current password' }, 403)
@@ -201,6 +242,14 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
     return limited(c, 'change', async () => isPassword(currentPassword) && (await auth.changePassword(token, currentPassword, newPassword)))
   })
 
+  const library = concurrencyLimit(4)
+  const reads = concurrencyLimit(4)
+  app.use('/api/call/:channel', (c, next) => {
+    const channel = c.req.param('channel')
+    if (BULK_READS.has(channel)) return reads(c, next)
+    return EXPENSIVE_CALLS.has(channel) ? library(c, next) : next()
+  })
+
   // The same messages the desktop app sends over IPC, as POST /api/call/<channel> with { "args": [...] }.
   app.post('/api/call/:channel', async (c) => {
     const handle = Object.hasOwn(handlers, c.req.param('channel')) ? handlers[c.req.param('channel')] : undefined
@@ -249,6 +298,16 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
     thumb: serveThumbnail,
     preview: servePreview
   }
+  // Remote previews hold a full download in memory. Local thumbnails are generated one at
+  // a time and mostly served from disk, so allow a whole grid to request them together.
+  const previews = concurrencyLimit(8)
+  const thumbnails = concurrencyLimit(128)
+  app.use('/art/:kind/:id', (c, next) => {
+    const kind = c.req.param('kind')
+    if (kind === 'preview') return previews(c, next)
+    if (kind === 'thumb') return thumbnails(c, next)
+    return next()
+  })
   app.get('/art/:kind/:id', async (c) => {
     const kind = c.req.param('kind')
     if (!Object.hasOwn(coverKinds, kind)) return new Response(null, { status: 404 })

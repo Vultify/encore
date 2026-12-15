@@ -466,6 +466,8 @@ export const PASSWORD_LENGTH = { min: 8, max: 1024 } as const
 // sent in batches of this size.
 export const MAX_IDS_PER_REQUEST = 10_000
 
+export const SERVER_BUSY = 'Server busy. Try again shortly.'
+
 // IPC channel names shared by the main process and the preload script.
 export const Channels = {
   minimize: 'window:minimize',

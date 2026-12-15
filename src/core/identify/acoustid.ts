@@ -5,6 +5,7 @@ import { candidatesFromAcoustId, type AcoustIdAnswer } from './soundMatch'
 import { withMusicInput } from '../library/paths'
 import { coreHost } from '../host'
 import { ACOUSTID_LOOKUP_URL, APP_KEY, waitTurn } from './acoustidKeys'
+import { lookupJson } from './download'
 
 const run = promisify(execFile)
 
@@ -54,12 +55,14 @@ export async function matchBySound(path: string, songLength: number | null): Pro
   })
   // Listening is only a backup, so if AcoustID can't be reached this song just gets no sound matches.
   // The person's key goes in a header, which AcoustID prefers since addresses end up in logs.
-  const response = await coreHost()
-    .fetch(ACOUSTID_LOOKUP_URL, { method: 'POST', body, headers: { 'Acoustid-User-Key': user } })
-    .catch(() => null)
-  if (!response) return []
+  const response = await lookupJson(ACOUSTID_LOOKUP_URL, {
+    method: 'POST',
+    body,
+    headers: { 'Acoustid-User-Key': user }
+  }).catch(() => null)
+  if (!response?.body) return []
 
-  const answer = (await response.json().catch(() => ({}))) as AcoustIdAnswer & { error?: { code?: number } }
+  const answer = response.body as AcoustIdAnswer & { error?: { code?: number } }
   if (answer.status !== 'ok') {
     const code = answer.error?.code
     if (code === INVALID_USER_KEY || code === USER_KEY_REQUIRED) {

@@ -19,7 +19,7 @@ export function useAccentColor(artworkId: string | null): void {
     }
 
     let current = true
-    window.encore.library.accentColor(artworkId).then((color) => {
+    window.encore.library.accentColor(artworkId).catch(() => null).then((color) => {
       // A newer song may have started while this one's color was being worked out.
       if (!current) return
       if (color) root.style.setProperty('--accent', color)

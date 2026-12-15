@@ -12,6 +12,11 @@ import { startLookupServer } from './fixtures/lookup-server'
 
 const PASSWORD = 'correct horse battery'
 
+async function busyOnce(page: Page, channel: string): Promise<void> {
+  await page.route(`**/api/call/${channel}`, (route) =>
+    route.fulfill({ status: 429, json: { error: 'Server busy. Try again shortly.' } }), { times: 1 })
+}
+
 let dir: string
 let server: RunningServer
 
@@ -434,6 +439,9 @@ test('Scan now in Settings reads the music folder on the spot', async ({ page })
   await setUp(page)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
   const scanNow = page.getByRole('region', { name: 'Settings' }).getByRole('button', { name: 'Scan now' })
+  await busyOnce(page, Channels.scanMusicFolders)
+  await scanNow.click()
+  await expect(page.getByRole('status').filter({ hasText: 'Server busy' })).toBeVisible()
   await scanNow.click()
   await expect(page.getByRole('status').filter({ hasText: 'No new music in the music folder' })).toBeVisible()
 
@@ -486,6 +494,10 @@ test('Identify new songs automatically is kept on the server, and its matches wa
     await expect(otherLibrary.getByRole('region', { name: 'Identify songs' })).toContainText('1 match is ready to review', { timeout: 15_000 })
     await other.close()
 
+    await busyOnce(page, Channels.getTracks)
+    await busyOnce(page, Channels.listPlaylists)
+    await busyOnce(page, Channels.identifySaved)
+    await busyOnce(page, Channels.findMissing)
     // A page opened later still has it, and picking it saves the album.
     await page.reload()
     const library = page.getByRole('region', { name: 'Library' })
@@ -493,7 +505,20 @@ test('Identify new songs automatically is kept on the server, and its matches wa
     const banner = library.getByRole('region', { name: 'Identify songs' })
     await expect(banner).toContainText('1 match is ready to review')
     await banner.getByRole('button', { name: 'Review match' }).click()
-    await library.getByRole('button', { name: 'Use this match' }).click()
+    await busyOnce(page, Channels.identifyApply)
+    const apply = library.getByRole('button', { name: 'Use this match' })
+    await apply.click()
+    await expect(page.getByRole('status').filter({ hasText: "Couldn't confirm that match" })).toBeVisible()
+    await expect(apply).toBeEnabled()
+    await page.screenshot({ path: 'test-results/lookup-retry.png' })
+    await apply.click()
+
+    await busyOnce(page, Channels.saveToFiles)
+    const save = library.getByRole('button', { name: 'Save to the files too' })
+    await save.click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Save to file' }).click()
+    await expect(page.getByRole('status').filter({ hasText: "Couldn't confirm the tag save" })).toBeVisible()
+    await expect(save).toBeEnabled()
     await library.getByRole('button', { name: 'Back to Local files' }).click()
     await expect(library.getByRole('list', { name: 'Local files' }).getByRole('listitem').filter({ hasText: 'Papercut' })).toContainText('Hybrid Theory')
     await page.reload()
@@ -512,6 +537,9 @@ test('the server connects to AcoustID from Settings, and stays connected until d
     await setUp(page)
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
     const music = page.getByRole('region', { name: 'Music' })
+    await busyOnce(page, Channels.connectSound)
+    await music.getByRole('button', { name: 'Connect to AcoustID' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Server busy' })).toBeVisible()
     await music.getByRole('button', { name: 'Connect to AcoustID' }).click()
     await expect(music.getByRole('link', { name: 'Open acoustid.org' })).toHaveAttribute('href', 'https://acoustid.org/link?code=CODE-1')
     // acoustid.org's sign-in doesn't lead on to the approval page, so the note says to open it again afterward.
@@ -521,6 +549,7 @@ test('the server connects to AcoustID from Settings, and stays connected until d
     lookup.links[0].state = 'approved'
     await expect(music.getByText('Connected')).toBeVisible()
 
+    await busyOnce(page, Channels.soundConnection)
     // The server keeps it, so a reload, or any other browser, shows it connected.
     await page.reload()
     await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
@@ -626,4 +655,17 @@ test('a saved queue and stale requests skip a song removed on another device', a
   await expect(dock).toContainText(keep.title)
   await dock.getByRole('button', { name: 'Open Now Playing' }).click()
   await expect(page.getByRole('complementary', { name: 'Up next' })).toContainText('Nothing up next')
+})
+
+test('a busy library offers a reload after two retries without losing the session', async ({ page }) => {
+  const errors: Error[] = []
+  page.on('pageerror', (error) => errors.push(error))
+  await page.route(`**/api/call/${Channels.getTracks}`, (route) =>
+    route.fulfill({ status: 429, json: { error: 'Server busy. Try again shortly.' } }), { times: 3 })
+  await setUp(page)
+  await page.getByRole('status').getByRole('button', { name: 'Reload' }).click()
+  const library = page.getByRole('region', { name: 'Library' })
+  await library.getByRole('tab', { name: 'Local files' }).click()
+  await expect(library.getByRole('list', { name: 'Local files' }).getByRole('listitem')).toHaveCount(2)
+  expect(errors).toEqual([])
 })

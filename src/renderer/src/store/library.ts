@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import type { ImportResult, Playlist, Track } from '@shared/api'
+import { readWhenAvailable, serverBusy } from './serverBusy'
+import { SERVER_BUSY, type ImportResult, type Playlist, type Track } from '@shared/api'
 import { songCount } from '@/lib/format'
 import { notify, notifyScanIssue } from './notice'
 
@@ -37,7 +38,7 @@ class LibraryStore {
   getState = (): LibraryState => this.state
 
   async load(): Promise<void> {
-    const [tracks, playlists] = await Promise.all([api().library.getTracks(), api().playlists.list()])
+    const [tracks, playlists] = await Promise.all([readWhenAvailable(api().library.getTracks), readWhenAvailable(api().playlists.list)])
     this.update({ tracks, playlists, loaded: true })
     await this.checkFiles()
   }
@@ -70,12 +71,12 @@ class LibraryStore {
   async scanMusicFolders(): Promise<Track[] | null> {
     this.importing = true
     notify('Looking for new music', { persist: true })
-    const result = await api().library.scanMusicFolders().catch(() => null)
-    this.importing = false
-    if (!result) {
-      notify("Couldn't read the music folder")
+    const result = await api().library.scanMusicFolders().catch((error) => {
+      notify(serverBusy(error) ? SERVER_BUSY : "Couldn't read the music folder")
       return null
-    }
+    })
+    this.importing = false
+    if (!result) return null
     const fresh = this.applyImport(result)
     const { added, updated } = result
     if (result.issue) notifyScanIssue(result.issue)
@@ -83,13 +84,15 @@ class LibraryStore {
     else if (updated.length) notify(`Updated ${songCount(updated.length)}`)
     else notify(result.found ? 'No new music in the music folder' : 'No supported songs found in the music folder')
     // Songs taken out of the folder show up greyed out.
-    await this.checkFiles().catch(() => {})
+    await this.checkFiles()
     return fresh
   }
 
   // Looks for songs whose files have moved or been deleted, and for missing ones that came back.
   async checkFiles(): Promise<void> {
-    const missing = await api().library.findMissing()
+    // A busy server can decline the check. Keep the last known set until the next scan or focus.
+    const missing = await api().library.findMissing().catch(() => null)
+    if (!missing) return
     const changed = missing.length !== this.state.missing.size || missing.some((id) => !this.state.missing.has(id))
     if (changed) this.update({ missing: new Set(missing) })
   }
@@ -102,7 +105,7 @@ class LibraryStore {
   // Takes songs out of the library and every playlist. The files stay where they are.
   async removeTracks(trackIds: number[]): Promise<void> {
     const removed = new Set(await api().library.removeTracks(trackIds))
-    const playlists = await api().playlists.list()
+    const playlists = await readWhenAvailable(api().playlists.list)
     this.update({
       tracks: this.state.tracks.filter((track) => !removed.has(track.id)),
       playlists,
@@ -171,8 +174,13 @@ class LibraryStore {
   }
 
   // Writes identified songs' tags into their files, swaps in the songs as they now read from disk, and says how it went.
-  async saveToFiles(trackIds: number[]): Promise<void> {
-    const { saved, failed } = await api().library.saveToFiles(trackIds)
+  async saveToFiles(trackIds: number[]): Promise<boolean> {
+    const result = await api().library.saveToFiles(trackIds).catch(() => null)
+    if (!result) {
+      notify("Couldn't confirm the tag save. Check the files before trying again.")
+      return false
+    }
+    const { saved, failed } = result
     this.replaceTracks(saved)
 
     if (failed.length === 0) {
@@ -182,6 +190,7 @@ class LibraryStore {
     } else {
       notify(`Saved ${saved.length} of ${saved.length + failed.length}. Couldn't save ${failed[0].title}: ${failed[0].reason}`)
     }
+    return failed.length === 0
   }
 
   // Puts back a song's own tags after it was identified as something else.

@@ -1,3 +1,6 @@
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -339,4 +342,39 @@ test('the interface can only pick matches Encore found itself', async () => {
   expect(result.unknown).toBeNull()
   expect(result.malformed).toBeNull()
   expect([404, 'blocked']).toContain(result.preview)
+})
+
+test('a stalled desktop search times out, releases the connection and can be retried', async () => {
+  test.setTimeout(40_000)
+  let stalled = true
+  let closed = false
+  const service = createServer((_request, response) => {
+    if (!stalled) return void response.end(JSON.stringify({ results: [] }))
+    response.on('close', () => { closed = true })
+    response.write('{"results":[')
+  })
+  service.listen(0, '127.0.0.1')
+  await once(service, 'listening')
+  try {
+    await app.close()
+    await start(undefined, `http://127.0.0.1:${(service.address() as AddressInfo).port}/search`)
+    const run = () => page.evaluate(async () => {
+      const { encore } = window as unknown as { encore: EncoreApi }
+      const [track] = await encore.library.getTracks()
+      const errors: string[] = []
+      const unsubscribe = encore.identify.onProgress(({ error }) => {
+        if (error) errors.push(error)
+      })
+      await encore.identify.start([track.id])
+      unsubscribe()
+      return errors
+    })
+    expect(await run()).toEqual([expect.stringContaining("Couldn't reach Apple's music search")])
+    await expect.poll(() => closed).toBe(true)
+    stalled = false
+    expect(await run()).toEqual([])
+  } finally {
+    service.close()
+    service.closeAllConnections()
+  }
 })
