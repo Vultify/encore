@@ -25,6 +25,8 @@ export class ServerError extends Error {
 async function send<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST',
+    // A redirect can replay a POST with its password or setup token at another address.
+    redirect: body === undefined ? 'follow' : 'error',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,

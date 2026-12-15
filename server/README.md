@@ -43,7 +43,7 @@ Only someone with the setup token can choose the first password. Keep the data f
 1. Start the server and copy the token from its private setup file.
    - With **Docker Compose**, in the folder with your Compose file, run `docker compose up -d`, then `docker compose exec encore cat /data/setup-token`.
    - On **Unraid**, open the Docker tab and start the Encore container. Click its icon, choose **Console** and run `cat /data/setup-token`.
-2. Open Encore in a browser using [HTTPS](#tailscale-https-and-listening-away-from-home) or `http://localhost:4533` on the server itself. Plain HTTP over the network exposes both the token and the password.
+2. Open Encore in a browser using [HTTPS](#tailscale-https-and-listening-away-from-home) or `http://localhost:4533` on the server itself. Encore warns for all HTTP addresses, including localhost. On localhost the request stays on this machine. Over a network, plain HTTP exposes both the token and the password.
 3. Paste the token into the setup form and choose a password of at least 8 characters. Once setup succeeds, Encore removes the token file. Use just the password to sign in on other devices.
 
 If the server restarts before you finish, read the file again. Each restart replaces the unused token. If you changed `ENCORE_DATA_DIR`, look for `setup-token` in that folder instead of `/data`.

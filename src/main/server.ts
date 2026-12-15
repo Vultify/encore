@@ -57,7 +57,7 @@ async function answerOf(response: Response): Promise<{ error?: string; [key: str
 // didn't work in plain words.
 export async function signIn(typedAddress: string, password: string): Promise<ServerLink | string> {
   const address = serverAddress(typedAddress)
-  if (!address) return "That doesn't look like an address. Try something like 192.168.1.20:4533."
+  if (!address) return "That doesn't look like an address. Try something like https://music.example.com."
   if (password.length < PASSWORD_LENGTH.min || password.length > PASSWORD_LENGTH.max) return 'Wrong password'
 
   const status = await fetch(`${address}/api/status`, { signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS) }).catch(() => null)
@@ -72,6 +72,7 @@ export async function signIn(typedAddress: string, password: string): Promise<Se
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'User-Agent': 'Encore desktop' },
     body: JSON.stringify({ password }),
+    redirect: 'error',
     signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS)
   }).catch(() => null)
   if (!response) return `Couldn't reach Encore Server at ${address}.`

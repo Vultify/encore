@@ -755,7 +755,7 @@ function ServerSignIn({ address: knownAddress, onCancel }: { address?: string; o
             autoComplete="url"
             spellCheck={false}
             autoFocus
-            placeholder="192.168.1.20:4533"
+            placeholder="https://music.example.com"
             value={address}
             onChange={(event) => setAddress(event.target.value)}
           />

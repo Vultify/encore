@@ -41,6 +41,21 @@ async function setUp(page: Page): Promise<void> {
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
 }
 
+test('setup never forwards credentials through a redirect', async ({ page }) => {
+  await page.goto(server.url)
+  await page.route('**/api/setup', (route) => route.fulfill({ status: 307, headers: { Location: '/elsewhere' } }))
+  const posts: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST') posts.push(new URL(request.url()).pathname)
+  })
+  await page.getByLabel('Setup token').fill(server.setupToken)
+  await page.getByLabel('New password').fill(PASSWORD)
+  await page.getByLabel('Type it again').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Set password' }).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  expect(posts).toEqual(['/api/setup'])
+})
+
 test('a new server picks a password, then plays the library in the browser without the desktop-only parts', async ({ page }) => {
   await page.goto(server.url)
   await expect(page).toHaveTitle('Encore')

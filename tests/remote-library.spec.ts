@@ -225,6 +225,28 @@ test("connecting plays the server's library, and going back finds this computer'
   await expect((await openSettings(page)).getByRole('button', { name: 'Connect', exact: true })).toBeVisible()
 })
 
+test('desktop sign-in never forwards a password through a redirect', async () => {
+  const paths: string[] = []
+  const proxy = createServer((request, response) => {
+    paths.push(request.url!)
+    if (request.url === '/api/status') response.end(JSON.stringify({ version: '1.2.0', needsSetup: false }))
+    else if (request.url === '/api/sign-in') response.writeHead(307, { Location: '/elsewhere' }).end()
+    else response.writeHead(400).end()
+  })
+  await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done))
+  try {
+    const section = await openSettings(await open())
+    await section.getByRole('button', { name: 'Connect', exact: true }).click()
+    await section.getByLabel('Address').fill(`http://127.0.0.1:${(proxy.address() as { port: number }).port}`)
+    await section.getByLabel('Password').fill(PASSWORD)
+    await section.getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(section.getByRole('alert')).toBeVisible()
+    expect(paths).toEqual(['/api/status', '/api/sign-in'])
+  } finally {
+    proxy.close()
+  }
+})
+
 test("an address that isn't Encore Server, or a server with no password yet, says so", async () => {
   const other: Server = createServer((_request, response) => response.writeHead(404).end())
   await new Promise<void>((done) => other.listen(0, '127.0.0.1', done))
