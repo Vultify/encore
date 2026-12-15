@@ -84,7 +84,7 @@ export async function signIn(typedAddress: string, password: string): Promise<Se
 
   const response = await fetch(`${address}/api/sign-in`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'User-Agent': 'Encore desktop' },
     body: JSON.stringify({ password }),
     signal: AbortSignal.timeout(CONNECT_TIMEOUT_MS)
   }).catch(() => null)

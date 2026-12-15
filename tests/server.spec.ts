@@ -194,6 +194,99 @@ test.describe('Encore Server', () => {
     expect(statuses.filter((status) => status === 429)).toHaveLength(20)
   })
 
+  test('only signed-in devices can list sessions, remove another device or sign everyone out', async () => {
+    const owner = browser(server.url)
+    await owner.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })
+    const other = browser(server.url)
+    expect((await other.send('/api/devices')).status).toBe(401)
+    expect((await other.post('/api/revoke-device', { id: 'unknown' })).status).toBe(401)
+    expect((await other.post('/api/sign-out-all', {})).status).toBe(401)
+    expect((await other.post('/api/change-password', { currentPassword: PASSWORD, newPassword: 'another password' })).status).toBe(401)
+
+    const login = await other.send('/api/sign-in', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0.0.0 Safari/537.36' },
+      body: JSON.stringify({ password: PASSWORD })
+    })
+    expect(login.status).toBe(200)
+    const list = async () => {
+      const response = await owner.send('/api/devices')
+      expect(response.status).toBe(200)
+      return (await response.json()).devices as { id: string; current: boolean }[]
+    }
+    const devices = await list()
+    expect(devices).toHaveLength(2)
+    const current = devices.find((device) => device.current)!
+    const remote = devices.find((device) => !device.current)!
+    expect(remote).toEqual({
+      id: expect.any(String),
+      name: 'Chrome on Linux',
+      current: false,
+      createdAt: expect.any(Number),
+      lastUsedAt: expect.any(Number)
+    })
+    expect(remote.id).not.toBe(current.id)
+    expect(remote.id === other.setCookieHeader().split('=')[1]).toBe(false)
+    expect((await owner.post('/api/revoke-device', { id: current.id })).status).toBe(404)
+    const revoked = await owner.post('/api/revoke-device', { id: remote.id })
+    expect(await revoked.json()).toEqual({ revoked: true })
+    expect((await owner.post('/api/revoke-device', { id: remote.id })).status).toBe(404)
+    expect((await other.send('/api/devices')).status).toBe(401)
+    expect((await other.send('/media/track/1')).status).toBe(401)
+    expect(await list()).toMatchObject([{ id: current.id, current: true }])
+
+    expect((await other.post('/api/sign-in', { password: PASSWORD })).status).toBe(200)
+    const cookie = owner.setCookieHeader()
+    const signedOut = await owner.post('/api/sign-out-all', {})
+    expect(await signedOut.json()).toEqual({ signedIn: false })
+    expect(owner.setCookieHeader()).toBe('')
+    expect((await other.status()).signedIn).toBe(false)
+    // Clearing the browser cookie alone would leave a copied cookie usable.
+    expect((await owner.send('/api/devices', { headers: { Cookie: cookie } })).status).toBe(401)
+    expect((await owner.post('/api/sign-in', { password: PASSWORD })).status).toBe(200)
+  })
+
+  test('changing the password requires the current one and invalidates every session across restarts', async () => {
+    const owner = browser(server.url)
+    await owner.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })
+    const other = browser(server.url)
+    await other.post('/api/sign-in', { password: PASSWORD })
+    const change = (currentPassword: string, newPassword: string) => owner.post('/api/change-password', { currentPassword, newPassword })
+    const replacement = 'a different password'
+    expect((await change('wrong password', replacement)).status).toBe(403)
+    expect((await change(PASSWORD, 'short')).status).toBe(400)
+    expect((await change(PASSWORD, PASSWORD)).status).toBe(400)
+    expect((await other.status()).signedIn).toBe(true)
+
+    const cookies = [owner.setCookieHeader(), other.setCookieHeader()]
+    const changed = await change(PASSWORD, replacement)
+    expect(await changed.json()).toEqual({ signedIn: false })
+    expect(owner.setCookieHeader()).toBe('')
+    expect((await other.status()).signedIn).toBe(false)
+    await server.stop()
+    server = await startServer(dir)
+    for (const cookie of cookies) {
+      expect((await fetch(`${server.url}/api/devices`, { headers: { Cookie: cookie } })).status).toBe(401)
+    }
+    const fresh = browser(server.url)
+    expect((await fresh.post('/api/sign-in', { password: PASSWORD })).status).toBe(401)
+    expect((await fresh.post('/api/sign-in', { password: replacement })).status).toBe(200)
+  })
+
+  test('password changes count wrong guesses toward the sign-in limit', async () => {
+    const owner = browser(server.url)
+    await owner.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })
+    for (let i = 0; i < 10; i++) {
+      const attempt = await owner.post('/api/change-password', { currentPassword: `bad guess ${i}`, newPassword: 'another password' })
+      expect(attempt.status).toBe(403)
+    }
+    const locked = await owner.post('/api/change-password', { currentPassword: PASSWORD, newPassword: 'another password' })
+    expect(locked.status).toBe(429)
+    expect(Number(locked.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect((await browser(server.url).post('/api/sign-in', { password: PASSWORD })).status).toBe(429)
+    expect((await owner.status()).signedIn).toBe(true)
+  })
+
   test('scan progress and new songs reach signed-in browsers as events', async () => {
     const client = browser(server.url)
     await client.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })

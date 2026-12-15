@@ -3,7 +3,7 @@ import { renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
-import { PASSWORD_LENGTH } from '../../src/shared/api'
+import { PASSWORD_LENGTH, type ServerDevice } from '../../src/shared/api'
 
 // The server's one password and its signed-in browsers and apps, kept in server.db beside the library. Deleting
 // server.db while the server is stopped resets the password without touching the library.
@@ -18,7 +18,7 @@ export const PASSWORD_MIN = PASSWORD_LENGTH.min
 export const PASSWORD_MAX = PASSWORD_LENGTH.max
 
 // A device stays signed in until it goes this long without using the server.
-export const SESSION_IDLE_MS = 180 * 24 * 60 * 60 * 1000
+export const SESSION_IDLE_MS = 30 * 24 * 60 * 60 * 1000
 // How often a session's last use is written down, so streaming doesn't write to the database on every request.
 const TOUCH_EVERY_MS = 60 * 60 * 1000
 
@@ -28,6 +28,24 @@ export const isPassword = (value: unknown): value is string =>
 // Only a hash of each session token is stored, so reading server.db doesn't sign anyone in.
 const tokenHash = (token: string): string => createHash('sha256').update(token).digest('hex')
 
+// Keep only a recognizable label. Browser headers can be spoofed and are never used for authorization.
+function deviceName(agent = ''): string {
+  if (agent === 'Encore desktop') return agent
+  let browser = 'Browser'
+  if (/Edg[A-Za-z]*\//.test(agent)) browser = 'Edge'
+  else if (/Firefox|FxiOS/.test(agent)) browser = 'Firefox'
+  else if (/Chrome|CriOS/.test(agent)) browser = 'Chrome'
+  else if (agent.includes('Safari')) browser = 'Safari'
+
+  if (/iPhone|iPod/.test(agent)) return `${browser} on iPhone`
+  if (agent.includes('iPad')) return `${browser} on iPad`
+  if (agent.includes('Android')) return `${browser} on Android`
+  if (agent.includes('Windows')) return `${browser} on Windows`
+  if (agent.includes('Macintosh')) return `${browser} on Mac`
+  if (agent.includes('Linux')) return `${browser} on Linux`
+  return browser === 'Browser' ? 'Unknown device' : browser
+}
+
 export interface Auth {
   needsSetup: () => boolean
   publishSetupToken: () => void
@@ -35,10 +53,14 @@ export interface Auth {
   setUp: (password: string, setupToken: unknown) => Promise<boolean>
   checkPassword: (password: string) => Promise<boolean>
   // A new session token for a device that just signed in.
-  startSession: () => string
+  startSession: (agent?: string) => string
+  devices: (token: string) => ServerDevice[]
+  revokeDevice: (token: string, id: string) => boolean
+  endAll: () => void
+  changePassword: (token: string, current: string, next: string) => Promise<boolean>
   // Whether the token belongs to a signed-in device, and whether its cookie should be sent again so the browser
   // keeps it as long as the server does.
-  checkSession: (token: string | undefined) => { signedIn: boolean; renew: boolean }
+  checkSession: (token: string | undefined, touch?: boolean) => { signedIn: boolean; renew: boolean }
   endSession: (token: string) => void
   close: () => void
 }
@@ -58,14 +80,38 @@ export function openAuth(dataDir: string): Auth {
     used_at INTEGER NOT NULL
   )`)
 
+  const transaction = (work: () => void): void => {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      work()
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+  // Older sessions have no device details. Give them stable public IDs without exposing token hashes.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'device_id'").get()) {
+    transaction(() => db.exec(`
+      ALTER TABLE sessions ADD COLUMN device_id TEXT;
+      ALTER TABLE sessions ADD COLUMN name TEXT NOT NULL DEFAULT 'Unknown device';
+      UPDATE sessions SET device_id = lower(hex(randomblob(16)));
+      CREATE UNIQUE INDEX session_device ON sessions(device_id);
+    `))
+  }
+
   const stored = (): { salt: Uint8Array; hash: Uint8Array } | undefined =>
     db.prepare('SELECT salt, hash FROM password WHERE id = 1').get() as { salt: Uint8Array; hash: Uint8Array } | undefined
 
+  const checkPassword = async (password: string): Promise<boolean> => {
+    const saved = stored()
+    if (!saved) return false
+    const key = await hash(password, Buffer.from(saved.salt), KEY_LENGTH, SCRYPT)
+    return key.length === saved.hash.length && timingSafeEqual(key, saved.hash)
+  }
+
   const tokenPath = join(dataDir, 'setup-token')
   let setupToken: string | null = null
-
-  // Remembered between requests so a signed-in check doesn't write to the database each time.
-  const lastTouched = new Map<string, number>()
 
   // Sessions whose browsers went quiet for too long, and so never send their cookie again.
   const dropIdleSessions = (): void => {
@@ -105,22 +151,52 @@ export function openAuth(dataDir: string): Auth {
       return true
     },
 
-    async checkPassword(password) {
-      const saved = stored()
-      if (!saved) return false
-      const key = await hash(password, Buffer.from(saved.salt), KEY_LENGTH, SCRYPT)
-      return key.length === saved.hash.length && timingSafeEqual(key, saved.hash)
+    checkPassword,
+
+    async changePassword(token, current, next) {
+      if (!(await checkPassword(current))) return false
+      const salt = randomBytes(16)
+      const key = await hash(next, salt, KEY_LENGTH, SCRYPT)
+      // Signing out or changing the password elsewhere during either hash invalidates this request.
+      if (!this.checkSession(token, false).signedIn) return false
+      transaction(() => {
+        db.prepare('UPDATE password SET salt = ?, hash = ?, set_at = ? WHERE id = 1').run(salt, key, Date.now())
+        db.exec('DELETE FROM sessions')
+      })
+      return true
     },
 
-    startSession() {
+    startSession(agent) {
       dropIdleSessions()
       const token = randomBytes(32).toString('base64url')
       const now = Date.now()
-      db.prepare('INSERT INTO sessions (token_hash, created_at, used_at) VALUES (?, ?, ?)').run(tokenHash(token), now, now)
+      db.prepare(`INSERT INTO sessions (token_hash, created_at, used_at, device_id, name)
+        VALUES (?, ?, ?, lower(hex(randomblob(16))), ?)`).run(tokenHash(token), now, now, deviceName(agent))
       return token
     },
 
-    checkSession(token) {
+    devices(token) {
+      dropIdleSessions()
+      const rows = db.prepare(`SELECT device_id AS id, name, created_at AS createdAt, used_at AS lastUsedAt,
+        token_hash = ? AS isCurrent FROM sessions ORDER BY isCurrent DESC, used_at DESC`).all(tokenHash(token))
+      return rows.map((row) => ({
+        id: String(row.id),
+        name: String(row.name),
+        createdAt: Number(row.createdAt),
+        lastUsedAt: Number(row.lastUsedAt),
+        current: Boolean(row.isCurrent)
+      }))
+    },
+
+    revokeDevice(token, id) {
+      return db.prepare('DELETE FROM sessions WHERE device_id = ? AND token_hash <> ?').run(id, tokenHash(token)).changes === 1
+    },
+
+    endAll() {
+      db.exec('DELETE FROM sessions')
+    },
+
+    checkSession(token, touch = true) {
       const signedOut = { signedIn: false, renew: false }
       if (!token || token.length > 100) return signedOut
       const key = tokenHash(token)
@@ -129,12 +205,10 @@ export function openAuth(dataDir: string): Auth {
       if (!row) return signedOut
       if (now - row.used_at > SESSION_IDLE_MS) {
         db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(key)
-        lastTouched.delete(key)
         return signedOut
       }
-      if (now - (lastTouched.get(key) ?? row.used_at) > TOUCH_EVERY_MS) {
+      if (touch && now - row.used_at > TOUCH_EVERY_MS) {
         db.prepare('UPDATE sessions SET used_at = ? WHERE token_hash = ?').run(now, key)
-        lastTouched.set(key, now)
         return { signedIn: true, renew: true }
       }
       return { signedIn: true, renew: false }
@@ -143,7 +217,6 @@ export function openAuth(dataDir: string): Auth {
     endSession(token) {
       const key = tokenHash(token)
       db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(key)
-      lastTouched.delete(key)
     },
 
     close: () => db.close()
@@ -154,10 +227,28 @@ export function openAuth(dataDir: string): Auth {
 // again. Each try counts the moment it starts, before the slow password check, so sending many at once doesn't get
 // more guesses. Only a right password clears the count.
 export function createSignInLimiter({ attempts = 10, windowMs = 15 * 60 * 1000 } = {}) {
+  // Each scrypt uses about 16 MiB. Leave worker threads available for music files and bound the
+  // queue across addresses, even behind a proxy. A finishing check hands its slot to the next waiter.
+  let running = 0
+  const waiting: (() => void)[] = []
   const tries = new Map<string, number[]>()
   const recent = (address: string, now: number): number[] => (tries.get(address) ?? []).filter((at) => now - at < windowMs)
 
   return {
+    async run(check: () => Promise<boolean>): Promise<boolean | null> {
+      if (running < 2) running++
+      else {
+        if (waiting.length >= 8) return null
+        await new Promise<void>((resolve) => waiting.push(resolve))
+      }
+      try {
+        return await check()
+      } finally {
+        const next = waiting.shift()
+        if (next) next()
+        else running--
+      }
+    },
     // Counts a try and returns 0, or returns the seconds this address has to wait without counting it.
     attempt(address: string): number {
       const now = Date.now()
