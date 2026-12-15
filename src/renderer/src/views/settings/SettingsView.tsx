@@ -15,6 +15,7 @@ import {
   type UpdateStatus
 } from '@shared/api'
 import { shortcutFor, shortcutLabel } from '@shared/shortcut'
+import { HttpWarning } from '@/components/HttpWarning'
 import { Button, buttonClass } from '@/components/Button/Button'
 import { Panel } from '@/components/Panel/Panel'
 import { Segmented } from '@/components/Segmented/Segmented'
@@ -760,6 +761,7 @@ function ServerSignIn({ address: knownAddress, onCancel }: { address?: string; o
           />
         </label>
       )}
+      <HttpWarning className={styles.formError} address={address} />
       <label className={styles.field}>
         <span id={passwordId}>Password</span>
         <input

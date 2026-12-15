@@ -6,6 +6,8 @@ It's a work in progress. It has the HTTP API, the web app (which phones use too)
 
 ## Running it
 
+**Use [HTTPS](#tailscale-https-and-listening-away-from-home) when connecting from another device**, even at home. The Compose example exposes plain HTTP on port 4533. Anyone who can read that traffic can see your setup token, password or session cookie.
+
 ```yaml
 services:
   encore:
@@ -13,14 +15,16 @@ services:
     ports:
       - "4533:4533"
     volumes:
-      - /path/to/music:/music
+      - /path/to/music:/music:ro
       - ./encore-data:/data
     restart: unless-stopped
 ```
 
 The image isn't published yet. Until it is, build it from this repo with `docker build -t encore-server .` and use `image: encore-server` instead.
 
-Encore runs as user 1000 unless you set `PUID` and `PGID`, and makes the `encore-data` folder that user's when it starts, whoever made it. Set them to the user that owns your music, so Encore can read it: `99` and `100` on Unraid, or the numbers `id` prints for your user on a Synology or other Linux system. Mount the music folder read-only (`/path/to/music:/music:ro`) unless you want "Save to file" to write identified tags into your songs. Encore never changes who owns your music. If you drop the container's capabilities (`cap_drop: [ALL]`), run it with `user:` instead, on a data folder that user owns already.
+Encore runs as user 1000 unless you set `PUID` and `PGID`, and makes the `encore-data` folder that user's when it starts, whoever made it. Set them to the user that owns your music, so Encore can read it: `99` and `100` on Unraid, or the numbers `id` prints for your user on a Synology or other Linux system. Encore never changes who owns your music. If you drop the container's capabilities (`cap_drop: [ALL]`), run it with `user:` instead, on a data folder that user owns already.
+
+The example mounts your music read-only. Playback and library edits still work. To let **Save to file** write tags into your songs, remove `:ro` from the music mount, give the container user write access to those files and run `docker compose up -d` again. Keep `/data` writable in either case.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -94,7 +98,7 @@ Before a schema upgrade, the server saves a verified copy of `library.db` under 
 
 ## Tailscale: HTTPS and listening away from home
 
-Encore doesn't open itself to the internet. Use [Tailscale](https://tailscale.com), a free private network between your own devices, to reach it securely at home and away. Nothing gets port-forwarded, and only devices signed in to your Tailscale account can reach the server.
+Encore doesn't open itself to the internet. Use [Tailscale](https://tailscale.com), a free private network between your own devices, to reach it securely at home and away. You don't need to forward a port on your router. To prevent direct HTTP access from your home network, also change the port mapping as shown below.
 
 1. Install Tailscale on the server's machine (not inside the Encore container) and sign in. On a NAS, use its Tailscale app or package. On Arch Linux, for example:
    ```
@@ -114,7 +118,7 @@ Encore doesn't open itself to the internet. Use [Tailscale](https://tailscale.co
 
 The certificate is a real one, so the browser shows a padlock with no warnings. Certificates are listed publicly, so the machine and tailnet names in the address can be seen by anyone; pick names you don't mind being public.
 
-The plain `http://<server-address>:4533` address still works too, but on home Wi-Fi without Tailscale it sends your password unencrypted, which is why the browser calls it "Not secure". To allow only the HTTPS address, publish the port to the machine itself, so only Tailscale can reach it, and turn on `ENCORE_TRUST_PROXY`:
+Replace the Compose `ports` section with the following settings to keep plain HTTP on the server itself and let Encore trust the Tailscale proxy. Run `docker compose up -d` to apply the change.
 ```yaml
     ports:
       - "127.0.0.1:4533:4533"
@@ -123,7 +127,7 @@ The plain `http://<server-address>:4533` address still works too, but on home Wi
 ```
 Tailscale tells Encore which device each request came from, and `ENCORE_TRUST_PROXY` makes Encore use it, so wrong passwords lock out only the device that typed them. Without it, every device shares one count. Only turn it on together with the `127.0.0.1` port, or a device on home Wi-Fi could pretend to be another one.
 
-If you'd rather use your own domain name with a reverse proxy (Caddy, Traefik, Nginx), put it on HTTPS and set `ENCORE_TRUST_PROXY=true`.
+If you'd rather use your own domain name with a reverse proxy (Caddy, Traefik, Nginx), use HTTPS. Set `ENCORE_TRUST_PROXY=true` only when all connections to Encore go through that proxy.
 
 Away from home, how fast songs start depends on the home internet's upload speed. A 320 kbps MP3 needs about 0.3 Mbps and CD-quality FLAC about 1 Mbps, so even a slow upload handles a few at once.
 
@@ -157,7 +161,7 @@ Forgot the password? [Reset it on the server](#reset-a-forgotten-password).
 
 ## The desktop app
 
-The desktop app can play the server's library instead of the music on its own computer. In Settings, under Encore Server, click Connect, type the server's address (like `192.168.1.20:4533`, or your `https://` Tailscale address) and its password, and the window switches to the server's library. Disconnect switches back to the computer's own library the same way. Set the password in a browser first if the server is new.
+The desktop app can play the server's library instead of the music on its own computer. If the server is new, [set the first password](#set-the-first-password) in a browser. Then open **Settings**, find **Encore Server** and click **Connect**. Enter the full `https://` address and the server password. Leaving off `https://` makes Encore use plain HTTP.
 
 Songs and covers stream from the server, and the library, playlists, likes, listening history and identified songs are the server's, the same as in the web app. The tray, mini player, shortcut, equalizer, volume and look stay on the computer. Dropping files in and music folders are left out, since the music lives on the server; Settings has a Scan now button instead.
 

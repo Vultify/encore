@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { notifyScanIssue } from '@/store/notice'
 import { PASSWORD_LENGTH, type ScanState, type ScanIssue } from '@shared/api'
+import { HttpWarning } from '@/components/HttpWarning'
 import { Button } from '@/components/Button/Button'
 import { LogoMark } from '@/components/icons'
 import { serverStatus, ServerError, setUpPassword, signIn, type ServerStatus } from './client'
@@ -173,6 +174,7 @@ function PasswordForm({ title, description, action, setup = false, onDone }: Pas
     <Screen title={title}>
       <p className={styles.text}>{description}</p>
       <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate>
+        <HttpWarning className={styles.error} credentials={setup ? 'setup token and password' : 'password'} />
         {setup && (
           <>
             <label className={styles.label} htmlFor={tokenId}>

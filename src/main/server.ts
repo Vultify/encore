@@ -1,3 +1,4 @@
+import { serverAddress } from '../shared/serverAddress'
 import { dialog, ipcMain, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { coreHost } from '../core/host'
@@ -35,21 +36,6 @@ const PROXY_GAVE_UP = new Set([502, 503, 504])
 interface CallAnswer {
   result?: unknown
   error?: string
-}
-
-// Turns what was typed into the server's address: http:// is assumed, and only the scheme, name and port are kept,
-// since the server answers at its root. Null when it isn't an address at all.
-export function serverAddress(typed: string): string | null {
-  const text = typed.trim()
-  if (!text) return null
-  try {
-    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`)
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
-    if (url.username || url.password) return null
-    return url.origin
-  } catch {
-    return null
-  }
 }
 
 // Finds the session token in the sign-in answer's cookies.

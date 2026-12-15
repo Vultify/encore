@@ -46,6 +46,9 @@ test('a new server picks a password, then plays the library in the browser witho
   await expect(page).toHaveTitle('Encore')
   await expect(page.getByRole('heading', { name: 'Welcome to Encore Server' })).toBeVisible()
 
+  await expect(page.getByText('HTTP sends your setup token and password without encryption. Use HTTPS instead.')).toBeVisible()
+  await page.screenshot({ path: 'test-results/http-setup.png' })
+
   // Mistakes are caught before anything is sent.
   const token = page.getByLabel('Setup token')
   await page.getByLabel('New password').fill(PASSWORD)
@@ -210,6 +213,7 @@ test('signing out all devices needs confirmation and includes this browser', asy
 test('changing the server password checks the old password and signs out every device', async ({ page, request }) => {
   const settings = await serverSettings(page, request)
   await settings.getByRole('button', { name: 'Change password' }).click()
+  await expect(settings.getByText(/HTTP sends your passwords without encryption/)).toBeVisible()
   const save = settings.getByRole('button', { name: 'Save password' })
   const next = `${PASSWORD} changed`
   await settings.getByLabel('Current password').fill('wrong password')
@@ -236,6 +240,7 @@ test('signing in, with a wrong password first, and the page served with the righ
   await page.reload()
 
   await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
+  await expect(page.getByText(/HTTP sends your password without encryption/)).toBeVisible()
   await page.getByLabel('Password').fill('not the password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('alert')).toHaveText('Wrong password')
