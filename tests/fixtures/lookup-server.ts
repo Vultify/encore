@@ -1,3 +1,4 @@
+import { EventEmitter, once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -34,6 +35,7 @@ export interface LookupServer {
   artistLookups: number[]
   // Every sound lookup Encore sent to AcoustID, exactly as received, with the person's key from its header as user.
   soundLookups: Record<string, string>[]
+  nextSoundReply: () => Promise<void>
   // Connecting to AcoustID: every key handed out, its state, which tests change to approve or turn it down, and the
   // device names Encore sent.
   links: { key: string; state: string; device: string }[]
@@ -54,6 +56,7 @@ export async function startLookupServer(
   const cover = readFileSync('resources/icon.png')
   const terms: string[] = []
   const artistLookups: number[] = []
+  const replies = new EventEmitter()
   const soundLookups: Record<string, string>[] = []
   const links: { key: string; state: string; device: string }[] = []
   const readBody = (request: import('node:http').IncomingMessage): Promise<Record<string, string>> =>
@@ -90,6 +93,7 @@ export async function startLookupServer(
             : !approved(user)
               ? { status: 'error', error: { code: 6, message: 'invalid user API key' } }
               : soundAnswer
+        response.once('finish', () => replies.emit('sound'))
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(answer))
       })
     } else if (url.pathname === '/v2/user/request_link' && request.method === 'POST') {
@@ -139,6 +143,9 @@ export async function startLookupServer(
     terms,
     artistLookups,
     soundLookups,
+    nextSoundReply: async () => {
+      await once(replies, 'sound')
+    },
     links,
     close: () => new Promise((resolve) => server.close(() => resolve()))
   }

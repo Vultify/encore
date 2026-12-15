@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- In the web app, open Settings under Encore Server to change your password, see signed-in devices or sign out one or all of them. Changing the password signs everyone out.
 - New Encore servers require a single-use token from the data folder to set the first password. Existing passwords still work. See the [Docker and Unraid setup and recovery guide](server/README.md#set-the-first-password).
 - Back up and restore your local library in Settings under Music. Encore Server has matching commands for the server owner. Restore checks the backup and saves the previous library so you can undo it.
 - Desktop and Encore Server now save a verified copy of the library before upgrading its database. If the backup fails, the upgrade stops. Interrupted upgrades roll back on restart.
@@ -20,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Encore Server's guide (`server/README.md`) covers reaching the server securely with Tailscale, at home and away, on an `https://` address with a padlock from `tailscale serve`, and why the first song after a long quiet spell on a NAS can be slow to start and how to keep Encore from waking its drives.
 
 ### Changed
+- Server sign-ins now expire after 30 days without use, down from 180. The server checks at most two passwords at once to leave resources for playback.
 - Refreshing a large library and liking many songs at once take less time. Scans also spend less time checking which songs have changed.
 - Migration backups now use the same owner-only file permissions as manual backups on Linux, even in an existing shared backup folder.
 - Identify by sound now connects to your AcoustID account with a Connect to AcoustID button in Settings, instead of a key you paste in. Open acoustid.org from Settings and approve Encore there, and Encore connects by itself. If acoustid.org has you sign in first, open it again afterward. AcoustID requires this from 1 January 2027, so a pasted key is dropped and sound matching stays off until you connect. Encore Server connects the same way from the web app's Settings, replacing `ENCORE_ACOUSTID_KEY`.

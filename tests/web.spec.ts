@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { Channels, type Track } from '../src/shared/api'
 import { makeMp3 } from './fixtures/audio'
 import { makePng } from './fixtures/png'
@@ -129,8 +129,105 @@ test('failed sign-out offers a retry even after leaving Settings', async ({ page
   const retry = warning.getByRole('button', { name: 'Retry' })
   await retry.click()
   await expect(warning).toHaveAttribute('data-visible', 'true')
+  await page.route('**/api/sign-out', (route) => route.fulfill({ status: 401 }), { times: 1 })
+  await retry.click()
+  await expect(warning).toHaveAttribute('data-visible', 'true')
   await retry.click()
   await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
+})
+
+// The request fixture keeps its own cookies, like a second device.
+async function serverSettings(page: Page, other: APIRequestContext) {
+  await setUp(page)
+  expect((await other.post(`${server.url}/api/sign-in`, { data: { password: PASSWORD } })).ok()).toBe(true)
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+  return page.getByRole('region', { name: 'Encore Server' })
+}
+
+test('Manage devices retries a failed load and signs out just the other device', async ({ page, request }) => {
+  const settings = await serverSettings(page, request)
+  await page.route('**/api/devices', (route) => route.fulfill({ status: 502 }), { times: 1 })
+  await settings.getByRole('button', { name: 'Manage devices' }).click()
+  await expect(settings.getByRole('alert')).toBeVisible()
+  await settings.getByRole('button', { name: 'Retry' }).click()
+  const devices = settings.getByRole('list', { name: 'Signed-in devices' })
+  const rows = devices.getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.filter({ hasText: 'This device' })).toHaveCount(1)
+  await devices.screenshot({ path: 'test-results/web-devices.png' })
+  await rows.filter({ hasText: 'Last active' }).getByRole('button', { name: 'Sign out', exact: true }).click()
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('This device')
+  expect((await request.get(`${server.url}/api/devices`)).status()).toBe(401)
+  expect((await page.request.get(`${server.url}/api/devices`)).ok()).toBe(true)
+})
+
+test('retrying after a lost sign-out reply clears the warning and the stale device', async ({ page, request }) => {
+  const settings = await serverSettings(page, request)
+  await settings.getByRole('button', { name: 'Manage devices' }).click()
+  const rows = settings.getByRole('list', { name: 'Signed-in devices' }).getByRole('listitem')
+  const signOut = rows.getByRole('button', { name: 'Sign out' })
+  await page.route('**/api/revoke-device', async (route) => {
+    expect((await route.fetch()).ok()).toBe(true)
+    await route.fulfill({ status: 502 })
+  }, { times: 1 })
+  await signOut.click()
+  const warning = page.getByRole('status').filter({ hasText: "Couldn't confirm sign-out" })
+  await expect(warning).toHaveAttribute('data-visible', 'true')
+  expect((await request.get(`${server.url}/api/devices`)).status()).toBe(401)
+  await signOut.click()
+  await expect(rows).toHaveCount(1)
+  await expect(warning).not.toHaveAttribute('data-visible', 'true')
+})
+
+test('a failed device sign-out warns even after leaving Settings', async ({ page, request }) => {
+  const settings = await serverSettings(page, request)
+  await settings.getByRole('button', { name: 'Manage devices' }).click()
+  await page.route('**/api/revoke-device', async (route) => {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click()
+    await route.fulfill({ status: 502 })
+  }, { times: 1 })
+  await settings.getByRole('list', { name: 'Signed-in devices' }).getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('status').filter({ hasText: "Couldn't confirm sign-out" })).toHaveAttribute('data-visible', 'true')
+  expect((await request.get(`${server.url}/api/devices`)).ok()).toBe(true)
+})
+
+test('signing out all devices needs confirmation and includes this browser', async ({ page, request }) => {
+  const settings = await serverSettings(page, request)
+  await settings.getByRole('button', { name: 'Manage devices' }).click()
+  const all = settings.getByRole('button', { name: 'Sign out all devices' })
+  const confirm = page.getByRole('alertdialog')
+  await all.click()
+  await confirm.getByRole('button', { name: 'Cancel' }).click()
+  await expect(confirm).toBeHidden()
+  expect((await request.get(`${server.url}/api/devices`)).ok()).toBe(true)
+  await all.click()
+  await confirm.getByRole('button', { name: 'Sign out all devices' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
+  expect((await request.get(`${server.url}/api/devices`)).status()).toBe(401)
+})
+
+test('changing the server password checks the old password and signs out every device', async ({ page, request }) => {
+  const settings = await serverSettings(page, request)
+  await settings.getByRole('button', { name: 'Change password' }).click()
+  const save = settings.getByRole('button', { name: 'Save password' })
+  const next = `${PASSWORD} changed`
+  await settings.getByLabel('Current password').fill('wrong password')
+  await settings.getByLabel('New password').fill(next)
+  await settings.getByLabel('Type it again').fill(PASSWORD)
+  await save.click()
+  await expect(settings.getByRole('alert')).toContainText("passwords don't match")
+  await settings.getByLabel('Type it again').fill(next)
+  await save.click()
+  await expect(settings.getByRole('alert')).toContainText(/wrong|incorrect/i)
+  expect((await request.get(`${server.url}/api/devices`)).ok()).toBe(true)
+  await settings.getByLabel('Current password').fill(PASSWORD)
+  await save.click()
+  await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
+  expect((await request.get(`${server.url}/api/devices`)).status()).toBe(401)
+  await page.getByLabel('Password').fill(next)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
 })
 
 test('signing in, with a wrong password first, and the page served with the right headers', async ({ page, request }) => {
@@ -197,6 +294,19 @@ test('dropping a file on the page is turned away instead of leaving Encore', asy
   expect(prevented).toBe(true)
   expect(page.url()).toBe(before)
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+})
+
+test('a proxy error opening the event stream does not stop library updates', async ({ page }) => {
+  await page.route('**/api/events', (route) => route.fulfill({ status: 502 }), { times: 1 })
+  const connected = page.waitForResponse((response) => response.url().endsWith('/api/events') && response.ok(), { timeout: 10_000 })
+  await setUp(page)
+  await connected
+  const library = page.getByRole('region', { name: 'Library' })
+  await library.getByRole('tab', { name: 'Local files' }).click()
+  const songs = library.getByRole('list', { name: 'Local files' }).getByRole('listitem')
+  await expect(songs).toHaveCount(2)
+  writeFileSync(join(dir, 'music', 'new.mp3'), makeMp3(4, { title: 'New song' }))
+  await expect(songs).toHaveCount(3, { timeout: 10_000 })
 })
 
 test('songs the server found while restarting show up once the page reconnects', async ({ page }) => {

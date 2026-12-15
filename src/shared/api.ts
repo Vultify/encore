@@ -401,6 +401,13 @@ export type ServerConnection =
   | { state: 'signedOut'; address: string }
 
 export interface ServerControls {
+  // Only the web app manages the server's password and devices.
+  security?: {
+    devices: () => Promise<ServerDevice[]>
+    revokeDevice: (id: string) => Promise<void>
+    changePassword: (currentPassword: string, newPassword: string) => Promise<void>
+    signOutAll: () => Promise<void>
+  }
   // The Encore Server whose library Encore shows, or null for this computer's own library. Switching reloads the
   // window, so it's known straight away.
   address: string | null
@@ -443,6 +450,14 @@ export interface MiniEncoreApi {
 }
 
 export const PLAYLIST_NAME_MAX = 100
+
+export interface ServerDevice {
+  id: string
+  name: string
+  current: boolean
+  createdAt: number
+  lastUsedAt: number
+}
 
 // How long Encore Server's password can be, checked by the server and by the web app's setup screen.
 export const PASSWORD_LENGTH = { min: 8, max: 1024 } as const

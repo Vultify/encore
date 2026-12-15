@@ -141,17 +141,24 @@ test('a song found by name never needs to be listened to', async () => {
   expect(lookup.soundLookups).toHaveLength(0)
 })
 
+// Fingerprinting runs in a separate process. Check the notification once the lookup service
+// has answered, so a slow process launch doesn't consume the time allowed for the UI to react.
+async function identifyWithRejectedKey(): Promise<void> {
+  await Promise.all([lookup.nextSoundReply(), identify('track01')])
+  expect(lookup.soundLookups).toHaveLength(1)
+}
+
 test('a key AcoustID turns down stops the run with a message saying how to fix it', async () => {
   await start({ 'track01.wav': makeTune(20) }, 'bad-key')
-  await identify('track01')
+  await identifyWithRejectedKey()
   const message = page.getByRole('status').filter({ hasText: 'Encore is no longer connected to AcoustID' })
   await expect(message).toBeVisible()
   await expect(message).toContainText('Connect it again under Music in Settings.')
-  await app.close()
+})
 
-  // Encore's own key being turned down asks for an update instead.
-  await start({}, 'test-key', undefined, 'bad-app')
-  await identify('track01')
+test("AcoustID rejecting Encore's own key asks for an update", async () => {
+  await start({ 'track01.wav': makeTune(20) }, 'test-key', undefined, 'bad-app')
+  await identifyWithRejectedKey()
   await expect(page.getByRole('status').filter({ hasText: "AcoustID isn't accepting this version of Encore" })).toBeVisible()
 })
 

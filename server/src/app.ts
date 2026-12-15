@@ -113,18 +113,36 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
     })
   })
 
+  // A password check that was queued or in progress before a global sign-out must not create a session.
+  let generation = 0
+  const signedOut = (c: Context): Response => {
+    deleteCookie(c, SESSION_COOKIE, { path: '/' })
+    return c.json({ signedIn: false })
+  }
+
   // Every password try counts toward the limit, before the slow check starts, and only a right one clears it.
-  const limited = async (c: Context, check: () => Promise<boolean>, setup = false): Promise<Response> => {
+  const limited = async (c: Context, action: 'setup' | 'sign-in' | 'change', check: () => Promise<boolean>): Promise<Response> => {
     const address = clientAddress(c, trustProxy)
-    const wait = limiter.attempt(address)
-    if (wait > 0) return c.json({ error: 'Too many tries. Wait a few minutes and try again.' }, 429, { 'Retry-After': String(wait) })
-    if (!(await check())) {
+    const started = generation
+    const accepted = await limiter.run(address, check)
+    if (typeof accepted === 'number') {
+      return c.json({ error: 'Too many tries. Wait a few minutes and try again.' }, 429, { 'Retry-After': String(accepted) })
+    }
+    if (accepted === null) return c.json({ error: 'Server busy. Try again shortly.' }, 429, { 'Retry-After': '1' })
+    if (started !== generation) return c.json({ error: 'Please sign in again.' }, 401)
+    if (!accepted) {
+      if (action === 'change') return c.json({ error: 'Wrong current password' }, 403)
+      const setup = action === 'setup'
       // Another device can finish setup while this request is hashing the password.
       if (setup && !auth.needsSetup()) return c.json({ error: 'A password is already set' }, 409)
       return c.json({ error: setup ? 'Wrong setup token' : 'Wrong password' }, 401)
     }
     limiter.succeeded(address)
-    sessionCookie(c, auth.startSession())
+    if (action === 'change') {
+      generation++
+      return signedOut(c)
+    }
+    sessionCookie(c, auth.startSession(c.req.header('user-agent')))
     return c.json({ signedIn: true })
   }
 
@@ -132,26 +150,56 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
     if (!auth.needsSetup()) return c.json({ error: 'A password is already set' }, 409)
     const { password, setupToken } = await jsonBody(c)
     if (!isPassword(password)) throw new InvalidRequest(`The password needs ${PASSWORD_MIN} to ${PASSWORD_MAX} characters`)
-    return limited(c, () => auth.setUp(password, setupToken), true)
+    return limited(c, 'setup', () => auth.setUp(password, setupToken))
   })
   app.post('/api/sign-in', async (c) => {
     const { password } = await jsonBody(c)
-    return limited(c, async () => isPassword(password) && (await auth.checkPassword(password)))
+    return limited(c, 'sign-in', async () => isPassword(password) && (await auth.checkPassword(password)))
   })
   app.post('/api/sign-out', (c) => {
     const token = getCookie(c, SESSION_COOKIE)
     if (token) auth.endSession(token)
-    deleteCookie(c, SESSION_COOKIE, { path: '/' })
-    return c.json({ signedIn: false })
+    return signedOut(c)
   })
 
   // Everything below needs a signed-in device.
   for (const path of ['/api/*', '/media/*', '/art/*']) {
     app.use(path, async (c, next) => {
-      if (!signedIn(c)) return c.json({ error: 'Not signed in' }, 401)
+      const token = getCookie(c, SESSION_COOKIE)
+      const session = auth.checkSession(token)
+      if (!session.signedIn) return c.json({ error: 'Not signed in' }, 401)
       await next()
+      // Media and artwork handlers return their own Response. Renew on the final response,
+      // without overwriting a cookie cleared by a password change or sign-out.
+      if (session.renew && token && !c.res.headers.has('Set-Cookie')) sessionCookie(c, token)
     })
   }
+
+  app.get('/api/devices', (c) => {
+    c.header('Cache-Control', 'no-store')
+    return c.json({ devices: auth.devices(getCookie(c, SESSION_COOKIE)!) })
+  })
+  app.post('/api/revoke-device', async (c) => {
+    const { id } = await jsonBody(c)
+    if (typeof id !== 'string' || !/^[a-f0-9]{32}$/.test(id)) throw new InvalidRequest('Invalid device ID')
+    if (!signedIn(c)) return c.json({ error: 'Not signed in' }, 401)
+    if (!auth.revokeDevice(getCookie(c, SESSION_COOKIE)!, id)) return c.json({ error: 'Device not found' }, 404)
+    return c.json({ revoked: true })
+  })
+  app.post('/api/sign-out-all', async (c) => {
+    await jsonBody(c)
+    if (!signedIn(c)) return c.json({ error: 'Not signed in' }, 401)
+    auth.endAll()
+    generation++
+    return signedOut(c)
+  })
+  app.post('/api/change-password', async (c) => {
+    const { currentPassword, newPassword } = await jsonBody(c)
+    if (!isPassword(newPassword)) throw new InvalidRequest(`The password needs ${PASSWORD_MIN} to ${PASSWORD_MAX} characters`)
+    if (currentPassword === newPassword) throw new InvalidRequest('Choose a different password.')
+    const token = getCookie(c, SESSION_COOKIE)!
+    return limited(c, 'change', async () => isPassword(currentPassword) && (await auth.changePassword(token, currentPassword, newPassword)))
+  })
 
   // The same messages the desktop app sends over IPC, as POST /api/call/<channel> with { "args": [...] }.
   app.post('/api/call/:channel', async (c) => {
@@ -166,7 +214,7 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
   app.get('/api/events', (c) => {
     const token = getCookie(c, SESSION_COOKIE)
     // The stream outlives the request that opened it, so the session is checked again before anything is sent.
-    const stillSignedIn = (): boolean => auth.checkSession(token).signedIn
+    const stillSignedIn = (): boolean => auth.checkSession(token, false).signedIn
     return streamSSE(c, async (stream) => {
       const queue: { event: string; data: string }[] = []
       let wake: (() => void) | null = null
