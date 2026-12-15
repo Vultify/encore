@@ -86,6 +86,11 @@ function migrate(database: DatabaseSync): void {
     backupBeforeMigration(database, coreHost().dataDir, version, MIGRATIONS.length)
   }
 
+  applyMigrations(database, version)
+}
+
+// Restore upgrades a private copy and has no need for a second migration backup.
+export function applyMigrations(database: DatabaseSync, version: number): void {
   // A skipped release can mean several pending steps. Commit them together so a
   // failed or interrupted upgrade always leaves the previous version usable.
   // Dropping the old tracks table during the rebuild would cascade into its

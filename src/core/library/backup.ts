@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { applyMigrations } from './database'
+import { publishBackup } from './migrationBackup'
 import { MIGRATIONS } from './schema'
 
 function version(db: DatabaseSync): number {
@@ -33,32 +35,15 @@ function verify(db: DatabaseSync, currentOnly: boolean): number {
   return from
 }
 
-function backupFolder(dataDir: string): string {
-  const folder = join(dataDir, 'backups')
-  mkdirSync(folder, { recursive: true, mode: 0o700 })
-  return folder
-}
-
 export function createLibraryBackup(dataDir: string): string {
-  const folder = backupFolder(dataDir)
   const stamp = new Date().toISOString().replace(/:/g, '-')
-  const destination = join(folder, `library-${stamp}-${randomUUID()}.db`)
-  const temporary = destination + '.tmp'
+  const destination = join(dataDir, 'backups', `library-${stamp}-${randomUUID()}.db`)
   const db = new DatabaseSync(join(dataDir, 'library.db'), { readOnly: true })
   try {
-    db.prepare('VACUUM INTO ?').run(temporary)
-    chmodSync(temporary, 0o600)
-    const copy = new DatabaseSync(temporary, { readOnly: true })
-    try {
-      verify(copy, true)
-    } finally {
-      copy.close()
-    }
-    renameSync(temporary, destination)
+    publishBackup(db, destination, (copy) => verify(copy, true))
     return destination
   } finally {
     db.close()
-    rmSync(temporary, { force: true })
   }
 }
 
@@ -73,7 +58,9 @@ export function restoreLibraryBackup(dataDir: string, selected: string): string 
       ['-wal', '-journal'].some((suffix) => existsSync(source + suffix))) {
     throw new Error('Choose a standalone library backup.')
   }
-  const folder = mkdtempSync(join(backupFolder(dataDir), 'restore-'))
+  const backups = join(dataDir, 'backups')
+  mkdirSync(backups, { recursive: true, mode: 0o700 })
+  const folder = mkdtempSync(join(backups, 'restore-'))
   const staged = join(folder, 'snapshot.db')
   try {
     copyFileSync(source, staged)
@@ -81,10 +68,10 @@ export function restoreLibraryBackup(dataDir: string, selected: string): string 
     const copy = new DatabaseSync(staged)
     try {
       const from = verify(copy, false)
-      copy.exec('PRAGMA foreign_keys = OFF')
-      for (const sql of MIGRATIONS.slice(from)) copy.exec(sql)
-      copy.exec(`PRAGMA user_version = ${MIGRATIONS.length}`)
-      if (from !== MIGRATIONS.length) verify(copy, true)
+      if (from !== MIGRATIONS.length) {
+        applyMigrations(copy, from)
+        verify(copy, true)
+      }
     } finally {
       copy.close()
     }

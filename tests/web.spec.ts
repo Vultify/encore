@@ -88,6 +88,7 @@ test('a new server picks a password, then plays the library in the browser witho
   await expect(settings.getByRole('region', { name: 'Mini player' })).toHaveCount(0)
   await expect(settings.getByRole('region', { name: 'Startup' })).toHaveCount(0)
   await expect(settings.getByText('Music folders')).toHaveCount(0)
+  await expect(settings.getByText('Library backups')).toHaveCount(0)
   await expect(settings.getByText('Check for updates automatically')).toHaveCount(0)
   await page.screenshot({ path: 'test-results/web-settings.png' })
 

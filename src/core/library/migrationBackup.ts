@@ -1,37 +1,48 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, renameSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { closeSync, mkdirSync, openSync, renameSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 export class MigrationBackupError extends Error {}
 
 // SQLite includes committed changes still in the write-ahead log. A plain copy
 // of library.db can miss them. Only publish a complete, readable snapshot.
-export function backupBeforeMigration(database: DatabaseSync, dataDir: string, from: number, to: number): void {
-  const folder = join(dataDir, 'backups')
-  const destination = join(folder, `library-v${from}-before-v${to}.db`)
+export function publishBackup(database: DatabaseSync, destination: string, verify: (copy: DatabaseSync) => void): void {
+  const folder = dirname(destination)
+  mkdirSync(folder, { recursive: true, mode: 0o700 })
   const temporary = join(folder, `${randomUUID()}.tmp`)
+  // VACUUM INTO accepts an empty file. Reserve it privately, even in an existing shared folder.
+  closeSync(openSync(temporary, 'wx', 0o600))
   try {
-    mkdirSync(folder, { recursive: true, mode: 0o700 })
     database.prepare('VACUUM INTO ?').run(temporary)
     const copy = new DatabaseSync(temporary, { readOnly: true })
     try {
-      const version = copy.prepare('PRAGMA user_version').get()?.user_version
-      const check = copy.prepare('PRAGMA quick_check').get()?.quick_check
-      if (version !== from || check !== 'ok') {
-        throw new MigrationBackupError('The library backup failed verification. The upgrade stopped. Keep the original library and check its integrity before retrying.')
-      }
+      verify(copy)
     } finally {
       copy.close()
     }
-    // A retry replaces the previous snapshot for this upgrade only after verification.
     renameSync(temporary, destination)
   } catch (cause) {
     try {
       rmSync(temporary, { force: true })
     } catch {
-      // The backup folder itself may be inaccessible. Keep the original error.
+      // Keep the original error if the folder became inaccessible.
     }
+    throw cause
+  }
+}
+
+export function backupBeforeMigration(database: DatabaseSync, dataDir: string, from: number, to: number): void {
+  const destination = join(dataDir, 'backups', `library-v${from}-before-v${to}.db`)
+  try {
+    publishBackup(database, destination, (copy) => {
+      const version = copy.prepare('PRAGMA user_version').get()?.user_version
+      const check = copy.prepare('PRAGMA quick_check').get()?.quick_check
+      if (version !== from || check !== 'ok') {
+        throw new MigrationBackupError('The library backup failed verification. The upgrade stopped. Keep the original library and check its integrity before retrying.')
+      }
+    })
+  } catch (cause) {
     // Keep backup errors separate from the desktop's damaged-library recovery.
     if (cause instanceof MigrationBackupError) throw cause
     // SQLite may first encounter a damaged data page while copying the library.
