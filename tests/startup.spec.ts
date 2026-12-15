@@ -39,6 +39,8 @@ test('a damaged library file is set aside and Encore opens with a new one', asyn
   const notice = encore.page.getByRole('status').filter({ hasText: 'Your library file was damaged' })
   await expect(notice).toBeVisible()
   await expect(notice).toContainText('library.damaged-')
+  // The notice can render before Electron shows the first frame.
+  await expect.poll(() => encore.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(true)
   await encore.page.screenshot({ path: 'test-results/library-set-aside.png' })
 
   // The old file is kept, the new library has the folder's song, and the old saved spot is gone.
