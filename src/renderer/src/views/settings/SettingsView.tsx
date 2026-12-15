@@ -804,7 +804,6 @@ function SignOutRow() {
     void window.encore.server.disconnect().catch(() => {
       setBusy(false)
       notify("Couldn't confirm sign-out. This browser may still be signed in.", {
-        persist: true,
         action: { label: 'Retry', run: signOut }
       })
     })

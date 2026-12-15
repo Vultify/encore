@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request as httpRequest, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -289,8 +289,13 @@ test('a stopped server behind a proxy, like tailscale serve, is noticed as not a
   // Passes everything on to the server, or answers 502 Bad Gateway for it, as a proxy does when the server is down.
   let serverDown = false
   const requests: string[] = []
+  let failSignOut: (() => void) | undefined
   const proxy: Server = createServer((incoming, outgoing) => {
     if (incoming.url === '/api/sign-out' || incoming.url?.endsWith('%3Aupdate-listen')) requests.push(incoming.url)
+    if (incoming.url === '/api/sign-out' && !failSignOut) {
+      failSignOut = () => outgoing.writeHead(502).end()
+      return
+    }
     if (serverDown) return void outgoing.writeHead(502).end('Bad Gateway')
     const target = new URL(server.url)
     const forward = httpRequest(
@@ -322,6 +327,12 @@ test('a stopped server behind a proxy, like tailscale serve, is noticed as not a
       window.addEventListener('beforeunload', () => (window as Marked).encore!.library.updateListen(1, 2, false))
     })
     await switchesTo(page, null, () => settings.getByRole('button', { name: 'Disconnect' }).click())
+    await expect.poll(() => Boolean(failSignOut)).toBe(true)
+    expect(await page.evaluate(() => (window as Marked).encore!.backupLibrary())).not.toBeNull()
+    const win = await encore!.app.browserWindow(page)
+    await win.evaluate((window) => window.hide())
+    failSignOut!()
+    await expect.poll(() => win.evaluate((window) => window.isVisible())).toBe(true)
     await expect.poll(() => requests).toEqual(['/api/call/library%3Aupdate-listen', '/api/sign-out', '/api/sign-out'])
   } finally {
     proxy.closeAllConnections()
@@ -360,6 +371,29 @@ test('a server that signed this computer out asks for the password again, and ke
 
   // The same server's songs keep their numbers, so the song that was playing is still there to pick up.
   await expect(page.getByRole('region', { name: 'Player' })).toContainText('Faint')
+  await openLocalFiles(page)
+  await expect(songs(page).filter({ hasText: 'Numb' })).toBeVisible()
+})
+
+test('signing in again warns about an older session when its saved token cannot be unlocked', async () => {
+  await connect(await open(), server.url)
+  await closeEncore()
+  const file = join(dataDir, 'settings.json')
+  const settings = JSON.parse(readFileSync(file, 'utf8'))
+  settings.server.token = ''
+  writeFileSync(file, JSON.stringify(settings))
+  const page = await open()
+  await encore!.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = (async (_win, options) => {
+      Object.assign(globalThis, { warning: options.message })
+      return { response: 0, checkboxChecked: false }
+    }) as typeof dialog.showMessageBox
+  })
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  const section = page.getByRole('region', { name: 'Encore Server' })
+  await section.getByLabel('Password').fill(PASSWORD)
+  await switchesTo(page, server.url, () => section.getByRole('button', { name: 'Sign in' }).click())
+  await expect.poll(() => encore!.app.evaluate(() => Reflect.get(globalThis, 'warning'))).toContain('older sign-in')
   await openLocalFiles(page)
   await expect(songs(page).filter({ hasText: 'Numb' })).toBeVisible()
 })

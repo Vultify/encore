@@ -27,8 +27,8 @@ async function send<T>(path: string, body?: unknown, signal?: AbortSignal): Prom
     method: body === undefined ? 'GET' : 'POST',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
-    // Never answered from the browser's cache, since the status changes as the server scans.
     signal,
+    // Never answered from the browser's cache, since the status changes as the server scans.
     cache: 'no-store'
   })
   const answer = (await response.json().catch(() => null)) as (T & { error?: string }) | null

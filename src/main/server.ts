@@ -6,6 +6,7 @@ import { Channels, PASSWORD_LENGTH, type ServerConnection } from '../shared/api'
 import { saveServer, type ServerLink } from './settings'
 import { log } from './log'
 import { isLinux } from './platform'
+import { revealWindow } from './window'
 import { currentLink, currentServer, prepareLocalLibrary, switchLibrary } from './activeLibrary'
 
 // The desktop app showing an Encore Server's library instead of this computer's. The window sends the same messages
@@ -329,14 +330,23 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
     }
   })
 
-  // Keep the old token in memory for retries, even after the window has switched libraries.
-  async function endSession(link: ServerLink): Promise<void> {
-    while (!link.token || !(await signOut(link))) {
+  // Start revocation immediately. Only the warnings queue up, so a slow server never blocks library work.
+  let warnings = Promise.resolve()
+  function endSession(link: ServerLink): void {
+    const ended = link.token ? signOut(link) : Promise.resolve(false)
+    warnings = warnings.then(async () => {
+      if (!(await ended)) await warnAboutSession(link)
+    }).catch(() => log.warn("Couldn't show the sign-out warning."))
+  }
+
+  async function warnAboutSession(link: ServerLink): Promise<void> {
+    do {
       const win = getMainWindow()
       if (!win || win.isDestroyed()) return
+      if (!win.isVisible() || win.isMinimized()) revealWindow(win)
       const { response } = await dialog.showMessageBox(win, {
         type: 'warning',
-        message: "Couldn't confirm sign-out",
+        message: link.token ? "Couldn't confirm sign-out" : 'An older sign-in may still be active',
         detail: link.token
           ? `The session on ${link.address} may still be active. Check your connection and retry, or continue without signing out.`
           : `Encore couldn't unlock the saved sign-in. The session on ${link.address} may still be active.`,
@@ -345,7 +355,7 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
         cancelId: link.token ? 1 : 0
       })
       if (!link.token || response !== 0) return
-    }
+    } while (!(await signOut(link)))
   }
 
   // Signing in takes a moment, so a Disconnect pressed meanwhile is turned away rather than racing it.
@@ -354,14 +364,14 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
     if (typeof signedIn === 'string') return signedIn
     const previous = currentLink()
     if (!saveServer(signedIn)) {
-      await endSession(signedIn)
+      endSession(signedIn)
       return isLinux
         ? "There's no keyring to lock the sign-in away safely, so Encore didn't keep it. Start a keyring like GNOME Keyring and try again."
         : "Windows couldn't lock the sign-in away safely, so Encore didn't keep it. Try again after restarting Encore."
     }
     await switchLibrary(signedIn)
     // Signing in again replaces this computer's old sign-in on the same server.
-    if (previous) await endSession(previous)
+    if (previous) endSession(previous)
     // The window has reloaded on the new library, so there's no one left to answer.
     return ''
   }
@@ -377,7 +387,7 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
       // Unloading the player sends its final listening updates using the current session.
       await switchLibrary(null)
       saveServer(null)
-      await endSession(previous)
+      endSession(previous)
       return null
     } finally {
       busy = false
