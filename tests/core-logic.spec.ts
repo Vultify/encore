@@ -46,6 +46,22 @@ test.describe('the core in plain Node', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  test('refreshing keeps an ID, but reimporting after removal and restart gets a new one', async () => {
+    const path = join(dir, 'music', 'song.mp3')
+    writeFileSync(path, makeMp3(3, { title: 'Song' }))
+    await importMusic([path])
+    const [{ id }] = allTracks()
+    writeFileSync(path, makeMp3(4, { title: 'Updated' }))
+    await importMusic([path])
+    expect(allTracks()).toMatchObject([{ id, title: 'Updated' }])
+
+    expect(removeTracks([id])).toEqual([id])
+    closeLibrary()
+    openLibrary()
+    await importMusic([path])
+    expect(allTracks()[0].id).toBeGreaterThan(id)
+  })
+
   test('scans a folder, keeps a playlist and streams a song with seeking', async () => {
     writeFileSync(join(dir, 'music', 'numb.mp3'), makeMp3(3, { title: 'Numb', artist: 'Linkin Park', album: 'Meteora' }))
 

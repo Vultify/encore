@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Near the end of each song, Encore reads the start of the next one, so music on a NAS whose drives have gone to sleep moves on to the next song without a 5 to 10 second pause.
 
 ### Fixed
+- Removing a song no longer lets a newly added song take its ID. Saved queues and requests from other devices skip the removed song. Encore also uses indexes to find playlist entries and listening history during removal.
 - A failed reread keeps the song's existing tags and cover for the next scan. Songs removed during a scan stay out of the library, and an empty song file no longer causes a streaming error.
 - Saving tags uses a separate temporary copy for each save and checks whether the original changed before replacing it. If the file was written but the library could not refresh, Encore keeps the match and explains what happened.
 - Encore Server starts when its data folder was made by Docker or belongs to another user, as on Unraid, instead of stopping because it can't save its library. It makes the folder its own when it starts, and `PUID` and `PGID` choose the user it runs as (`99` and `100` on Unraid).

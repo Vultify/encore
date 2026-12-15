@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { Channels, type Track } from '../src/shared/api'
 import { makeMp3 } from './fixtures/audio'
 import { makePng } from './fixtures/png'
 import { startServer, type RunningServer } from './fixtures/server'
@@ -372,4 +373,37 @@ test.describe('on a phone', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await page.screenshot({ path: 'test-results/web-phone-now-playing.png' })
   })
+})
+
+test('a saved queue and stale requests skip a song removed on another device', async ({ page, request }) => {
+  await setUp(page)
+  const call = async (channel: string, ...args: unknown[]) => {
+    const response = await request.post(`${server.url}/api/call/${channel}`, { data: { args } })
+    expect(response.status()).toBe(200)
+    return (await response.json()).result
+  }
+  expect((await request.post(`${server.url}/api/sign-in`, { data: { password: PASSWORD } })).status()).toBe(200)
+  const [keep, gone] = (await call(Channels.getTracks) as Track[]).sort((a, b) => a.id - b.id)
+  await page.getByRole('tab', { name: 'Local files' }).click()
+  const songs = page.getByRole('list', { name: 'Local files' }).getByRole('listitem')
+  await songs.filter({ hasText: keep.title }).dblclick()
+  const dock = page.getByRole('region', { name: 'Player' })
+  await dock.getByRole('button', { name: 'Pause' }).click()
+  await songs.filter({ hasText: gone.title }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Add to queue', exact: true }).click()
+  await page.goto(`${server.url}/api/status`)
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('encore.player')!).session.queuedIds)).toEqual([gone.id])
+
+  expect(await call(Channels.removeTracks, [gone.id])).toEqual([gone.id])
+  writeFileSync(join(dir, 'music', 'new.mp3'), makeMp3(4, { title: 'New song' }))
+  await call(Channels.scanMusicFolders)
+  expect((await page.request.get(`${server.url}/media/track/${gone.id}`)).status()).toBe(404)
+  const stale = await page.request.post(`${server.url}/api/call/${Channels.setLiked}`, { data: { args: [[gone.id], true] } })
+  expect(await stale.json()).toMatchObject({ result: [] })
+  expect(await call(Channels.getTracks)).toContainEqual(expect.objectContaining({ title: 'New song', likedAt: null }))
+
+  await page.goto(server.url)
+  await expect(dock).toContainText(keep.title)
+  await dock.getByRole('button', { name: 'Open Now Playing' }).click()
+  await expect(page.getByRole('complementary', { name: 'Up next' })).toContainText('Nothing up next')
 })

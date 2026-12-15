@@ -88,10 +88,20 @@ function migrate(database: DatabaseSync): void {
 
   // A skipped release can mean several pending steps. Commit them together so a
   // failed or interrupted upgrade always leaves the previous version usable.
-  transaction(() => {
-    for (let next = version; next < MIGRATIONS.length; next++) database.exec(MIGRATIONS[next])
-    database.exec(`PRAGMA user_version = ${MIGRATIONS.length}`)
-  }, database)
+  // Dropping the old tracks table during the rebuild would cascade into its
+  // children. SQLite only allows changing foreign_keys outside a transaction.
+  database.exec('PRAGMA foreign_keys = OFF')
+  try {
+    transaction(() => {
+      for (let next = version; next < MIGRATIONS.length; next++) database.exec(MIGRATIONS[next])
+      if (database.prepare('PRAGMA foreign_key_check').get()) {
+        throw new Error('Library upgrade failed because a linked record is missing.')
+      }
+      database.exec(`PRAGMA user_version = ${MIGRATIONS.length}`)
+    }, database)
+  } finally {
+    database.exec('PRAGMA foreign_keys = ON')
+  }
 }
 
 const libraryPath = (): string => join(coreHost().dataDir, 'library.db')

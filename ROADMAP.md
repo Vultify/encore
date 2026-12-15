@@ -115,7 +115,7 @@ Use the same protections for local drives and network shares.
 - [x] Keep a known song's tags, cover and last good file details when reading fails. Keep filename guesses for new, readable songs with missing tags.
 - [x] Test that an empty or missing folder preserves songs, playlists, likes, listening history and identified matches through a restart and reconnection.
 - [x] Prevent an in-progress scan from adding a removed song back.
-- [ ] Stop reusing track IDs after removal. Test stale queues and requests from another device against a newly added song.
+- [x] Stop reusing track IDs after removal. Test stale queues and requests from another device against a newly added song.
 - [x] Handle zero-byte streams without throwing.
 - [x] Test empty and corrupt replacements and recovery on the next successful scan.
 - [ ] Exercise downloads that change during a read and a share that drops between directory listing and file checks.
@@ -134,7 +134,7 @@ Use the same protections for local drives and network shares.
 
 - [x] Read only file size and modification time when checking for changed tracks.
 - [x] Back up existing libraries before migrations and test interrupted upgrades and recovery.
-- [ ] Index `plays.track_id` and `playlist_entries.track_id` in a new migration. Verify existing libraries keep their data.
+- [x] Index `plays.track_id` and `playlist_entries.track_id` in a new migration. Verify existing libraries keep their data.
 - [ ] Offer manual backup and restore. Document recovery for desktop and server.
 
 ## Phase 8B — Server security

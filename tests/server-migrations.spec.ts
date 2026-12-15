@@ -176,3 +176,42 @@ test('an older app refuses a future schema without changing its version', () => 
   expect(untouched.prepare('PRAGMA user_version').get()?.user_version).toBe(9999)
   untouched.close()
 })
+
+test('upgrading v7 preserves linked records and uses both track indexes for removals', () => {
+  const previous = olderLibrary()
+  for (const sql of MIGRATIONS.slice(5, 7)) previous.exec(sql)
+  previous.exec(`PRAGMA user_version = 7;
+    INSERT INTO track_matches (track_id, source, source_id, title, matched_at) VALUES (42, 'test', 'abc', 'Matched', 2);
+    INSERT INTO saved_matches VALUES (42, '[]', 3);
+    INSERT INTO removed_tracks VALUES ('local', 'gone.mp3', 4);`)
+  previous.close()
+
+  openLibrary()
+  const db = library()
+  expect(allTracks()).toMatchObject([{ id: 42, title: 'Matched', likedAt: 123 }])
+  expect(db.prepare('SELECT * FROM saved_matches').get()).toMatchObject({ track_id: 42, candidates: '[]', found_at: 3 })
+  expect(allPlaylists()[0].entries).toMatchObject([{ trackId: 42 }])
+  expect(listeningStats(0, 'day').totalSeconds).toBe(30)
+  expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+  const plan = db.prepare('EXPLAIN QUERY PLAN DELETE FROM tracks WHERE id = 42').all().map((row) => row.detail)
+  for (const index of ['plays_by_track', 'playlist_entries_by_track']) {
+    expect(plan).toContainEqual(expect.stringContaining(index))
+  }
+
+  // ID 43 could have belonged to gone.mp3 before the upgrade.
+  const added = db.prepare("INSERT INTO tracks (location, location_key, format, title, added_at) VALUES ('new', 'new', 'mp3', 'New', 5)").run()
+  expect(added.lastInsertRowid).toBeGreaterThan(43)
+  db.exec('DELETE FROM tracks WHERE id = 42')
+  for (const table of ['playlist_entries', 'plays', 'track_matches', 'saved_matches']) {
+    expect(db.prepare(`SELECT * FROM ${table}`).all()).toEqual([])
+  }
+})
+
+test('a broken reference rolls back the tracks rebuild and leaves the backup intact', () => {
+  const previous = olderLibrary()
+  previous.exec('PRAGMA foreign_keys = OFF; INSERT INTO playlist_entries VALUES (2, 1, 99, 1, 1)')
+  previous.close()
+  expect(openLibrary).toThrow(/linked record is missing/)
+  checkOriginal(path)
+  checkOriginal(snapshot)
+})

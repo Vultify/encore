@@ -73,5 +73,38 @@ export const MIGRATIONS: readonly string[] = [
     track_id INTEGER PRIMARY KEY REFERENCES tracks (id) ON DELETE CASCADE,
     candidates TEXT NOT NULL,
     found_at INTEGER NOT NULL
-  )`
+  )`,
+  // Preserve IDs and let SQLite remember the highest one even after the library is emptied.
+  `CREATE TABLE new_tracks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL DEFAULT 'local',
+    location TEXT NOT NULL,
+    location_key TEXT NOT NULL,
+    format TEXT NOT NULL,
+    title TEXT NOT NULL,
+    artist TEXT,
+    album TEXT,
+    album_artist TEXT,
+    track_number INTEGER,
+    disc_number INTEGER,
+    year INTEGER,
+    duration REAL,
+    artwork_id TEXT,
+    file_size INTEGER,
+    file_modified INTEGER,
+    added_at INTEGER NOT NULL,
+    liked_at INTEGER,
+    UNIQUE (source, location_key)
+  );
+  INSERT INTO new_tracks SELECT * FROM tracks;
+  DROP TABLE tracks;
+  ALTER TABLE new_tracks RENAME TO tracks;
+
+  -- Older versions recorded removed paths but not their IDs. Leave the old 32-bit
+  -- range behind in those libraries so stale queues cannot pick up the next song.
+  UPDATE sqlite_sequence SET seq = max(seq, 4294967295)
+    WHERE name = 'tracks' AND EXISTS (SELECT 1 FROM removed_tracks);
+
+  CREATE INDEX plays_by_track ON plays (track_id);
+  CREATE INDEX playlist_entries_by_track ON playlist_entries (track_id);`
 ]
