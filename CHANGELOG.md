@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- New Encore servers require a single-use token from the data folder to set the first password. Existing passwords still work. See the [Docker and Unraid setup and recovery guide](server/README.md#set-the-first-password).
 - Back up and restore your local library in Settings under Music. Encore Server has matching commands for the server owner. Restore checks the backup and saves the previous library so you can undo it.
 - Desktop and Encore Server now save a verified copy of the library before upgrading its database. If the backup fails, the upgrade stops. Interrupted upgrades roll back on restart.
 - Encore Server, the first piece of self-hosting Encore on a NAS or homelab: a Docker image for Intel/AMD and ARM with a password, music streaming with seeking, and a scan of your music folder on first run. It's API only for now; the web app comes next. See `server/README.md`.
