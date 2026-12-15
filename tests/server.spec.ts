@@ -103,6 +103,13 @@ test.describe('Encore Server', () => {
     expect(track).toMatchObject({ title: 'Numb', artist: 'Linkin Park', album: 'Meteora' })
     expect(track.artworkId).toBeTruthy()
 
+    for (const path of [`/media/track/${track.id}`, `/art/local/${track.artworkId}`, `/art/thumb/${track.artworkId}`]) {
+      const head = await client.send(path, { method: 'HEAD' })
+      expect(head.status).toBe(200)
+      expect(Number(head.headers.get('Content-Length'))).toBeGreaterThan(0)
+      expect(head.body).toBeNull()
+    }
+
     const ranged = await client.send(`/media/track/${track.id}`, { headers: { Range: 'bytes=0-99' } })
     expect(ranged.status).toBe(206)
     expect(ranged.headers.get('Content-Type')).toBe('audio/mpeg')

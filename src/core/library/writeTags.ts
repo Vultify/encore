@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { constants, createReadStream } from 'node:fs'
 import { copyFile, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseFile } from 'music-metadata'
 import { File, Picture, PictureType, TagTypes } from 'node-taglib-sharp'
 import { coreHost, serverMusicDir } from '../host'
-import { checkLibraryPath, musicStat } from './paths'
+import { checkLibraryPath, musicStat, openLibraryFile, withMusicInput } from './paths'
 import type { AudioFormat, Track } from '../../shared/api'
 
 // The main tag each format carries. Writing makes sure it exists, then updates every tag in the file through it.
@@ -25,6 +25,12 @@ const writing = new Set<string>()
 
 const sameText = (a: string | undefined, b: string | null): boolean => (a ?? '').trim() === (b ?? '').trim()
 
+async function digest(stream: AsyncIterable<Buffer>): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of stream) hash.update(chunk)
+  return hash.digest('hex')
+}
+
 // Verify the edited copy before replacing the original. The final rename stays on the same filesystem.
 export async function writeTags(track: Track, coverPath: string | null): Promise<void> {
   if (!Object.hasOwn(MAIN_TAG, track.format)) throw new WriteError('Unsupported audio format.')
@@ -41,7 +47,7 @@ export async function writeTags(track: Track, coverPath: string | null): Promise
   try {
     const before = await musicStat(track.path)
     if (!before.isFile()) throw new WriteError('Expected a song file.')
-    await copyFile(track.path, copy, constants.COPYFILE_EXCL)
+    await withMusicInput(track.path, (input) => copyFile(input, copy, constants.COPYFILE_EXCL))
     copied = true
     const original = await parseFile(copy, { duration: true, skipCovers: true })
     if (coverPath) await checkLibraryPath(coverPath, 'artwork')
@@ -76,16 +82,30 @@ export async function writeTags(track: Track, coverPath: string | null): Promise
       throw new WriteError("The new tags didn't read back correctly, so the file wasn't changed.")
     }
 
+    let verified
     if (copy !== replacement) {
       await checkLibraryPath(track.path)
       await copyFile(copy, replacement, constants.COPYFILE_EXCL)
       staged = true
+      const opened = await openLibraryFile(replacement, 'music')
+      verified = opened.info
+      try {
+        const expected = await digest(createReadStream(copy))
+        if ((await digest(opened.file.createReadStream())) !== expected) throw new WriteError('The copy changed while saving.')
+      } finally {
+        await opened.file.close()
+      }
     }
     const current = await musicStat(track.path)
     if (before.ino !== current.ino || before.size !== current.size || before.mtimeMs !== current.mtimeMs) {
       throw new WriteError('The file changed while saving. Try again after it finishes changing.')
     }
-    await checkLibraryPath(replacement)
+    if (verified) {
+      const final = await musicStat(replacement)
+      if (verified.dev !== final.dev || verified.ino !== final.ino || verified.ctimeMs !== final.ctimeMs) {
+        throw new WriteError('The copy changed while saving.')
+      }
+    }
     await rename(replacement, track.path)
     staged = false
     if (copy === replacement) copied = false

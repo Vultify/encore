@@ -40,16 +40,18 @@ export function artworkPath(id: string): string {
 export async function serveArtwork(request: Request): Promise<Response> {
   const id = new URL(request.url).pathname.slice(1)
   if (!ARTWORK_ID.test(id)) return new Response(null, { status: 404 })
-  return serveFile(artworkPath(id), { 'Access-Control-Allow-Origin': '*' })
+  return serveFile(request, artworkPath(id), { 'Access-Control-Allow-Origin': '*' })
 }
 
 // Streams an image file from disk, or a 404 when it isn't there. The file is opened once and both its size and its
 // bytes come from that open file, so a cover replaced or removed meanwhile can't send a size that doesn't match.
-async function serveFile(path: string, headers: Record<string, string> = {}): Promise<Response> {
+async function serveFile(request: Request, path: string, headers: Record<string, string> = {}): Promise<Response> {
   const opened = await openLibraryFile(path, 'artwork').catch(() => null)
   if (!opened) return new Response(null, { status: 404, headers })
   const { file, size } = opened
-  const body = Readable.toWeb(file.createReadStream()) as ReadableStream
+  const head = request.method === 'HEAD'
+  if (head) await file.close()
+  const body = head ? null : Readable.toWeb(file.createReadStream()) as ReadableStream
   const type = CONTENT_TYPES[extname(path).slice(1).toLowerCase()] ?? 'application/octet-stream'
   return new Response(body, { headers: { ...headers, 'Content-Type': type, 'Content-Length': String(size) } })
 }
@@ -107,7 +109,7 @@ export async function serveThumbnail(request: Request): Promise<Response> {
   const id = new URL(request.url).pathname.slice(1)
   if (!ARTWORK_ID.test(id)) return new Response(null, { status: 404 })
   if (!thumbnails.has(id)) thumbnails.set(id, getThumbnail(id))
-  return serveFile(await thumbnails.get(id)!)
+  return serveFile(request, await thumbnails.get(id)!)
 }
 
 // Saves a cover image named by its content hash and returns that name as the artwork id.
@@ -117,15 +119,22 @@ export async function saveArtwork(data: Uint8Array, mimeType: string): Promise<s
 
   const id = `${createHash('sha1').update(data).digest('hex')}.${EXTENSIONS[type]}`
   const path = artworkPath(id)
-  if (!saved.has(id)) {
+  if (saved.has(id)) {
     try {
-      await mkdir(artworkDir(), { recursive: true })
-      await checkLibraryPath(artworkDir(), 'artwork')
-      await writeFile(path, data, { flag: 'wx' })
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return null
+      await checkLibraryPath(path, 'artwork')
+      return id
+    } catch {
+      saved.delete(id)
     }
-    saved.add(id)
   }
-  return checkLibraryPath(path, 'artwork').then(() => id, () => null)
+  try {
+    await mkdir(artworkDir(), { recursive: true })
+    await checkLibraryPath(artworkDir(), 'artwork')
+    await writeFile(path, data, { flag: 'wx' })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return null
+  }
+  if (!(await checkLibraryPath(path, 'artwork').then(() => true, () => false))) return null
+  saved.add(id)
+  return id
 }

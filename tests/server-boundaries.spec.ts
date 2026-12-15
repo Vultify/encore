@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -28,6 +29,14 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   await server.stop()
   rmSync(dir, { recursive: true, force: true })
+})
+
+test('a server scan can seek to tags at the end of a song', async () => {
+  const footer = Buffer.alloc(128)
+  footer.write('TAGEnd title', 'latin1')
+  writeFileSync(join(music, 'untitled.mp3'), Buffer.concat([makeMp3(100, {}), footer]))
+  await client.call(Channels.scanMusicFolders)
+  expect(await client.call(Channels.getTracks)).toMatchObject([{ title: 'End title' }])
 })
 
 test('an indexed album replaced by a link cannot be streamed or changed', async () => {
@@ -108,6 +117,20 @@ test('the watcher and a full scan ignore linked music and folder covers', async 
   expect(Buffer.from(await (await client.send(`/art/local/${next.artworkId}`)).arrayBuffer())).toEqual(fallback)
 })
 
+test('a configured data folder alias still serves its own covers', async () => {
+  await server.stop()
+  const alias = join(dir, 'alias')
+  symlinkSync(join(dir, 'data'), alias, 'junction')
+  const cover = makePng(16, 16, [40, 220, 40])
+  writeFileSync(join(music, 'song.mp3'), makeMp3(2, { title: 'Song', cover }))
+  server = await startServer(dir, undefined, { ENCORE_DATA_DIR: alias })
+  client = browser(server.url)
+  expect((await client.post('/api/sign-in', { password: 'correct horse battery' })).status).toBe(200)
+  await waitForScan(client)
+  const [track] = await client.call<Track[]>(Channels.getTracks)
+  expect(Buffer.from(await (await client.send(`/art/local/${track.artworkId}`)).arrayBuffer())).toEqual(cover)
+})
+
 test('a linked artwork cache cannot serve images or supply accent colors', async () => {
   const id = `${'a'.repeat(40)}.png`
   const outside = join(dir, 'other')
@@ -125,4 +148,35 @@ test('a linked artwork cache cannot serve images or supply accent colors', async
   await client.call(Channels.scanMusicFolders)
   expect(await client.call(Channels.getTracks)).toMatchObject([{ title: 'Song', artworkId: null }])
   expect(readdirSync(outside).sort()).toEqual([id, 'thumbs'])
+})
+
+test('a linked ancestor cannot redirect the configured music directory', async () => {
+  await server.stop()
+  writeFileSync(join(music, 'song.mp3'), makeMp3(2, { title: 'Hidden' }))
+  const alias = join(dir, 'parent')
+  const actual = join(dir, 'actual')
+  mkdirSync(actual)
+  renameSync(music, join(actual, 'music'))
+  symlinkSync(actual, alias, 'junction')
+  server = await startServer(dir, undefined, { ENCORE_MUSIC_DIR: join(alias, 'music') })
+  client = browser(server.url)
+  expect((await client.post('/api/sign-in', { password: 'correct horse battery' })).status).toBe(200)
+  await waitForScan(client)
+  expect(await client.call(Channels.scanMusicFolders)).toMatchObject({ found: 0, issue: 'unavailable' })
+  expect(await client.call(Channels.getTracks)).toEqual([])
+})
+
+test('a rejected artwork entry can be saved when the link is removed', async () => {
+  const cover = makePng(16, 16, [55, 80, 200])
+  const id = `${createHash('sha1').update(cover).digest('hex')}.png`
+  const cache = join(dir, 'data', 'artwork')
+  mkdirSync(cache)
+  symlinkSync(music, join(cache, id), 'junction')
+  writeFileSync(join(music, 'one.mp3'), makeMp3(2, { title: 'One', cover }))
+  await client.call(Channels.scanMusicFolders)
+  expect(await client.call(Channels.getTracks)).toMatchObject([{ artworkId: null }])
+  renameSync(join(cache, id), join(dir, 'old-link'))
+  writeFileSync(join(music, 'two.mp3'), makeMp3(2, { title: 'Two', cover }))
+  await client.call(Channels.scanMusicFolders)
+  expect(readFileSync(join(cache, id))).toEqual(cover)
 })

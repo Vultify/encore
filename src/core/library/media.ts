@@ -45,7 +45,9 @@ export async function serveMedia(request: Request): Promise<Response> {
   }
 
   const { start, end } = range ?? { start: 0, end: size - 1 }
-  const body = Readable.toWeb(opened.file.createReadStream({ start, end })) as ReadableStream
+  const head = request.method === 'HEAD'
+  if (head) await opened.file.close()
+  const body = head ? null : Readable.toWeb(opened.file.createReadStream({ start, end })) as ReadableStream
   return new Response(body, {
     status: range ? 206 : 200,
     headers: {

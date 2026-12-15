@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { LookupError, remember, type FoundCandidate } from './candidates'
 import { candidatesFromAcoustId, type AcoustIdAnswer } from './soundMatch'
-import { musicStat } from '../library/paths'
+import { withMusicInput } from '../library/paths'
 import { coreHost } from '../host'
 import { ACOUSTID_LOOKUP_URL, APP_KEY, waitTurn } from './acoustidKeys'
 
@@ -21,11 +21,12 @@ const USER_KEY_REQUIRED = 21
 // Listens to the song with Chromaprint and returns its fingerprint. Nothing leaves the computer here.
 async function fingerprint(path: string): Promise<{ duration: number; fingerprint: string } | null> {
   try {
-    if (!(await musicStat(path)).isFile()) return null
-    const { stdout } = await run(coreHost().fpcalcPath, ['-json', '-length', String(LISTEN_SECONDS), path], {
-      timeout: FINGERPRINT_TIMEOUT_MS,
-      windowsHide: true
-    })
+    const { stdout } = await withMusicInput(path, (input) =>
+      run(coreHost().fpcalcPath, ['-json', '-length', String(LISTEN_SECONDS), input], {
+        timeout: FINGERPRINT_TIMEOUT_MS,
+        windowsHide: true
+      })
+    )
     const print = JSON.parse(stdout) as { duration?: number; fingerprint?: string }
     return print.fingerprint && print.duration ? { duration: print.duration, fingerprint: print.fingerprint } : null
   } catch {

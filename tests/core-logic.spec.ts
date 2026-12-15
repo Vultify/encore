@@ -9,6 +9,7 @@ import { coreHost, setCoreHost } from '../src/core/host'
 import { allTracks, closeLibrary, library, openLibrary, removeTracks, saveMatch, setLiked, storedStamps } from '../src/core/library/database'
 import { importMusic, saveToFiles } from '../src/core/library/import'
 import { createPlaylist, allPlaylists } from '../src/core/library/playlists'
+import { withMusicInput } from '../src/core/library/paths'
 import { writeTags } from '../src/core/library/writeTags'
 import { serveMedia } from '../src/core/library/media'
 import { serveArtwork } from '../src/core/library/artwork'
@@ -126,6 +127,39 @@ test.describe('the core in plain Node', () => {
     expect(visible).toEqual(['song.mp3'])
     expect(readdirSync(dataDir)).toEqual(before)
     expect(readdirSync(musicDir)).toEqual(['song.mp3'])
+  })
+
+  test('a changed staging file cannot replace a song on a writable share', async () => {
+    const musicDir = join(dir, 'music')
+    setCoreHost({ ...coreHost(), musicDir })
+    const path = join(musicDir, 'song.mp3')
+    const original = makeMp3(3, { title: 'Original' })
+    writeFileSync(path, original)
+    const [track] = (await importMusic([musicDir])).added
+    const copy = fs.copyFile
+    const copying = mock.method(fs, 'copyFile', async (...args: Parameters<typeof copy>) => {
+      await copy(...args)
+      if (String(args[1]).startsWith(musicDir)) writeFileSync(args[1], 'Changed on the share')
+    })
+    try {
+      await expect(writeTags({ ...track, title: 'Matched' }, null)).rejects.toThrow('The copy changed')
+      expect(readFileSync(path)).toEqual(original)
+      expect(readdirSync(musicDir)).toEqual(['song.mp3'])
+    } finally {
+      copying.mock.restore()
+    }
+  })
+
+  test('a filename reader keeps the checked song when its path is replaced', async () => {
+    const musicDir = join(dir, 'music')
+    setCoreHost({ ...coreHost(), musicDir })
+    const path = join(musicDir, 'song.mp3')
+    writeFileSync(path, 'original')
+    await withMusicInput(path, async (input) => {
+      renameSync(path, join(dir, 'moved.mp3'))
+      writeFileSync(path, 'replacement')
+      expect(readFileSync(input, 'utf8')).toBe('original')
+    })
   })
 
   test('a desktop song replaced by a named pipe fails without waiting for a writer', async () => {

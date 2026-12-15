@@ -1,8 +1,8 @@
-import { realpathSync, watch, type FSWatcher } from 'node:fs'
+import { lstatSync, realpathSync, watch, type FSWatcher } from 'node:fs'
 import { extname, join, resolve } from 'node:path'
 import { AUDIO_FORMATS, type AudioFormat } from '../../shared/api'
 import { serverMusicDir } from '../host'
-import { locationKey, musicStat } from './paths'
+import { musicStat, pathComponents } from './paths'
 import { isSavingCopy, isSystemFolder } from './scan'
 
 // A song being downloaded or copied fires many changes in a row, so files are only read once things go quiet.
@@ -80,9 +80,11 @@ export function createFolderWatcher(onSongs: (paths: string[]) => void): FolderW
   const start = (folder: string): void => {
     try {
       const root = serverMusicDir()
-      if (root !== undefined && (folder !== root || locationKey(realpathSync.native(folder)) !== locationKey(resolve(root)))) {
-        retryLater(folder)
-        return
+      if (root !== undefined) {
+        const linked = process.platform === 'win32'
+          ? [...pathComponents(root)].some((part) => lstatSync(part).isSymbolicLink())
+          : realpathSync.native(root) !== resolve(root)
+        if (folder !== root || linked) return retryLater(folder)
       }
       const watcher = watch(folder, { recursive: true }, (_event, name) => {
         // A song deleted on a watched drive lands in its Recycle Bin, which isn't music to add.
