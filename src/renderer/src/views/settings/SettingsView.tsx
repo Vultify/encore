@@ -26,6 +26,7 @@ import { notify } from '@/store/notice'
 import { usePreferences } from '@/store/preferences'
 import { inBrowser, onServer } from '@/host'
 import { useUpdateStatus } from '@/store/updates'
+import { DeviceList, PasswordChange } from './ServerSecurity'
 import views from '../views.module.css'
 import styles from './settings.module.css'
 
@@ -81,11 +82,9 @@ export function SettingsView() {
           <SoundSetting />
           {!onServer && <BackupSetting />}
         </Section>
-        {!inBrowser && (
-          <Section title="Encore Server">
-            <ServerSetting />
-          </Section>
-        )}
+        <Section title="Encore Server">
+          {inBrowser ? <WebServerSettings /> : <ServerSetting />}
+        </Section>
         {!inBrowser && (
           <Section title="Startup">
             <StartupSetting on={startWithWindows} />
@@ -93,7 +92,6 @@ export function SettingsView() {
         )}
         <Section title="About">
           <AboutRow />
-          {inBrowser && <SignOutRow />}
           {!inBrowser && <UpdatesRow update={updateStatus} automatic={checkForUpdates} />}
           {!inBrowser && updateStatus.state !== 'managed' && (
             <SwitchSetting
@@ -793,6 +791,42 @@ function ServerSignIn({ address: knownAddress, onCancel }: { address?: string; o
         )}
       </div>
     </form>
+  )
+}
+
+function WebServerSettings() {
+  const [managing, setManaging] = useState(false)
+  const [changing, setChanging] = useState(false)
+  const { security } = window.encore.server
+  if (!security) return <SignOutRow />
+  return (
+    <>
+      <Row
+        title="Signed-in devices"
+        description="See which browsers and apps have access. Inactive devices sign out after 30 days."
+        control={
+          <Button size="small" aria-expanded={managing} onClick={() => setManaging(!managing)}>
+            {managing ? 'Hide devices' : 'Manage devices'}
+          </Button>
+        }
+      >
+        {managing && <DeviceList security={security} />}
+      </Row>
+      <Row
+        title="Server password"
+        description="Changing the password signs out every device, including this browser."
+        control={
+          !changing && (
+            <Button size="small" onClick={() => setChanging(true)}>
+              Change password
+            </Button>
+          )
+        }
+      >
+        {changing && <PasswordChange security={security} onCancel={() => setChanging(false)} />}
+      </Row>
+      <SignOutRow />
+    </>
   )
 }
 

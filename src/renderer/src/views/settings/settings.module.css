@@ -343,6 +343,7 @@
 }
 
 .formActions {
+  flex-wrap: wrap;
   display: flex;
   gap: 10px;
 }
@@ -402,4 +403,27 @@
     flex: 1 1 100%;
     min-width: 0;
   }
+}
+
+.devices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.device {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-strong);
+  overflow-wrap: anywhere;
+}
+
+.current {
+  margin-left: 8px;
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
 }

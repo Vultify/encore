@@ -1,4 +1,4 @@
-import type { ScanState } from '@shared/api'
+import type { ScanState, ServerDevice } from '@shared/api'
 
 // Talks to Encore Server over HTTP from the web app: the setup and sign-in requests, the same messages the desktop
 // app sends over IPC, and one stream of server-sent events for progress and results.
@@ -41,29 +41,48 @@ export const setUpPassword = (password: string, setupToken: string): Promise<unk
 export const signIn = (password: string): Promise<unknown> => send('/api/sign-in', { password })
 
 // Signing out starts the page over, which brings back the sign-in screen.
-export async function signOut(): Promise<void> {
-  const answer = await send<{ signedIn: boolean }>('/api/sign-out', {}, AbortSignal.timeout(10_000))
+async function endSession(path: string, body: unknown): Promise<void> {
+  const answer = await authenticated<{ signedIn: boolean }>(path, body, AbortSignal.timeout(10_000))
   if (answer?.signedIn !== false) throw new Error("Couldn't confirm sign-out.")
-  location.reload()
+  returnToSignIn()
 }
 
-// A device whose session ran out, or was signed out elsewhere, goes back to the sign-in screen. Only once, however
-// many requests fail together.
+export const signOut = (): Promise<void> => endSession('/api/sign-out', {})
+
+export const security = {
+  async devices(): Promise<ServerDevice[]> {
+    const answer = await authenticated<{ devices: ServerDevice[] }>('/api/devices', undefined, AbortSignal.timeout(10_000))
+    if (!Array.isArray(answer?.devices)) throw new Error("Couldn't load devices.")
+    return answer.devices
+  },
+  async revokeDevice(id: string): Promise<void> {
+    const answer = await authenticated<{ revoked: boolean }>('/api/revoke-device', { id }, AbortSignal.timeout(10_000))
+    if (answer?.revoked !== true) throw new Error("Couldn't confirm sign-out.")
+  },
+  signOutAll: () => endSession('/api/sign-out-all', {}),
+  changePassword: (currentPassword: string, newPassword: string) => endSession('/api/change-password', { currentPassword, newPassword })
+}
+
+// Return to sign-in only once, however many requests notice the session ending together.
 let leaving = false
-function signedOutElsewhere(): void {
+function returnToSignIn(): void {
   if (leaving) return
   leaving = true
   location.reload()
 }
 
-// Sends one of the core's messages, from Channels in src/shared/api.ts, and returns its answer.
-export async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
+async function authenticated<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   try {
-    return (await send<{ result: T }>(`/api/call/${channel}`, { args })).result
+    return await send<T>(path, body, signal)
   } catch (error) {
-    if (error instanceof ServerError && error.status === 401) signedOutElsewhere()
+    if (error instanceof ServerError && error.status === 401) returnToSignIn()
     throw error
   }
+}
+
+// Sends one of the core's messages, from Channels in src/shared/api.ts, and returns its answer.
+export async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
+  return (await authenticated<{ result: T }>(`/api/call/${channel}`, { args })).result
 }
 
 // Sends a message without waiting for its answer, like the desktop app's one-way IPC messages.
@@ -83,6 +102,11 @@ function openEvents(): EventSource {
   source.addEventListener('open', () => {
     if (opened) reconnectListeners.forEach((listener) => listener())
     opened = true
+  })
+  // An idle tab may have no other requests to tell it another device ended its session.
+  source.addEventListener('error', async () => {
+    const status = await serverStatus().catch(() => null)
+    if (status?.signedIn === false) returnToSignIn()
   })
   return source
 }

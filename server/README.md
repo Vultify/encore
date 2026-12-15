@@ -44,6 +44,16 @@ Only someone with the setup token can choose the first password. Keep the data f
 
 If the server restarts before you finish, read the file again. Each restart replaces the unused token. If you changed `ENCORE_DATA_DIR`, look for `setup-token` in that folder instead of `/data`.
 
+## Manage devices and change the password
+
+In the web app, open **Settings** and find **Encore Server**. Everyone who signs in shares the same library and can manage its devices.
+
+- **Manage devices** lists each browser or desktop sign-in separately. Check the sign-in time and approximate last activity, then use **Sign out** beside another device to revoke its access. **Sign out all devices** includes this browser.
+- **Change password** requires the current password and signs out every device. Use this if someone else knows the old password. Signing out alone still lets them sign back in.
+- If you don't know the password, [reset it on the server](#reset-a-forgotten-password).
+
+Encore keeps a short device label and timestamps with each session. Labels come from the app or browser and can be inaccurate. Older sessions appear as **Unknown device**. The list doesn't store IP addresses or full browser headers. Activity timestamps update about once an hour. Sessions expire after 30 days without use, including existing sessions. Leaving an event stream open doesn't extend that time.
+
 ## Reset a forgotten password
 
 This signs out every device, disconnects AcoustID, turns off automatic identification and clears the queue of songs waiting for lookup. Your music, playlists, likes, history and matches already waiting for review stay in place.
@@ -163,6 +173,10 @@ Everything except the web app's page and files, `GET /api/status`, `POST /api/se
 | `POST /api/setup` `{ "setupToken": "...", "password": "..." }` | Uses the single-use [setup token](#set-the-first-password) to set the first password (at least 8 characters) and sign you in. |
 | `POST /api/sign-in` `{ "password": "..." }` | Signs in. After ten tries in 15 minutes without the right password, that address has to wait. |
 | `POST /api/sign-out` | Signs this device out. |
+| `GET /api/devices` | Lists active sign-ins, with a device ID, label, current device flag and timestamps in milliseconds. |
+| `POST /api/revoke-device` `{ "id": "..." }` | Signs out one other device by its device ID. |
+| `POST /api/sign-out-all` `{}` | Signs out all devices, including this one. |
+| `POST /api/change-password` `{ "currentPassword": "...", "newPassword": "..." }` | Changes the password and signs out all devices. Password attempts share the sign-in limit. Across all addresses, two password checks can run at once and eight more can wait. |
 | `POST /api/call/<channel>` `{ "args": [...] }` | The same library, playlist and identify messages the desktop app sends, from `Channels` in `src/shared/api.ts`. Answers `{ "result": ... }`. |
 | `GET /api/events` | Server-sent events for scan progress, new songs and identify results, named by channel. |
 | `GET /media/track/<id>` | Streams a song, with seeking. |
