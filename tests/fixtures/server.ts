@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 
@@ -14,6 +15,7 @@ const freePort = (): Promise<number> =>
   })
 
 export interface RunningServer {
+  readonly setupToken: string
   url: string
   process: ChildProcess
   stop: () => Promise<void>
@@ -38,6 +40,9 @@ export async function startServer(dir: string, port?: number, settings: Record<s
     await new Promise((wait) => setTimeout(wait, 100))
   }
   return {
+    get setupToken() {
+      return readFileSync(join(settings.ENCORE_DATA_DIR ?? join(dir, 'data'), 'setup-token'), 'utf8').trim()
+    },
     url,
     process: child,
     stop: () =>
