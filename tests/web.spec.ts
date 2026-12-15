@@ -129,6 +129,9 @@ test('failed sign-out offers a retry even after leaving Settings', async ({ page
   const retry = warning.getByRole('button', { name: 'Retry' })
   await retry.click()
   await expect(warning).toHaveAttribute('data-visible', 'true')
+  await page.route('**/api/sign-out', (route) => route.fulfill({ status: 401 }), { times: 1 })
+  await retry.click()
+  await expect(warning).toHaveAttribute('data-visible', 'true')
   await retry.click()
   await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
 })
@@ -157,6 +160,18 @@ test('Manage devices retries a failed load and signs out just the other device',
   await expect(rows).toContainText('This device')
   expect((await request.get(`${server.url}/api/devices`)).status()).toBe(401)
   expect((await page.request.get(`${server.url}/api/devices`)).ok()).toBe(true)
+})
+
+test('a failed device sign-out warns even after leaving Settings', async ({ page, request }) => {
+  const settings = await serverSettings(page, request)
+  await settings.getByRole('button', { name: 'Manage devices' }).click()
+  await page.route('**/api/revoke-device', async (route) => {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click()
+    await route.fulfill({ status: 502 })
+  }, { times: 1 })
+  await settings.getByRole('list', { name: 'Signed-in devices' }).getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('status').filter({ hasText: "Couldn't confirm sign-out" })).toHaveAttribute('data-visible', 'true')
+  expect((await request.get(`${server.url}/api/devices`)).ok()).toBe(true)
 })
 
 test('signing out all devices needs confirmation and includes this browser', async ({ page, request }) => {

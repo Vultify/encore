@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { PASSWORD_LENGTH, type ServerControls, type ServerDevice } from '@shared/api'
 import { Button } from '@/components/Button/Button'
 import { ConfirmDialog } from '@/components/Dialog/Dialog'
+import { notify } from '@/store/notice'
 import styles from './settings.module.css'
 
 type Security = NonNullable<ServerControls['security']>
@@ -37,7 +38,10 @@ export function DeviceList({ security }: { security: Security }) {
       await security.revokeDevice(device.id)
       setDevices((list) => list?.filter((other) => other.id !== device.id) ?? null)
     } catch {
-      setError("Couldn't confirm sign-out. Refresh the list to check which devices still have access.")
+      notify("Couldn't confirm sign-out. Check Manage devices in Settings to see who still has access.", {
+        persist: true,
+        action: { label: 'Got it', run: () => {} }
+      })
     } finally {
       setBusy(false)
     }

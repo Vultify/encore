@@ -42,7 +42,8 @@ export const signIn = (password: string): Promise<unknown> => send('/api/sign-in
 
 // Signing out starts the page over, which brings back the sign-in screen.
 async function endSession(path: string, body: unknown): Promise<void> {
-  const answer = await authenticated<{ signedIn: boolean }>(path, body, AbortSignal.timeout(10_000))
+  // A proxy can return 401 without forwarding the request. Only a confirmed sign-out can reload the page.
+  const answer = await send<{ signedIn: boolean }>(path, body, AbortSignal.timeout(10_000))
   if (answer?.signedIn !== false) throw new Error("Couldn't confirm sign-out.")
   returnToSignIn()
 }
@@ -56,7 +57,7 @@ export const security = {
     return answer.devices
   },
   async revokeDevice(id: string): Promise<void> {
-    const answer = await authenticated<{ revoked: boolean }>('/api/revoke-device', { id }, AbortSignal.timeout(10_000))
+    const answer = await send<{ revoked: boolean }>('/api/revoke-device', { id }, AbortSignal.timeout(10_000))
     if (answer?.revoked !== true) throw new Error("Couldn't confirm sign-out.")
   },
   signOutAll: () => endSession('/api/sign-out-all', {}),
