@@ -3,6 +3,7 @@ import { Channels } from '../shared/api'
 import { importMusic } from '../core/library/import'
 import { createFolderWatcher, type FolderWatcher } from '../core/library/watch'
 import { closeLibrary, isDamagedLibrary, openLibrary, setAsideLibrary } from '../core/library/database'
+import { MigrationBackupError } from '../core/library/migrationBackup'
 import { stopIdentify } from '../core/identify/identify'
 import { createServerClient, type ServerClient } from './server'
 import { forgetPlayerSession, preferences, type ServerLink } from './settings'
@@ -57,17 +58,18 @@ export function watchMusicFolders(folders: string[]): void {
 }
 
 // Opens this computer's library. A damaged library file is set aside so Encore can start with a new one. Anything
-// else, like a locked file or an upgrade that failed, leaves the file alone and returns false, so a fixed version
+// else, like a locked file or an upgrade that failed, leaves the file alone and returns a message, so a fixed version
 // can still open it.
-function openLocal(): boolean {
-  if (localOpen) return true
+function openLocal(fallback: string): string | null {
+  if (localOpen) return null
   try {
     openLibrary()
     localOpen = true
-    return true
+    return null
   } catch (error) {
     log.error('Could not open the library', error)
-    if (!isDamagedLibrary(error)) return false
+    if (error instanceof MigrationBackupError) return error.message
+    if (!isDamagedLibrary(error)) return fallback
   }
   try {
     setAsideName = setAsideLibrary()
@@ -76,10 +78,12 @@ function openLocal(): boolean {
     openLibrary()
     localOpen = true
     log.warn(`Started a new library. The damaged one was kept as ${setAsideName}`)
-    return true
+    return null
   } catch (error) {
     log.error('Could not start a new library', error)
-    return false
+    return setAsideName
+      ? `Your library file was damaged and has been kept as ${setAsideName} in Encore's folder, but a new library couldn't be started. Your music files are fine.`
+      : fallback
   }
 }
 
@@ -103,26 +107,25 @@ interface LibraryOptions {
   onServerEvent: (channel: string, payload: unknown) => boolean
 }
 
-// Opens the library Encore last showed. Returns false when this computer's library can't be opened.
-export function startLibrary(saved: ServerLink | null, options: LibraryOptions): boolean {
+// Opens the library Encore last showed. Returns a message when this computer's library can't be opened.
+export function startLibrary(saved: ServerLink | null, options: LibraryOptions): string | null {
   getMainWindow = options.getMainWindow
   onServerEvent = (channel, payload) => {
     if (!options.onServerEvent(channel, payload)) getMainWindow()?.webContents.send(channel, payload)
   }
   if (saved) {
     startServer(saved)
-    return true
+    return null
   }
-  if (!openLocal()) return false
-  startLocal()
-  return true
+  const error = openLocal("Your library couldn't be opened. Your music files are fine, and the library file was left as it is.")
+  if (!error) startLocal()
+  return error
 }
 
 // Opens this computer's library ahead of switching back to it, so a library that can't be opened leaves Encore on
 // the server instead of with nothing. Returns the reason in plain words when it can't.
 export function prepareLocalLibrary(): string | null {
-  if (openLocal()) return null
-  return "This computer's library couldn't be opened, so Encore stayed connected. Your music files are fine, and details are in the log."
+  return openLocal("This computer's library couldn't be opened, so Encore stayed connected. Your music files are fine, and details are in the log.")
 }
 
 // Shows another library: an Encore Server's, or this computer's with null. This computer's must already be open,

@@ -88,7 +88,7 @@ if (!app.requestSingleInstanceLock()) {
     startCore()
     let serverIdentifyChanged: (on: boolean) => void = () => {}
     // On a server's library, this computer's library stays closed and untouched until Encore goes back to it.
-    const opened = startLibrary(savedServer(), {
+    const libraryError = startLibrary(savedServer(), {
       getMainWindow: () => mainWindow,
       onServerEvent: (channel, payload) => {
         if (channel !== Channels.serverIdentifyNewSongs) return false
@@ -96,13 +96,8 @@ if (!app.requestSingleInstanceLock()) {
         return true
       }
     })
-    if (!opened) {
-      const setAside = setAsideLibraryName()
-      failToStart(
-        setAside
-          ? `Your library file was damaged and has been kept as ${setAside} in Encore's folder, but a new library couldn't be started. Your music files are fine.`
-          : "Your library couldn't be opened. Your music files are fine, and the library file was left as it is."
-      )
+    if (libraryError) {
+      failToStart(libraryError)
       return
     }
     ipcMain.handle(Channels.setAsideLibrary, () => setAsideLibraryName())

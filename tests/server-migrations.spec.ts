@@ -1,0 +1,178 @@
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { expect, test } from '@playwright/test'
+import { coreHost, setCoreHost } from '../src/core/host'
+import { allTracks, closeLibrary, library, openLibrary } from '../src/core/library/database'
+import { MIGRATIONS } from '../src/core/library/schema'
+import { allPlaylists } from '../src/core/library/playlists'
+import { listeningStats } from '../src/core/library/history'
+
+let dir: string
+let path: string
+let backups: string
+let snapshot: string
+
+test.beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'encore-upgrade-'))
+  path = join(dir, 'library.db')
+  backups = join(dir, 'backups')
+  snapshot = join(backups, `library-v5-before-v${MIGRATIONS.length}.db`)
+  setCoreHost({
+    dataDir: dir, fetch, openImage: async () => null, soundKey: () => null, soundKeyFromConnecting: () => false,
+    canKeepSoundKey: () => false, saveSoundKey: () => false, deviceName: 'test', fpcalcPath: 'fpcalc'
+  })
+})
+
+test.afterEach(() => {
+  closeLibrary()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+// Start two or more migrations behind. Leave a connection open so a committed
+// change can still be in the WAL while Encore takes the backup.
+function olderLibrary(): DatabaseSync {
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA journal_mode = WAL')
+  for (const sql of MIGRATIONS.slice(0, 5)) db.exec(sql)
+  db.exec(`PRAGMA user_version = 5;
+    INSERT INTO tracks (id, location, location_key, format, title, added_at) VALUES (42, 'song.mp3', 'song.mp3', 'mp3', 'Song', 1);
+    INSERT INTO playlists VALUES (1, 'Mix', 0, 1, 1);
+    INSERT INTO playlist_entries VALUES (1, 1, 42, 0, 1);
+    INSERT INTO plays (track_id, played_at, listened_seconds) VALUES (42, 1, 30);
+    PRAGMA wal_checkpoint(TRUNCATE);
+    UPDATE tracks SET liked_at = 123 WHERE id = 42;`)
+  return db
+}
+
+function checkOriginal(file: string): void {
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    expect(db.prepare('PRAGMA integrity_check').get()?.integrity_check).toBe('ok')
+    expect(db.prepare('PRAGMA user_version').get()?.user_version).toBe(5)
+    expect(db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'removed_tracks'").get()).toBeUndefined()
+    expect(db.prepare('SELECT liked_at FROM tracks WHERE id = 42').get()?.liked_at).toBe(123)
+  } finally {
+    db.close()
+  }
+}
+
+function checkUpgraded(): void {
+  expect(library().prepare('PRAGMA user_version').get()?.user_version).toBe(MIGRATIONS.length)
+  expect(allTracks()).toMatchObject([{ id: 42, title: 'Song', likedAt: 123 }])
+  expect(allPlaylists()).toMatchObject([{ name: 'Mix', entries: [{ trackId: 42 }] }])
+  expect(listeningStats(0, 'day').totalSeconds).toBe(30)
+}
+
+test('new and current libraries need no backup', () => {
+  openLibrary()
+  closeLibrary()
+  openLibrary()
+  expect(existsSync(backups)).toBe(false)
+})
+
+test('one standalone backup includes WAL changes and can be restored and upgraded', () => {
+  const previous = olderLibrary()
+  try {
+    openLibrary()
+    checkUpgraded()
+  } finally {
+    previous.close()
+  }
+  closeLibrary()
+  expect(readdirSync(backups)).toHaveLength(1)
+  checkOriginal(snapshot)
+  // Exercise recovery in a separate directory without any original journal files.
+  const restored = join(dir, 'restored')
+  mkdirSync(restored)
+  copyFileSync(snapshot, join(restored, 'library.db'))
+  setCoreHost({ ...coreHost(), dataDir: restored })
+  openLibrary()
+  checkUpgraded()
+})
+
+test('a damaged data page stops the upgrade with recovery advice and preserves the file', () => {
+  const db = olderLibrary()
+  const pageSize = Number(db.prepare('PRAGMA page_size').get()?.page_size)
+  const root = Number(db.prepare("SELECT rootpage FROM sqlite_schema WHERE name = 'tracks'").get()?.rootpage)
+  db.close()
+  // Leave the schema readable so the damage is first encountered during the backup.
+  const bytes = readFileSync(path)
+  bytes.fill(0x41, (root - 1) * pageSize, root * pageSize)
+  writeFileSync(path, bytes)
+  expect(openLibrary).toThrow(/appears damaged.*left the original in place/)
+  expect(readFileSync(path).equals(bytes)).toBe(true)
+  expect(readdirSync(backups)).toEqual([])
+})
+
+test('a blocked backup stops the upgrade and allows a retry', () => {
+  olderLibrary().close()
+  writeFileSync(backups, 'blocked')
+  expect(openLibrary).toThrow(/Could not back up/)
+  checkOriginal(path)
+  rmSync(backups)
+  openLibrary()
+  checkUpgraded()
+  checkOriginal(snapshot)
+})
+
+test('a failed rename cleans up the temporary copy and leaves the original intact', () => {
+  olderLibrary().close()
+  mkdirSync(snapshot, { recursive: true })
+  expect(openLibrary).toThrow(/Could not back up/)
+  expect(readdirSync(backups)).toHaveLength(1)
+  expect(readdirSync(snapshot)).toEqual([])
+  checkOriginal(path)
+})
+
+test('a later migration failure rolls back earlier steps and preserves the backup', () => {
+  const previous = olderLibrary()
+  previous.exec('CREATE TABLE saved_matches (unexpected TEXT)')
+  previous.close()
+  expect(openLibrary).toThrow(/saved_matches/)
+  checkOriginal(path)
+  checkOriginal(snapshot)
+  const repair = new DatabaseSync(path)
+  repair.exec('DROP TABLE saved_matches')
+  repair.close()
+  openLibrary()
+  checkUpgraded()
+  checkOriginal(snapshot)
+})
+
+test('an abrupt server exit between schema steps leaves a recoverable library', () => {
+  olderLibrary().close()
+  // Terminate the child immediately after the first pending DDL, before COMMIT.
+  const script = `
+    const { DatabaseSync } = require('node:sqlite')
+    const exec = DatabaseSync.prototype.exec
+    DatabaseSync.prototype.exec = function(sql) {
+      const result = exec.call(this, sql)
+      if (sql.includes('CREATE TABLE removed_tracks')) process.exit(73)
+      return result
+    }
+    import('./server/dist/index.mjs')
+  `
+  const child = spawnSync(process.execPath, ['-e', script], {
+    env: { ...process.env, ENCORE_DATA_DIR: dir, ENCORE_MUSIC_DIR: join(dir, 'music') },
+    timeout: 10_000, encoding: 'utf8'
+  })
+  expect(child.status, child.stderr).toBe(73)
+  checkOriginal(path)
+  checkOriginal(snapshot)
+  openLibrary()
+  checkUpgraded()
+})
+
+test('an older app refuses a future schema without changing its version', () => {
+  const db = olderLibrary()
+  db.exec('PRAGMA user_version = 9999')
+  db.close()
+  expect(openLibrary).toThrow(/Unsupported library version/)
+  expect(existsSync(backups)).toBe(false)
+  const untouched = new DatabaseSync(path, { readOnly: true })
+  expect(untouched.prepare('PRAGMA user_version').get()?.user_version).toBe(9999)
+  untouched.close()
+})
