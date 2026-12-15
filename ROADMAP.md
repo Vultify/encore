@@ -84,6 +84,12 @@ Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for mov
 - [x] HTTPS with a padlock through `tailscale serve`, documented in `server/README.md`. Tried on the home server test: a real Let's Encrypt certificate, the `127.0.0.1` port blocks the plain address, and with `ENCORE_TRUST_PROXY=true` wrong passwords lock out only the phone that typed them
 - [x] Encore Server starts whoever made its data folder, as root through Docker or as Unraid's nobody:users, and `PUID` and `PGID` pick the user it runs as. Checked on every push by `server/test-image.sh`
 - [ ] Unraid Community Apps template, so Unraid users can install it from their app store
+- [ ] A network share that drops out partway through a scan can't swap songs' tags and covers for guesses from their file names. Songs whose files can't be checked are skipped, and a known song whose file can't be read keeps what the library already has. Applies to a desktop drive unplugged mid-scan too
+- [ ] A test that a music folder that's emptied or gone (a share that isn't mounted) keeps every song, playlist, like and identified match, so a scan can never be made to clear the library
+- [ ] Say why when the music folder can't be read, like "permission denied" from the wrong `PUID` and `PGID`, instead of quietly finding 0 songs
+- [ ] Save to file on a read-only music folder (`:ro`) says the folder is read-only, instead of "Couldn't save the tags"
+- [ ] "Music on a network share" in `server/README.md`: mount the share on the host before Encore starts, restart Encore if the share was mounted after it, keep the container path `/music` the same (changing it makes every song new), and mount several shares as folders inside `/music`
+- [ ] Try a network share with no NAS: share a copy of some music over SMB from the second PC, mount it on the laptop running the server, then play, seek, and turn the share off and on again before a scan, during a scan, and while playing
 - [ ] Once everything above works on the home server test: publish the server image to `ghcr.io/vultify/encore-server`. Only a version tag publishes it, and the same tag builds a desktop release draft too, so `package.json` gets that version first. A beta tag like `v1.2.0-beta.1` doesn't move the server's `latest`
 - [ ] Later, if there's demand: our own phone app (Expo), gapless playback, multiple users, transcoding with ffmpeg to save mobile data, and dropping songs into the web app to send them to the server
 
