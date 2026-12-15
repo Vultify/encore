@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from '@playwright/test'
 import { startServer } from './fixtures/server'
-import { protectServerDatabase } from '../server/src/settings'
+import { openSettings, protectServerDatabase } from '../server/src/settings'
 import { coreHost, setCoreHost } from '../src/core/host'
 import { allTracks, closeLibrary, library, openLibrary } from '../src/core/library/database'
 import { MIGRATIONS } from '../src/core/library/schema'
@@ -343,4 +343,36 @@ test('leftover SQLite files are private and links cannot change unrelated permis
   symlinkSync(other, path + '-wal')
   expect(() => protectServerDatabase(path, true)).toThrow()
   expect(statSync(other).mode & 0o777).toBe(0o644)
+})
+
+test('private permissions cannot leave another account owning the server database', () => {
+  test.skip(!process.geteuid, 'Requires Unix ownership')
+  const file = join(dir, 'server.db')
+  writeFileSync(file, '', { mode: 0o600 })
+  const owner = statSync(file).uid
+  const original = process.geteuid
+  try {
+    process.geteuid = () => owner + 1
+    expect(() => protectServerDatabase(file, false)).toThrow(/owner/)
+  } finally {
+    process.geteuid = original
+  }
+})
+
+test('disconnect clears the AcoustID key from the database and idle journal', () => {
+  const settings = openSettings(dir)
+  const file = join(dir, 'server.db')
+  const key = 'testDisconnectKey'
+  try {
+    settings.saveSoundKey(key)
+    expect(readFileSync(file).includes(key)).toBe(true)
+    settings.setIdentifyNewSongs(true)
+    expect(readFileSync(file + '-wal').includes(key)).toBe(true)
+    settings.saveSoundKey(null)
+    expect(settings.soundKey()).toBeNull()
+    expect(readFileSync(file + '-wal').includes(key)).toBe(false)
+  } finally {
+    settings.close()
+  }
+  expect(readFileSync(file).includes(key)).toBe(false)
 })

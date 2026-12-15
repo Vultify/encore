@@ -32,7 +32,13 @@ if (process.argv.length > 2) {
 
 mkdirSync(config.dataDir, { recursive: true })
 
-const settings = openSettings(config.dataDir)
+let settings: ReturnType<typeof openSettings>
+try {
+  settings = openSettings(config.dataDir)
+} catch (error) {
+  console.error(`Cannot open server.db in ${config.dataDir}. Check PUID, file ownership and support for Unix permissions.`, error instanceof Error ? error.message : 'Database unavailable.')
+  process.exit(1)
+}
 // Before connecting existed, a key was set with ENCORE_ACOUSTID_KEY. It can't stand in for the person's own key.
 if (process.env.ENCORE_ACOUSTID_KEY && !settings.soundKey()) {
   console.warn('ENCORE_ACOUSTID_KEY is no longer used. To identify songs by their sound, connect to AcoustID under Music in the web app\'s Settings.')

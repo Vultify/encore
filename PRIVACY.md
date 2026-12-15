@@ -20,7 +20,7 @@ The server keeps its data in `ENCORE_DATA_DIR` (`/data` in Docker by default).
 
 - **Library backups** include song paths, playlists, likes, matches and listening history. They leave out the music, covers and `server.db`.
 - **Sign-ins** use a one-time setup token for the first password. The server stores hashes of the password and session tokens in `server.db`, along with device labels, sign-in times and approximate last activity. It uses IP addresses to limit sign-in attempts. Sessions expire after 30 days without use. You can sign devices out in the web app under **Settings > Encore Server**.
-- **The server's AcoustID key is unencrypted in `server.db`.** Anyone who can read that file or a copy can use the key. Keep the data folder and its backups private and separate from your music share. Disconnecting in **Settings > Music** makes Encore forget the key. To revoke it even for old copies, disconnect Encore at [AcoustID](https://acoustid.org/).
+- **The server's AcoustID key is unencrypted in `server.db`.** Anyone who can read that file or a copy can use the key. Keep the data folder and its backups private and separate from your music share. Disconnecting in **Settings > Music** stops Encore using the key. Copies can remain in backups, older databases or journals in use. To invalidate all copies, revoke access at [AcoustID](https://acoustid.org/).
 
 The web app uses a cookie to keep you signed in. It saves preferences, volume, equalizer, queue and playback position in your browser's local storage. On a shared computer, sign out and clear the site's data to remove those local settings.
 
@@ -34,7 +34,7 @@ Song identification runs on the computer or server that holds the music. If you 
 - **By sound.** When you connect to AcoustID, Encore sends your computer's name or the label “Encore Server” for approval. It uses its application key and your AcoustID key to check the connection and look up songs. For a sound match, it sends a fingerprint made from the audio and the song's length. Encore never sends the audio to identification services. It requests covers by release group ID from the Cover Art Archive, which can redirect to the Internet Archive.
 - **Desktop updates.** The Windows app and Linux AppImage check GitHub for updates and download them when you choose. You can turn off automatic checks in Settings.
 
-These services can see the IP address of the computer or server making the request. See the privacy policies for [Apple](https://www.apple.com/legal/privacy/), [MetaBrainz](https://metabrainz.org/privacy) and [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
+These services can see the IP address of the computer or server making the request. See the privacy policies for [Apple](https://www.apple.com/legal/privacy/), [AcoustID](https://acoustid.org/privacy), [Internet Archive](https://archive.org/about/terms.php), [MetaBrainz](https://metabrainz.org/privacy) and [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Questions
 

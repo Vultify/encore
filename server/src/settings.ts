@@ -33,6 +33,7 @@ export function protectServerDatabase(path: string, create: boolean): void {
     }
     try {
       const file = fstatSync(fd)
+      if (file.uid !== process.geteuid?.()) throw new Error('Check server database ownership and the configured PUID.')
       if (!file.isFile() || file.nlink !== 1) throw new Error('Server database files must be regular files without hard links.')
       if (file.mode & 0o077) {
         fchmodSync(fd, 0o600)
@@ -48,7 +49,7 @@ export function openSettings(dataDir: string): ServerSettings {
   const path = join(dataDir, 'server.db')
   protectServerDatabase(path, true)
   const db = new DatabaseSync(path)
-  db.exec('PRAGMA journal_mode = WAL')
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON')
   db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
   // The line is kept in order of position, so a song moved to the back gets the next position.
   db.exec('CREATE TABLE IF NOT EXISTS identify_queue (track_id INTEGER PRIMARY KEY, position INTEGER NOT NULL)')
@@ -82,6 +83,8 @@ export function openSettings(dataDir: string): ServerSettings {
     saveSoundKey: (key) => {
       if (key === null) db.prepare("DELETE FROM settings WHERE key = 'acoustidKey'").run()
       else write('acoustidKey', key)
+      // A reader can delay truncation, so disconnecting cannot guarantee erasure.
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
       return true
     },
     identifyQueue: {
