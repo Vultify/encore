@@ -36,7 +36,7 @@ Open `http://<server-address>:4533` in a browser. The first person to open a new
 
 ## Library upgrades
 
-Before a schema upgrade, the server saves a verified copy of `library.db` under `ENCORE_DATA_DIR/backups` (normally `/data/backups` inside Docker). Allow space for a copy of the library and keep separate backups of your music, covers and server sign-in data. If the backup fails, check free space and the container user's write permissions, then restart the container. Stop the container before any [manual recovery](../README.md#library-upgrades).
+Before a schema upgrade, the server saves a verified copy of `library.db` under `ENCORE_DATA_DIR/backups` (normally `/data/backups` inside Docker). Encore creates the backup folder with owner-only access on Linux. For recovery, use the container user (the configured `PUID`) or a host administrator account. Allow space for a copy of the library and keep separate backups of your music, covers and server sign-in data. If the backup fails, check free space and the container user's write permissions, then restart the container. Stop the container before any [manual recovery](../README.md#library-upgrades).
 
 ## Tailscale: HTTPS and listening away from home
 

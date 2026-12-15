@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -91,6 +91,20 @@ test('one standalone backup includes WAL changes and can be restored and upgrade
   setCoreHost({ ...coreHost(), dataDir: restored })
   openLibrary()
   checkUpgraded()
+})
+
+test('a damaged data page stops the upgrade with recovery advice and preserves the file', () => {
+  const db = olderLibrary()
+  const pageSize = Number(db.prepare('PRAGMA page_size').get()?.page_size)
+  const root = Number(db.prepare("SELECT rootpage FROM sqlite_schema WHERE name = 'tracks'").get()?.rootpage)
+  db.close()
+  // Leave the schema readable so the damage is first encountered during the backup.
+  const bytes = readFileSync(path)
+  bytes.fill(0x41, (root - 1) * pageSize, root * pageSize)
+  writeFileSync(path, bytes)
+  expect(openLibrary).toThrow(/appears damaged.*left the original in place/)
+  expect(readFileSync(path).equals(bytes)).toBe(true)
+  expect(readdirSync(backups)).toEqual([])
 })
 
 test('a blocked backup stops the upgrade and allows a retry', () => {

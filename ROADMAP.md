@@ -6,8 +6,9 @@ Phase 8A is in progress. Version numbers below are targets.
 
 1. Start each phase or subphase on its own branch from the latest `origin/main`. For a large phase, give each independently testable part its own subphase.
 2. Add regression tests, run the relevant checks locally and open a draft pull request against `main`. List the scope, test results and any manual checks still needed.
-3. Fix failures on the same branch. Wait for Windows tests, server tests and the Docker image build to pass on the latest commit. Resolve outstanding review feedback before marking the PR ready and merging.
-4. After merging, branch from the updated `origin/main` for the next milestone.
+3. Run `/code-review` with Opus 5.5 on the draft. Explicitly include drafts so the review runs. Verify findings, fix confirmed issues on the same branch and rerun the relevant tests.
+4. Resolve outstanding feedback and wait for Windows tests, server tests and the Docker image build to pass on the latest commit before marking the PR ready and merging.
+5. After merging, branch from the updated `origin/main` for the next milestone.
 
 ## Release planning
 
