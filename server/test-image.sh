@@ -76,6 +76,11 @@ assert.equal((await call('get-tracks'))[0].identified, true)
 NODE
 cmp "$fixture" "$work/music/song.flac" || fail "the read-only file changed"
 
+echo "Back up online and restore offline through the image start script"
+snapshot="$(timeout 30 docker run --rm -v "$work/made-by-docker:/data" "$image" encore-start backup)"
+docker stop encore-test > /dev/null
+timeout 30 docker run --rm --user 1000:1000 -v "$work/made-by-docker:/data" "$image" encore-start restore "$snapshot" --confirm
+
 echo "The same on Unraid, as nobody:users (99:100)"
 start "$work/unraid" -e PUID=99 -e PGID=100
 expect_owner 99:100

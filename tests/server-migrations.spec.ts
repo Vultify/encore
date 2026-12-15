@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, test } from '@playwright/test'
+import { startServer } from './fixtures/server'
 import { coreHost, setCoreHost } from '../src/core/host'
 import { allTracks, closeLibrary, library, openLibrary } from '../src/core/library/database'
 import { MIGRATIONS } from '../src/core/library/schema'
@@ -214,4 +215,59 @@ test('a broken reference rolls back the tracks rebuild and leaves the backup int
   expect(openLibrary).toThrow(/linked record is missing/)
   checkOriginal(path)
   checkOriginal(snapshot)
+})
+
+function libraryCommand(...args: string[]) {
+  return spawnSync(process.execPath, ['server/dist/index.mjs', ...args], {
+    env: { ...process.env, ENCORE_DATA_DIR: dir, ENCORE_MUSIC_DIR: join(dir, 'music') },
+    timeout: 10_000, encoding: 'utf8'
+  })
+}
+
+test('server backs up online and requires a confirmed offline restore', async () => {
+  olderLibrary().close()
+  const server = await startServer(dir, undefined, { ENCORE_DATA_DIR: dir })
+  let file: string
+  try {
+    const backup = libraryCommand('backup')
+    expect(backup.status, backup.stderr).toBe(0)
+    file = backup.stdout.trim()
+    expect(existsSync(file)).toBe(true)
+    const busy = libraryCommand('restore', file, '--confirm')
+    expect(busy.status).toBe(1)
+    expect(busy.stderr).toContain('Stop Encore Server')
+  } finally {
+    await server.stop()
+  }
+
+  openLibrary()
+  checkUpgraded()
+  library().exec('UPDATE tracks SET liked_at = 456 WHERE id = 42')
+  closeLibrary()
+  const unconfirmed = libraryCommand('restore', file)
+  expect(unconfirmed.status).toBe(1)
+  expect(unconfirmed.stderr).toContain('--confirm')
+  const invalid = libraryCommand('restore', join(dir, 'server.db'), '--confirm')
+  expect(invalid.status).toBe(1)
+  const restored = libraryCommand('restore', file, '--confirm')
+  expect(restored.status, restored.stderr).toBe(0)
+  const safety = restored.stdout.trim().split('Previous library saved to ')[1]
+  const previous = new DatabaseSync(safety, { readOnly: true })
+  try {
+    expect(previous.prepare('SELECT liked_at FROM tracks WHERE id = 42').get()?.liked_at).toBe(456)
+  } finally {
+    previous.close()
+  }
+  openLibrary()
+  checkUpgraded()
+})
+
+test('restore refuses to run without the server settings database to lock', () => {
+  openLibrary()
+  closeLibrary()
+  const file = libraryCommand('backup').stdout.trim()
+  const result = libraryCommand('restore', file, '--confirm')
+  expect(result.status).toBe(1)
+  expect(result.stderr).toContain('Missing server.db')
+  expect(existsSync(join(dir, 'server.db'))).toBe(false)
 })

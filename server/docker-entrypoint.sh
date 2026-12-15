@@ -11,7 +11,7 @@ data_dir="${ENCORE_DATA_DIR:-/data}"
 
 # Started with `--user` or `user:` instead: nothing can be changed, so it runs as that user as it is.
 if [ "$(id -u)" != "0" ]; then
-  exec node /app/index.mjs
+  exec node /app/index.mjs "$@"
 fi
 
 puid="${PUID:-1000}"
@@ -35,4 +35,4 @@ find "$data_dir" \( ! -user "$puid" -o ! -group "$pgid" \) -exec chown -h "$puid
 
 # Root's home folder isn't the user's to write in, so anything that keeps files in a home folder uses /tmp.
 export HOME=/tmp
-exec setpriv --reuid="$puid" --regid="$pgid" --clear-groups node /app/index.mjs
+exec setpriv --reuid="$puid" --regid="$pgid" --clear-groups node /app/index.mjs "$@"
