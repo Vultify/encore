@@ -132,7 +132,7 @@ Use the same protections for local drives and network shares.
 ### Database protection and quick improvements
 
 - [x] Read only file size and modification time when checking for changed tracks.
-- [ ] Back up existing libraries before migrations and test interrupted upgrades and recovery.
+- [x] Back up existing libraries before migrations and test interrupted upgrades and recovery.
 - [ ] Index `plays.track_id` and `playlist_entries.track_id` in a new migration. Verify existing libraries keep their data.
 - [ ] Offer manual backup and restore. Document recovery for desktop and server.
 

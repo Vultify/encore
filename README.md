@@ -61,6 +61,14 @@ o.bind("CTRL + ALT + SPACE", "Encore mini player", "/home/you/Applications/Encor
 
 Hyprland also picks where windows go, so the mini player floats in the middle of the screen instead of at the bottom.
 
+## Library upgrades
+
+When an update needs to change the database schema, Encore first saves a verified copy of `library.db` in the `backups` folder beside it. A file like `library-v5-before-v7.db` contains your library, playlists, likes and listening history before the upgrade. Keep separate backups of music files, artwork and settings. Retrying the same upgrade replaces its snapshot after verification. Copies for other version pairs stay on disk.
+
+If an upgrade fails, check free space and write permissions in Encore's data folder, then restart. SQLite rolls back unfinished changes automatically.
+
+If you need to restore a snapshot, quit Encore completely or stop the server first. Move `library.db` and any `library.db-wal` and `library.db-shm` files together to a separate folder for safekeeping. Copy the snapshot into the data folder as `library.db`, then start a compatible version of Encore. Changes made since the snapshot will be missing from the restored library.
+
 ## Privacy
 
 Encore has no accounts, ads, or analytics, and it doesn't collect anything about you. Your library and settings stay on your computer. It only goes online to identify songs and to check for updates. [`PRIVACY.md`](PRIVACY.md) says exactly what it sends and where.

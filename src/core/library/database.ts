@@ -4,84 +4,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { coreHost } from '../host'
 import type { AudioFormat, NewTrack, Track } from '../../shared/api'
 import { locationKey } from './paths'
-
-// Each entry upgrades the database by one version. Add new ones to the end, never edit old ones.
-const MIGRATIONS = [
-  `CREATE TABLE tracks (
-    id INTEGER PRIMARY KEY,
-    source TEXT NOT NULL DEFAULT 'local',
-    location TEXT NOT NULL,
-    location_key TEXT NOT NULL,
-    format TEXT NOT NULL,
-    title TEXT NOT NULL,
-    artist TEXT,
-    album TEXT,
-    album_artist TEXT,
-    track_number INTEGER,
-    disc_number INTEGER,
-    year INTEGER,
-    duration REAL,
-    artwork_id TEXT,
-    file_size INTEGER,
-    file_modified INTEGER,
-    added_at INTEGER NOT NULL,
-    UNIQUE (source, location_key)
-  )`,
-  `ALTER TABLE tracks ADD COLUMN liked_at INTEGER;
-  CREATE TABLE playlists (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL,
-    position INTEGER NOT NULL,
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
-  );
-  CREATE TABLE playlist_entries (
-    id INTEGER PRIMARY KEY,
-    playlist_id INTEGER NOT NULL REFERENCES playlists (id) ON DELETE CASCADE,
-    track_id INTEGER NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
-    position INTEGER NOT NULL,
-    added_at INTEGER NOT NULL
-  );
-  CREATE INDEX playlist_entries_in_order ON playlist_entries (playlist_id, position);`,
-  `CREATE TABLE track_matches (
-    track_id INTEGER PRIMARY KEY REFERENCES tracks (id) ON DELETE CASCADE,
-    source TEXT NOT NULL,
-    source_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    artist TEXT,
-    album TEXT,
-    album_artist TEXT,
-    track_number INTEGER,
-    disc_number INTEGER,
-    year INTEGER,
-    artwork_id TEXT,
-    matched_at INTEGER NOT NULL
-  )`,
-  `CREATE TABLE plays (
-    id INTEGER PRIMARY KEY,
-    track_id INTEGER NOT NULL REFERENCES tracks (id) ON DELETE CASCADE,
-    source_key TEXT,
-    played_at INTEGER NOT NULL
-  )`,
-  // Each listen keeps how long it lasted, and whether that was long enough to count as a play.
-  `ALTER TABLE plays ADD COLUMN listened_seconds REAL NOT NULL DEFAULT 0;
-  ALTER TABLE plays ADD COLUMN counted INTEGER NOT NULL DEFAULT 1;
-  CREATE INDEX plays_by_time ON plays (played_at);`,
-  // Songs taken out of the library, so music folder scans don't add them straight back.
-  `CREATE TABLE removed_tracks (
-    source TEXT NOT NULL DEFAULT 'local',
-    location_key TEXT NOT NULL,
-    removed_at INTEGER NOT NULL,
-    PRIMARY KEY (source, location_key)
-  )`,
-  // Matches Encore Server found on its own for new songs, kept until they're picked or skipped. Each row holds the
-  // song's candidates as JSON, cover links included, so a pick still works after a restart.
-  `CREATE TABLE saved_matches (
-    track_id INTEGER PRIMARY KEY REFERENCES tracks (id) ON DELETE CASCADE,
-    candidates TEXT NOT NULL,
-    found_at INTEGER NOT NULL
-  )`
-]
+import { MIGRATIONS } from './schema'
+import { backupBeforeMigration } from './migrationBackup'
 
 // The file details used to tell whether a song changed since it was last read.
 export interface FileStamp {
@@ -152,12 +76,22 @@ let db: DatabaseSync | null = null
 
 function migrate(database: DatabaseSync): void {
   const { user_version: version } = database.prepare('PRAGMA user_version').get() as { user_version: number }
-  for (let next = version; next < MIGRATIONS.length; next++) {
-    transaction(() => {
-      database.exec(MIGRATIONS[next])
-      database.exec(`PRAGMA user_version = ${next + 1}`)
-    }, database)
+  if (version === MIGRATIONS.length) return
+  if (version < 0 || version > MIGRATIONS.length) {
+    throw new Error(`Unsupported library version ${version}. This version of Encore supports up to ${MIGRATIONS.length}.`)
   }
+
+  // New databases have no data to preserve. Also protect unversioned files that already contain tables.
+  if (version > 0 || database.prepare('SELECT 1 FROM sqlite_schema LIMIT 1').get()) {
+    backupBeforeMigration(database, coreHost().dataDir, version, MIGRATIONS.length)
+  }
+
+  // A skipped release can mean several pending steps. Commit them together so a
+  // failed or interrupted upgrade always leaves the previous version usable.
+  transaction(() => {
+    for (let next = version; next < MIGRATIONS.length; next++) database.exec(MIGRATIONS[next])
+    database.exec(`PRAGMA user_version = ${MIGRATIONS.length}`)
+  }, database)
 }
 
 const libraryPath = (): string => join(coreHost().dataDir, 'library.db')

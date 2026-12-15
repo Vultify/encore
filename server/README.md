@@ -34,6 +34,10 @@ Encore runs as user 1000 unless you set `PUID` and `PGID`, and makes the `encore
 
 Open `http://<server-address>:4533` in a browser. The first person to open a new server picks its password, so set it up straight away. After that the server reads the music folder, showing its progress, and the library opens.
 
+## Library upgrades
+
+Before a schema upgrade, the server saves a verified copy of `library.db` under `ENCORE_DATA_DIR/backups` (normally `/data/backups` inside Docker). Allow space for a copy of the library and keep separate backups of your music, covers and server sign-in data. If the backup fails, check free space and the container user's write permissions, then restart the container. Stop the container before any [manual recovery](../README.md#library-upgrades).
+
 ## Tailscale: HTTPS and listening away from home
 
 Encore doesn't open itself to the internet. Use [Tailscale](https://tailscale.com), a free private network between your own devices, to reach it securely at home and away. Nothing gets port-forwarded, and only devices signed in to your Tailscale account can reach the server.
