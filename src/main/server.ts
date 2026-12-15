@@ -1,4 +1,7 @@
-import { ipcMain, type BrowserWindow } from 'electron'
+import { dialog, ipcMain, type BrowserWindow } from 'electron'
+import { join } from 'node:path'
+import { coreHost } from '../core/host'
+import { createLibraryBackup } from '../core/library/backup'
 import { Channels, PASSWORD_LENGTH, type ServerConnection } from '../shared/api'
 import { saveServer, type ServerLink } from './settings'
 import { log } from './log'
@@ -273,6 +276,41 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
   const fromMainWindow = (sender: Electron.WebContents): boolean => sender === getMainWindow()?.webContents
   // Set while connecting or disconnecting, so only one switch happens at a time.
   let busy = false
+
+  // Restoring reloads the library too. Keep the same lock while the native
+  // dialogs are open so a sign-in cannot change which library is showing.
+  ipcMain.handle(Channels.backupLibrary, (event) => {
+    if (!fromMainWindow(event.sender) || currentServer() || busy) return null
+    return createLibraryBackup(coreHost().dataDir)
+  })
+
+  ipcMain.handle(Channels.restoreLibrary, async (event) => {
+    const win = getMainWindow()
+    if (!win || !fromMainWindow(event.sender) || currentServer() || busy) return null
+    busy = true
+    try {
+      const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+        title: 'Choose an Encore backup',
+        defaultPath: join(coreHost().dataDir, 'backups'),
+        properties: ['openFile'],
+        filters: [{ name: 'Encore library', extensions: ['db'] }]
+      })
+      const source = filePaths[0]
+      if (canceled || !source) return null
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning',
+        message: 'Replace this computer’s library?',
+        detail: `Only restore a backup you trust. Encore will save your current library first, stop playback and reload. Changes since this backup will only be in the safety copy. Your music files stay in place.\n\n${source}`,
+        buttons: ['Cancel', 'Restore library'],
+        defaultId: 0,
+        cancelId: 0
+      })
+      if (response === 1) await switchLibrary(null, source)
+      return null
+    } finally {
+      busy = false
+    }
+  })
 
   ipcMain.on(Channels.serverAddress, (event) => {
     event.returnValue = currentLink()?.address ?? null

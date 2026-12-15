@@ -135,7 +135,7 @@ Use the same protections for local drives and network shares.
 - [x] Read only file size and modification time when checking for changed tracks.
 - [x] Back up existing libraries before migrations and test interrupted upgrades and recovery.
 - [x] Index `plays.track_id` and `playlist_entries.track_id` in a new migration. Verify existing libraries keep their data.
-- [ ] Offer manual backup and restore. Document recovery for desktop and server.
+- [x] Offer manual backup and restore. Document recovery for desktop and server.
 
 ## Phase 8B — Server security
 

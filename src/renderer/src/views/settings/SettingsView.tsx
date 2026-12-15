@@ -78,6 +78,7 @@ export function SettingsView() {
             onChange={(on) => update({ identifyNewSongs: on })}
           />
           <SoundSetting />
+          {!onServer && <BackupSetting />}
         </Section>
         {!inBrowser && (
           <Section title="Encore Server">
@@ -422,6 +423,58 @@ function FolderSetting({ folders }: { folders: string[] }) {
             </li>
           ))}
         </ul>
+      )}
+    </Row>
+  )
+}
+
+function BackupSetting() {
+  const [busy, setBusy] = useState<'backup' | 'restore' | null>(null)
+  const [saved, setSaved] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  const run = async (action: 'backup' | 'restore'): Promise<void> => {
+    setBusy(action)
+    setProblem(null)
+    setSaved(null)
+    try {
+      if (action === 'backup') setSaved(await window.encore.backupLibrary())
+      else await window.encore.restoreLibrary()
+    } catch {
+      setProblem(
+        action === 'backup'
+          ? "Couldn't save a backup. Check free space and write permissions in Encore's data folder."
+          : "Couldn't restore the library. Choose a valid Encore backup and check free space."
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Row
+      title="Library backups"
+      description="Save your song list, playlists, likes and listening history. Back up music files, artwork and settings separately."
+      control={
+        <>
+          <Button size="small" disabled={!!busy} onClick={() => run('backup')}>
+            {busy === 'backup' ? 'Backing up…' : 'Back up library'}
+          </Button>
+          <Button size="small" disabled={!!busy} onClick={() => run('restore')}>
+            {busy === 'restore' ? 'Restoring…' : 'Restore backup'}
+          </Button>
+        </>
+      }
+    >
+      {saved && (
+        <p className={styles.note} role="status">
+          Backup saved to <code className={styles.command}>{saved}</code>
+        </p>
+      )}
+      {problem && (
+        <p className={styles.formError} role="alert">
+          {problem}
+        </p>
       )}
     </Row>
   )

@@ -1,4 +1,6 @@
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, dialog } from 'electron'
+import { coreHost } from '../core/host'
+import { restoreLibraryBackup } from '../core/library/backup'
 import { Channels } from '../shared/api'
 import { importMusic } from '../core/library/import'
 import { createFolderWatcher, type FolderWatcher } from '../core/library/watch'
@@ -132,7 +134,7 @@ export function prepareLocalLibrary(): string | null {
 
 // Shows another library: an Encore Server's, or this computer's with null. This computer's must already be open,
 // through prepareLocalLibrary. The window always comes back, even if the switch fails partway.
-export async function switchLibrary(next: ServerLink | null): Promise<void> {
+export async function switchLibrary(next: ServerLink | null, restoreFrom?: string): Promise<void> {
   const win = getMainWindow()
   try {
     // An identify run on this computer's library could go on for many minutes, so it's stopped after the song it's
@@ -159,6 +161,24 @@ export async function switchLibrary(next: ServerLink | null): Promise<void> {
       }
       startServer(next)
     } else {
+      if (restoreFrom && win) {
+        try {
+          const safety = restoreLibraryBackup(coreHost().dataDir, restoreFrom)
+          forgetPlayerSession()
+          setAsideName = null
+          dialog.showMessageBoxSync(win, {
+            message: 'Library restored',
+            detail: `Your previous library is saved at ${safety}`
+          })
+        } catch (error) {
+          log.error('Could not restore the library', error)
+          dialog.showMessageBoxSync(win, {
+            type: 'error',
+            message: "Couldn't restore the library",
+            detail: 'Choose a valid Encore backup and check free space and write permissions.'
+          })
+        }
+      }
       log.info("Showing this computer's library")
       startLocal()
     }

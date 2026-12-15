@@ -102,6 +102,8 @@ const noListener = (): (() => void) => nothing
 export function createWebApi(): EncoreApi {
   return {
     platform: 'web',
+    backupLibrary: async () => null,
+    restoreLibrary: async () => null,
     window: {
       minimize: nothing,
       toggleMaximize: nothing,
