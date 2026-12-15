@@ -24,12 +24,13 @@ export const isSystemFolder = (name: string): boolean => SYSTEM_FOLDERS.has(name
 
 // Lists a folder one level at a time, so a subfolder that can't be opened is skipped instead of hiding everything
 // else. Links and junctions aren't followed.
-async function walk(folder: string, files: AudioFile[]): Promise<void> {
-  const entries = await readdir(folder, { withFileTypes: true }).catch(() => [])
+async function walk(folder: string, files: AudioFile[], onError: (error: unknown) => void): Promise<void> {
+  const entries = await readdir(folder, { withFileTypes: true }).catch(onError)
+  if (!entries) return
   for (const entry of entries) {
     const path = join(folder, entry.name)
     if (entry.isDirectory()) {
-      if (!isSystemFolder(entry.name)) await walk(path, files)
+      if (!isSystemFolder(entry.name)) await walk(path, files, onError)
       continue
     }
     const format = entry.isFile() ? formatOf(entry.name) : null
@@ -38,8 +39,8 @@ async function walk(folder: string, files: AudioFile[]): Promise<void> {
 }
 
 // Collects every supported music file under one dropped path, going into subfolders.
-async function collect(path: string): Promise<AudioFile[]> {
-  const info = await stat(path).catch(() => null)
+async function collect(path: string, onError: (error: unknown) => void): Promise<AudioFile[]> {
+  const info = await stat(path).catch(onError)
   if (!info) return []
 
   if (info.isFile()) {
@@ -48,13 +49,13 @@ async function collect(path: string): Promise<AudioFile[]> {
   }
 
   const files: AudioFile[] = []
-  if (info.isDirectory()) await walk(path, files)
+  if (info.isDirectory()) await walk(path, files, onError)
   return files
 }
 
 // Finds the music in dropped files and folders, skipping duplicates, sorted by path.
-export async function findAudioFiles(paths: string[]): Promise<AudioFile[]> {
-  const found = (await Promise.all(paths.map(collect))).flat()
+export async function findAudioFiles(paths: string[], onError: (error: unknown) => void = () => {}): Promise<AudioFile[]> {
+  const found = (await Promise.all(paths.map((path) => collect(path, onError)))).flat()
   const unique = [...new Map(found.map((file) => [locationKey(file.path), file])).values()]
   return unique.sort((a, b) => a.path.localeCompare(b.path))
 }

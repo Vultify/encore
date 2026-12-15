@@ -12,7 +12,8 @@ const positive = (value: number | null | undefined): number | null => (value && 
 export async function readTrack(
   { path, format }: AudioFile,
   folderCover: (folder: string) => Promise<string | null>,
-  mode: 'new' | 'refresh'
+  mode: 'new' | 'refresh',
+  onError?: (error: unknown) => void
 ): Promise<NewTrack | null> {
   const fileTitle = basename(path, extname(path))
   const track: NewTrack = {
@@ -48,7 +49,11 @@ export async function readTrack(
   } catch (error) {
     // New, unusual formats can still be listed by name. Never turn a filesystem error
     // into a song, or a failed reread into an update that erases known tags.
-    if (mode === 'refresh' || (error as NodeJS.ErrnoException)?.syscall) return null
+    if ((error as NodeJS.ErrnoException)?.syscall) {
+      onError?.(error)
+      return null
+    }
+    if (mode === 'refresh') return null
   }
 
   // Without an artist tag, the title is usually "Artist - Title", whether it came from the tag or the file name.

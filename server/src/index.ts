@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
 import { Channels, type Track } from '../../src/shared/api'
@@ -20,9 +20,6 @@ import { createApp } from './app'
 declare const __APP_VERSION__: string
 
 mkdirSync(config.dataDir, { recursive: true })
-if (!statSync(config.musicDir, { throwIfNoEntry: false })?.isDirectory()) {
-  console.warn(`The music folder ${config.musicDir} isn't there. Mount your music there, or set ENCORE_MUSIC_DIR.`)
-}
 
 const settings = openSettings(config.dataDir)
 // Before connecting existed, a key was set with ENCORE_ACOUSTID_KEY. It can't stand in for the person's own key.
@@ -61,13 +58,16 @@ function lookUpNewSongs(added: Track[]): void {
 // every so often, and the web app's Scan now button reads it on the spot.
 const watcher = createFolderWatcher(async (paths) => {
   const result = await importMusic(paths, { automatic: true }).catch(() => null)
-  if (result && (result.added.length > 0 || result.updated.length > 0)) events.send(Channels.folderImport, result)
-  if (result) lookUpNewSongs(result.added)
+  if (result) scanner.fromWatcher(result)
 })
 watcher.watch([config.musicDir])
 const scanner = createScanner(config.musicDir, events, {
   beforeScan: () => watcher.restart(),
-  afterScan: (result) => lookUpNewSongs(result.added)
+  afterScan: (result) => {
+    if (result.issue === 'permission') console.warn('Music access denied. Check read permissions and Docker PUID and PGID.')
+    if (result.issue === 'unavailable') console.warn('Music unavailable. Check the mount, network share and ENCORE_MUSIC_DIR.')
+    lookUpNewSongs(result.added)
+  }
 })
 
 const handlers = coreHandlers({ musicFolders: () => [config.musicDir] })

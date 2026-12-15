@@ -15,7 +15,11 @@ const isSong = (path: string): boolean => AUDIO_FORMATS.includes(extname(path).s
 // So changed folders are handed over too, and the import looks inside them.
 async function songsOrFolders(paths: string[]): Promise<string[]> {
   const kept = await Promise.all(
-    paths.map(async (path) => (isSong(path) || (await stat(path).then((info) => info.isDirectory(), () => false)) ? path : null))
+    paths.map(async (path) => {
+      // Renames can report both names. The old one disappearing is expected.
+      const info = await stat(path).catch(() => null)
+      return info?.isDirectory() || (info?.isFile() && isSong(path)) ? path : null
+    })
   )
   return kept.filter((path): path is string => path !== null)
 }

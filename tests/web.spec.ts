@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -211,6 +211,61 @@ test('near the end of a song, the start of the next one is read ahead, so a slee
   await expect.poll(() => new Set(played).size).toBe(2)
   expect(ahead.url()).toBe(played.at(-1))
   expect(ahead.url()).not.toBe(played[0])
+})
+
+test('a missing share is reported only after sign-in and an empty folder clears the warning', async ({ page, request }) => {
+  await server.stop()
+  const share = join(dir, 'share')
+  server = await startServer(dir, undefined, { ENCORE_MUSIC_DIR: share })
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await setUp(page)
+  const warning = page.getByRole('status').filter({ hasText: 'Check the folder, drive or network share' })
+  await expect(warning).toBeVisible()
+  expect((await (await request.get(`${server.url}/api/status`)).json()).scan).not.toHaveProperty('issue')
+  await page.screenshot({ path: 'test-results/missing-share.png' })
+  await warning.getByRole('button', { name: 'Got it' }).click()
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+  const scan = page.getByRole('button', { name: 'Scan now' })
+  await scan.click()
+  await expect(warning).toHaveAttribute('data-visible', 'true')
+  mkdirSync(share)
+  // A scan requested elsewhere clears the warning even when there are no new songs.
+  const recovered = await page.request.post(`${server.url}/api/call/${Channels.scanMusicFolders}`, { data: { args: [] } })
+  expect(recovered.status()).toBe(200)
+  await expect(warning).toHaveAttribute('data-visible', 'false')
+  await scan.click()
+  await expect(page.getByRole('status').filter({ hasText: 'No supported songs found' })).toBeVisible()
+  expect((await (await page.request.get(`${server.url}/api/status`)).json()).scan).not.toHaveProperty('issue')
+  expect(errors).toEqual([])
+})
+
+test('a partially readable music folder still loads songs and explains Docker permissions', async ({ page }) => {
+  test.skip(process.platform === 'win32' || process.getuid?.() === 0, 'Requires Unix file permissions')
+  await server.stop()
+  const locked = join(dir, 'music', 'locked')
+  mkdirSync(locked, { mode: 0 })
+  try {
+    server = await startServer(dir)
+    await setUp(page)
+    await expect(page.getByRole('status').filter({ hasText: 'PUID and PGID' })).toBeVisible()
+    await page.getByRole('tab', { name: 'Local files' }).click()
+    await expect(page.getByRole('list', { name: 'Local files' }).getByRole('listitem')).toHaveCount(2)
+  } finally {
+    chmodSync(locked, 0o755)
+  }
+})
+
+test('a watcher reports an unreadable song even when nothing was added', async ({ page }) => {
+  test.skip(process.platform === 'win32' || process.getuid?.() === 0, 'Requires Unix file permissions')
+  await setUp(page)
+  const song = join(dir, 'music', 'locked.mp3')
+  writeFileSync(song, makeMp3(3, { title: 'Locked' }), { mode: 0 })
+  try {
+    await expect(page.getByRole('status').filter({ hasText: 'Music access denied' })).toBeVisible({ timeout: 10_000 })
+  } finally {
+    chmodSync(song, 0o600)
+  }
 })
 
 test('Scan now in Settings reads the music folder on the spot', async ({ page }) => {

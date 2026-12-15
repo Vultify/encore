@@ -1,8 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
-import { PASSWORD_LENGTH } from '@shared/api'
+import { notifyScanIssue } from '@/store/notice'
+import { PASSWORD_LENGTH, type ScanState, type ScanIssue } from '@shared/api'
 import { Button } from '@/components/Button/Button'
 import { LogoMark } from '@/components/icons'
-import { serverStatus, ServerError, setUpPassword, signIn, type ScanState, type ServerStatus } from './client'
+import { serverStatus, ServerError, setUpPassword, signIn, type ServerStatus } from './client'
 import styles from './Gate.module.css'
 
 // The app loads only once signed in, so the sign-in screen doesn't wait for the whole interface.
@@ -17,7 +18,7 @@ type Stage =
   | { name: 'setup' }
   | { name: 'sign-in' }
   | { name: 'scanning'; scan: ScanState }
-  | { name: 'ready' }
+  | { name: 'ready'; issue?: ScanIssue }
 
 // What to show for the server's status. The first scan of an empty library gets its own screen with progress, so the
 // library doesn't open empty. Later scans run behind the app, which shows songs as they arrive.
@@ -25,7 +26,7 @@ function stageFor(status: ServerStatus): Stage {
   if (status.needsSetup) return { name: 'setup' }
   if (!status.signedIn) return { name: 'sign-in' }
   if (status.scan.scanning && status.songs === 0) return { name: 'scanning', scan: status.scan }
-  return { name: 'ready' }
+  return { name: 'ready', issue: status.scan.issue }
 }
 
 // Stands in front of the web app: picks the first password on a new server, signs in, and waits out the first scan.
@@ -38,6 +39,10 @@ export function Gate() {
   }, [])
 
   useEffect(() => void refresh(), [refresh])
+
+  useEffect(() => {
+    if (stage.name === 'ready' && stage.issue) notifyScanIssue(stage.issue)
+  }, [stage])
 
   // Polls the first scan until it's done. Stopping on any other stage also stops the polling.
   const scanning = stage.name === 'scanning'
