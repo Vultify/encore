@@ -1,6 +1,6 @@
 # Encore Roadmap
 
-Phase 8A is complete. Phase 8B is next. Version numbers below are targets.
+Phase 8A is complete. Phase 8B is in progress. Version numbers below are targets.
 
 ## How we ship each phase
 
@@ -140,7 +140,7 @@ Use the same protections for local drives and network shares.
 
 ## Phase 8B — Server security
 
-- [ ] Report failed sign-outs and let the user retry. Resolve the high and critical build dependency advisories and review production advisories. Test packaged apps after upgrades.
+- [x] Report failed sign-outs and let the user retry. Resolve the high and critical build dependency advisories and review production advisories. Test packaged apps after upgrades.
 - [ ] Require a single-use setup token for a new server. Document setup and password recovery for Docker and Unraid.
 - [ ] Add password changes, a device list, individual session revocation and Sign out all devices. Review the 180-day idle timeout and limit simultaneous password checks.
 - [ ] Recommend HTTPS, warn before sending credentials over plain HTTP and make the Docker example mount music read-only by default.

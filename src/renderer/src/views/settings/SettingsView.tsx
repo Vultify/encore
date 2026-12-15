@@ -22,6 +22,7 @@ import { Switch } from '@/components/Switch/Switch'
 import { CloseIcon, FolderIcon } from '@/components/icons'
 import { identify } from '@/store/identify'
 import { library } from '@/store/library'
+import { notify } from '@/store/notice'
 import { usePreferences } from '@/store/preferences'
 import { inBrowser, onServer } from '@/host'
 import { useUpdateStatus } from '@/store/updates'
@@ -798,19 +799,21 @@ function ServerSignIn({ address: knownAddress, onCancel }: { address?: string; o
 // Signs this browser out of Encore Server. Other devices stay signed in.
 function SignOutRow() {
   const [busy, setBusy] = useState(false)
+  const signOut = (): void => {
+    setBusy(true)
+    void window.encore.server.disconnect().catch(() => {
+      setBusy(false)
+      notify("Couldn't confirm sign-out. This browser may still be signed in.", {
+        action: { label: 'Retry', run: signOut }
+      })
+    })
+  }
   return (
     <Row
       title="Signed in to Encore Server"
       description="Signing out only affects this browser. Your other devices stay signed in."
       control={
-        <Button
-          size="small"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true)
-            void window.encore.server.disconnect()
-          }}
-        >
+        <Button size="small" disabled={busy} onClick={signOut}>
           Sign out
         </Button>
       }
