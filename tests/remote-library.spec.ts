@@ -54,7 +54,7 @@ async function setUpServer(): Promise<void> {
   const response = await fetch(`${server.url}/api/setup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password: PASSWORD })
+    body: JSON.stringify({ setupToken: server.setupToken, password: PASSWORD })
   })
   expect(response.ok).toBe(true)
 }

@@ -114,26 +114,29 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
   })
 
   // Every password try counts toward the limit, before the slow check starts, and only a right one clears it.
-  const limited = async (c: Context, password: string, check: (password: string) => Promise<boolean>): Promise<Response> => {
+  const limited = async (c: Context, check: () => Promise<boolean>, setup = false): Promise<Response> => {
     const address = clientAddress(c, trustProxy)
     const wait = limiter.attempt(address)
     if (wait > 0) return c.json({ error: 'Too many tries. Wait a few minutes and try again.' }, 429, { 'Retry-After': String(wait) })
-    if (!(await check(password))) return c.json({ error: 'Wrong password' }, 401)
+    if (!(await check())) {
+      // Another device can finish setup while this request is hashing the password.
+      if (setup && !auth.needsSetup()) return c.json({ error: 'A password is already set' }, 409)
+      return c.json({ error: setup ? 'Wrong setup token' : 'Wrong password' }, 401)
+    }
     limiter.succeeded(address)
     sessionCookie(c, auth.startSession())
     return c.json({ signedIn: true })
   }
 
-  // The first person to open a new server picks its password.
   app.post('/api/setup', async (c) => {
     if (!auth.needsSetup()) return c.json({ error: 'A password is already set' }, 409)
-    const { password } = await jsonBody(c)
+    const { password, setupToken } = await jsonBody(c)
     if (!isPassword(password)) throw new InvalidRequest(`The password needs ${PASSWORD_MIN} to ${PASSWORD_MAX} characters`)
-    return limited(c, password, (chosen) => auth.setUp(chosen))
+    return limited(c, () => auth.setUp(password, setupToken), true)
   })
   app.post('/api/sign-in', async (c) => {
     const { password } = await jsonBody(c)
-    return limited(c, typeof password === 'string' ? password : '', async (given) => isPassword(given) && (await auth.checkPassword(given)))
+    return limited(c, async () => isPassword(password) && (await auth.checkPassword(password)))
   })
   app.post('/api/sign-out', (c) => {
     const token = getCookie(c, SESSION_COOKIE)

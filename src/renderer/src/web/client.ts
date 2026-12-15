@@ -37,7 +37,7 @@ async function send<T>(path: string, body?: unknown, signal?: AbortSignal): Prom
 }
 
 export const serverStatus = (): Promise<ServerStatus> => send('/api/status')
-export const setUpPassword = (password: string): Promise<unknown> => send('/api/setup', { password })
+export const setUpPassword = (password: string, setupToken: string): Promise<unknown> => send('/api/setup', { password, setupToken })
 export const signIn = (password: string): Promise<unknown> => send('/api/sign-in', { password })
 
 // Signing out starts the page over, which brings back the sign-in screen.

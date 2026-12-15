@@ -1,4 +1,5 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
@@ -29,8 +30,9 @@ const tokenHash = (token: string): string => createHash('sha256').update(token).
 
 export interface Auth {
   needsSetup: () => boolean
-  // Sets the first password. Returns false once one is already set.
-  setUp: (password: string) => Promise<boolean>
+  publishSetupToken: () => void
+  // Only the server owner can set the first password.
+  setUp: (password: string, setupToken: unknown) => Promise<boolean>
   checkPassword: (password: string) => Promise<boolean>
   // A new session token for a device that just signed in.
   startSession: () => string
@@ -59,6 +61,9 @@ export function openAuth(dataDir: string): Auth {
   const stored = (): { salt: Uint8Array; hash: Uint8Array } | undefined =>
     db.prepare('SELECT salt, hash FROM password WHERE id = 1').get() as { salt: Uint8Array; hash: Uint8Array } | undefined
 
+  const tokenPath = join(dataDir, 'setup-token')
+  let setupToken: string | null = null
+
   // Remembered between requests so a signed-in check doesn't write to the database each time.
   const lastTouched = new Map<string, number>()
 
@@ -71,13 +76,33 @@ export function openAuth(dataDir: string): Auth {
   return {
     needsSetup: () => stored() === undefined,
 
-    async setUp(password) {
-      if (stored()) return false
+    // Only publish after binding the port, so a failed second start leaves the live token alone.
+    // Replace the file atomically without following an old link or inheriting its permissions.
+    publishSetupToken() {
+      if (stored()) return
+      const temporary = join(dataDir, `.setup-${randomBytes(12).toString('hex')}`)
+      setupToken = randomBytes(24).toString('base64url')
+      writeFileSync(temporary, setupToken + '\n', { mode: 0o600, flag: 'wx' })
+      renameSync(temporary, tokenPath)
+    },
+
+    async setUp(password, given) {
+      if (!setupToken || typeof given !== 'string' || given.length !== setupToken.length || stored()) return false
+      const candidate = Buffer.from(given)
+      if (candidate.length !== setupToken.length || !timingSafeEqual(candidate, Buffer.from(setupToken))) return false
       const salt = randomBytes(16)
       const key = await hash(password, salt, KEY_LENGTH, SCRYPT)
       // Two first-run requests at once both pass the check above, and only the first one's password may stick.
       const result = db.prepare('INSERT OR IGNORE INTO password (id, salt, hash, set_at) VALUES (1, ?, ?, ?)').run(salt, key, Date.now())
-      return result.changes === 1
+      if (!result.changes) return false
+      setupToken = null
+      try {
+        unlinkSync(tokenPath)
+      } catch {
+        // The password is already committed, so cleanup failure must not prevent sign-in.
+        console.warn('Could not remove the expired setup-token file.')
+      }
+      return true
     },
 
     async checkPassword(password) {

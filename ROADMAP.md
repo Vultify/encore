@@ -141,7 +141,7 @@ Use the same protections for local drives and network shares.
 ## Phase 8B — Server security
 
 - [x] Report failed sign-outs and let the user retry. Resolve the high and critical build dependency advisories and review production advisories. Test packaged apps after upgrades.
-- [ ] Require a single-use setup token for a new server. Document setup and password recovery for Docker and Unraid.
+- [x] Require a single-use setup token for a new server. Document setup and password recovery for Docker and Unraid.
 - [ ] Add password changes, a device list, individual session revocation and Sign out all devices. Review the 180-day idle timeout and limit simultaneous password checks.
 - [ ] Recommend HTTPS, warn before sending credentials over plain HTTP and make the Docker example mount music read-only by default.
 - [ ] Explicitly allowlist server operations. Enforce music folder boundaries for scans, watchers, streams, artwork and tag writes.

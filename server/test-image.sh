@@ -49,11 +49,13 @@ expect_owner 1000:1000
 echo "Saving tags on a read-only music mount reports the problem and keeps the match"
 docker exec -i --user 1000:1000 encore-test node --input-type=module <<'NODE'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
 const api = `http://127.0.0.1:${process.env.PORT}/api`
 const headers = { 'Content-Type': 'application/json' }
-const setup = await fetch(`${api}/setup`, { method: 'POST', headers, body: JSON.stringify({ password: crypto.randomUUID() }) })
+const setupToken = readFileSync('/data/setup-token', 'utf8').trim()
+const setup = await fetch(`${api}/setup`, { method: 'POST', headers, body: JSON.stringify({ setupToken, password: crypto.randomUUID() }) })
 assert.equal(setup.status, 200)
 headers.Cookie = setup.headers.get('set-cookie').split(';')[0]
 async function call(channel, ...args) {

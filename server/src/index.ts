@@ -134,8 +134,9 @@ const app = createApp({
   webDir: existsSync(webDir) ? webDir : null
 })
 const server = serve({ fetch: app.fetch, port: config.port }, ({ port }) => {
+  auth.publishSetupToken()
   console.log(`Encore Server ${__APP_VERSION__} is listening on port ${port}`)
-  if (auth.needsSetup()) console.log('Open it in a browser to choose a password.')
+  if (auth.needsSetup()) console.log('Open Encore in a browser and enter the token from setup-token in the data folder to choose a password.')
 })
 
 // Docker stops a container with SIGTERM, and the library is closed cleanly before leaving.

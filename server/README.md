@@ -32,7 +32,26 @@ Encore runs as user 1000 unless you set `PUID` and `PGID`, and makes the `encore
 | `ENCORE_SCAN_MINUTES` | `60` | How often it checks the music folder for new songs, in minutes, or `0` for never. Songs on the server's own drives show up within seconds anyway, but a network share or Docker Desktop doesn't tell the server about new files. Each check can wake sleeping NAS drives, which is why it's hourly. |
 | `ENCORE_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, Nginx) or `tailscale serve`, so wrong passwords are counted per visitor instead of locking everyone out together. Only when the server can't be reached except through the proxy. |
 
-Open `http://<server-address>:4533` in a browser. The first person to open a new server picks its password, so set it up straight away. After that the server reads the music folder, showing its progress, and the library opens.
+## Set the first password
+
+Only someone with the setup token can choose the first password. Keep the data folder private and separate from your music share. Existing servers with a password skip this step.
+
+1. Start the server and copy the token from its private setup file.
+   - With **Docker Compose**, in the folder with your Compose file, run `docker compose up -d`, then `docker compose exec encore cat /data/setup-token`.
+   - On **Unraid**, open the Docker tab and start the Encore container. Click its icon, choose **Console** and run `cat /data/setup-token`.
+2. Open Encore in a browser using [HTTPS](#tailscale-https-and-listening-away-from-home) or `http://localhost:4533` on the server itself. Plain HTTP over the network exposes both the token and the password.
+3. Paste the token into the setup form and choose a password of at least 8 characters. Once setup succeeds, Encore removes the token file. Use just the password to sign in on other devices.
+
+If the server restarts before you finish, read the file again. Each restart replaces the unused token. If you changed `ENCORE_DATA_DIR`, look for `setup-token` in that folder instead of `/data`.
+
+## Reset a forgotten password
+
+This signs out every device, disconnects AcoustID, turns off automatic identification and clears the queue of songs waiting for lookup. Your music, playlists, likes, history and matches already waiting for review stay in place.
+
+1. Stop Encore. For Docker Compose, run `docker compose stop encore`. On Unraid, choose **Stop** for the container on the Docker tab.
+2. On the host, locate the folder mapped to `/data`. That's `./encore-data` in the Compose example. On Unraid, check the host path for `/data` in the container settings.
+3. Move `server.db` and any `server.db-wal`, `server.db-shm` and `server.db-journal` files together to a new private folder outside the data and music folders. Keep them secure because they contain sign-in and connection details. Leave `library.db` and its files in place.
+4. Run `docker compose start encore` or choose **Start** on Unraid. [Set the first password](#set-the-first-password) with the new token, then sign in again on each device.
 
 ## Back up and restore the library
 
@@ -120,11 +139,11 @@ Each browser keeps its own look, volume, equalizer and queue. The library, playl
 
 With "Identify new songs automatically" on in Settings, the server looks up new songs that are missing an album or cover by itself, even with no browser open. That switch is kept on the server, so it's the same in every browser. Matches are never applied on their own: they wait in Local files until you pick or skip each one, from any device.
 
-To identify songs by their sound too, click Connect to AcoustID under Music in Settings, then Open acoustid.org and approve Encore with your free AcoustID account. The connection is kept in `server.db`, so deleting it to reset the password also disconnects AcoustID.
+To identify songs by their sound too, click Connect to AcoustID under Music in Settings, then Open acoustid.org and approve Encore with your free AcoustID account. The connection is kept in `server.db`.
 
 On a phone it switches to a phone layout: tap a song to play it, and tap ⋯ for its menu. Adding the page to your home screen uses Encore's logo.
 
-Forgot the password? Stop the server, delete `server.db` from the data folder, and start it again. Your library stays, and the next visit picks a new password. "Identify new songs automatically" is also kept in `server.db`, so it goes back to off, and any new songs still waiting to be looked up are dropped.
+Forgot the password? [Reset it on the server](#reset-a-forgotten-password).
 
 ## The desktop app
 
@@ -141,7 +160,7 @@ Everything except the web app's page and files, `GET /api/status`, `POST /api/se
 | Request | What it does |
 |---|---|
 | `GET /api/status` | Version, whether a password still needs setting, whether you're signed in, and scan progress. |
-| `POST /api/setup` `{ "password": "..." }` | Sets the first password, at least 8 characters, and signs you in. |
+| `POST /api/setup` `{ "setupToken": "...", "password": "..." }` | Uses the single-use [setup token](#set-the-first-password) to set the first password (at least 8 characters) and sign you in. |
 | `POST /api/sign-in` `{ "password": "..." }` | Signs in. After ten tries in 15 minutes without the right password, that address has to wait. |
 | `POST /api/sign-out` | Signs this device out. |
 | `POST /api/call/<channel>` `{ "args": [...] }` | The same library, playlist and identify messages the desktop app sends, from `Channels` in `src/shared/api.ts`. Answers `{ "result": ... }`. |

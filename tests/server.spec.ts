@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, statSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -59,6 +60,44 @@ test.describe('Encore Server', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  test('a failed second start leaves the running server’s setup token usable', async () => {
+    const duplicate = spawnSync(process.execPath, ['server/dist/index.mjs'], {
+      env: { ...process.env, PORT: new URL(server.url).port, ENCORE_DATA_DIR: join(dir, 'data'), ENCORE_MUSIC_DIR: join(dir, 'music') },
+      timeout: 10_000,
+      encoding: 'utf8'
+    })
+    expect(duplicate.stderr).toContain('EADDRINUSE')
+    const response = await browser(server.url).post('/api/setup', { password: PASSWORD, setupToken: server.setupToken })
+    expect(response.status).toBe(200)
+  })
+
+  test('only the current setup token can claim a new server, once', async () => {
+    const client = browser(server.url)
+    for (const setupToken of [undefined, 123, 'wrong']) {
+      const response = await client.post('/api/setup', { password: PASSWORD, setupToken })
+      expect(response.status).toBe(401)
+      expect(response.headers.has('set-cookie')).toBe(false)
+    }
+    const file = join(dir, 'data', 'setup-token')
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o077).toBe(0)
+    const old = server.setupToken
+    expect(JSON.stringify(await client.status()).includes(old)).toBe(false)
+    await server.stop()
+    server = await startServer(dir)
+    const setupToken = server.setupToken
+    const claim = (token: string) => browser(server.url).post('/api/setup', { password: PASSWORD, setupToken: token })
+    expect((await claim(old)).status).toBe(401)
+    const attempts = await Promise.all([claim(setupToken), claim(setupToken)])
+    expect(attempts.map((r) => r.status).sort()).toEqual([200, 409])
+    expect(attempts.filter((r) => r.headers.has('set-cookie'))).toHaveLength(1)
+    expect(existsSync(file)).toBe(false)
+    await server.stop()
+    server = await startServer(dir)
+    expect(existsSync(file)).toBe(false)
+    expect((await claim(setupToken)).status).toBe(409)
+    expect((await browser(server.url).post('/api/sign-in', { password: PASSWORD })).status).toBe(200)
+  })
+
   test('first run sets a password, then the library, playlists and streaming work once signed in', async () => {
     const client = browser(server.url)
     expect(await client.status()).toMatchObject({ needsSetup: true, signedIn: false, songs: null })
@@ -69,10 +108,10 @@ test.describe('Encore Server', () => {
     expect((await client.post(`/api/call/${Channels.getTracks}`, { args: [] })).status).toBe(401)
 
     // Too short is explained rather than called wrong, and doesn't count as a password try.
-    const short = await client.post('/api/setup', { password: 'short' })
+    const short = await client.post('/api/setup', { setupToken: server.setupToken, password: 'short' })
     expect(short.status).toBe(400)
     expect((await short.json()).error).toContain('8')
-    const setUp = await client.post('/api/setup', { password: PASSWORD })
+    const setUp = await client.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })
     expect(setUp.status).toBe(200)
     const cookie = setUp.headers.get('set-cookie') ?? ''
     expect(cookie).toMatch(/HttpOnly/i)
@@ -123,7 +162,7 @@ test.describe('Encore Server', () => {
 
   test('signing in, signing out, too many wrong passwords, and staying signed in across a restart', async () => {
     const owner = browser(server.url)
-    await owner.post('/api/setup', { password: PASSWORD })
+    await owner.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })
 
     const other = browser(server.url)
     expect((await other.post('/api/sign-in', { password: 'wrong password' })).status).toBe(401)
@@ -157,7 +196,7 @@ test.describe('Encore Server', () => {
 
   test('scan progress and new songs reach signed-in browsers as events', async () => {
     const client = browser(server.url)
-    await client.post('/api/setup', { password: PASSWORD })
+    await client.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })
     await waitForScan(client)
 
     const controller = new AbortController()
@@ -201,7 +240,7 @@ test('the server checks its music folder on a timer, and turns down a timer it c
     const server = await startServer(dir, undefined, { ENCORE_SCAN_MINUTES: '0.01' })
     try {
       const client = browser(server.url)
-      await client.post('/api/setup', { password: PASSWORD })
+      await client.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })
       await waitForScan(client)
       const controller = new AbortController()
       const stream = await fetch(`${server.url}/api/events`, { headers: { Cookie: client.setCookieHeader() }, signal: controller.signal })
@@ -239,7 +278,7 @@ test('with Identify new songs automatically on, the server looks up new songs by
   let server = await startServer(dir, undefined, settings)
   try {
     const client = browser(server.url)
-    await client.post('/api/setup', { password: PASSWORD })
+    await client.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })
     await waitForScan(client)
     const saved = (): Promise<IdentifyResult[]> => client.call<IdentifyResult[]>(Channels.identifySaved)
 
@@ -319,7 +358,7 @@ test('new songs the server could not look up while offline are looked up after a
   let server = await startServer(dir, undefined, { ENCORE_LOOKUP_URL: 'http://127.0.0.1:9/search', ENCORE_LOOKUP_GAP_MS: '0' })
   try {
     const client = browser(server.url)
-    await client.post('/api/setup', { password: PASSWORD })
+    await client.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })
     await waitForScan(client)
     await client.call(Channels.setServerIdentifyNewSongs, true)
     writeFileSync(join(dir, 'music', 'numb.mp3'), makeMp3(3, { title: 'Numb', artist: 'Linkin Park' }))

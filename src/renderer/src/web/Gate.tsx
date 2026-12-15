@@ -74,11 +74,11 @@ export function Gate() {
     case 'setup':
       return (
         <PasswordForm
+          key="setup"
           title="Welcome to Encore Server"
-          description="Choose a password for this server. You'll use it to sign in from your browser, the Encore app and your phone."
+          description="Paste the code from the setup-token file in your server's data folder, then choose a password for all your devices."
           action="Set password"
-          confirm
-          send={setUpPassword}
+          setup
           onDone={refresh}
         />
       )
@@ -88,7 +88,6 @@ export function Gate() {
           title="Sign in to Encore"
           description="Enter the password chosen when this server was set up."
           action="Sign in"
-          send={signIn}
           onDone={refresh}
         />
       )
@@ -122,40 +121,50 @@ interface PasswordFormProps {
   title: string
   description: string
   action: string
-  // Asks for the password twice, for choosing a new one.
-  confirm?: boolean
-  send: (password: string) => Promise<unknown>
+  setup?: boolean
   onDone: () => Promise<void>
 }
 
-function PasswordForm({ title, description, action, confirm = false, send, onDone }: PasswordFormProps) {
+function PasswordForm({ title, description, action, setup = false, onDone }: PasswordFormProps) {
+  const tokenId = useId()
   const passwordId = useId()
   const repeatId = useId()
   const errorId = useId()
+  const [setupToken, setSetupToken] = useState('')
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ message: string; field?: string } | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const validation = (id: string) => error?.field === id ? { 'aria-describedby': errorId, 'aria-invalid': true } : {}
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
-    if (confirm && password.length < PASSWORD_LENGTH.min) {
-      setError(`Use at least ${PASSWORD_LENGTH.min} characters.`)
+    if (setup && !setupToken.trim()) {
+      setError({ message: 'Enter the setup token from the server.', field: tokenId })
       return
     }
-    if (confirm && password !== repeat) {
-      setError("The passwords don't match.")
+    if (setup && password.length < PASSWORD_LENGTH.min) {
+      setError({ message: `Use at least ${PASSWORD_LENGTH.min} characters.`, field: passwordId })
+      return
+    }
+    if (setup && password !== repeat) {
+      setError({ message: "The passwords don't match.", field: repeatId })
       return
     }
     setBusy(true)
     setError(null)
     try {
-      await send(password)
+      if (setup) await setUpPassword(password, setupToken.trim())
+      else await signIn(password)
       await onDone()
     } catch (failure) {
       // Someone else finished setting up first, so this device signs in instead.
       if (failure instanceof ServerError && failure.status === 409) return onDone()
-      setError(failure instanceof ServerError ? failure.message : "Couldn't reach Encore Server. Try again.")
+      setError({
+        message: failure instanceof ServerError ? failure.message : "Couldn't reach Encore Server. Try again.",
+        field: failure instanceof ServerError && failure.status === 401 ? (setup ? tokenId : passwordId) : undefined
+      })
       setBusy(false)
     }
   }
@@ -164,22 +173,38 @@ function PasswordForm({ title, description, action, confirm = false, send, onDon
     <Screen title={title}>
       <p className={styles.text}>{description}</p>
       <form className={styles.form} onSubmit={(event) => void submit(event)} noValidate>
+        {setup && (
+          <>
+            <label className={styles.label} htmlFor={tokenId}>
+              Setup token
+            </label>
+            <input
+              id={tokenId}
+              className={styles.input}
+              type="password"
+              autoComplete="one-time-code"
+              autoFocus
+              value={setupToken}
+              {...validation(tokenId)}
+              onChange={(event) => setSetupToken(event.target.value)}
+            />
+          </>
+        )}
         <label className={styles.label} htmlFor={passwordId}>
-          {confirm ? 'New password' : 'Password'}
+          {setup ? 'New password' : 'Password'}
         </label>
         <input
           id={passwordId}
           className={styles.input}
           type="password"
-          autoComplete={confirm ? 'new-password' : 'current-password'}
-          autoFocus
+          autoComplete={setup ? 'new-password' : 'current-password'}
+          autoFocus={!setup}
           maxLength={PASSWORD_LENGTH.max}
           value={password}
-          aria-describedby={error ? errorId : undefined}
-          aria-invalid={error ? true : undefined}
+          {...validation(passwordId)}
           onChange={(event) => setPassword(event.target.value)}
         />
-        {confirm && (
+        {setup && (
           <>
             <label className={styles.label} htmlFor={repeatId}>
               Type it again
@@ -191,13 +216,14 @@ function PasswordForm({ title, description, action, confirm = false, send, onDon
               autoComplete="new-password"
               maxLength={PASSWORD_LENGTH.max}
               value={repeat}
+              {...validation(repeatId)}
               onChange={(event) => setRepeat(event.target.value)}
             />
           </>
         )}
         {error && (
           <p id={errorId} className={styles.error} role="alert">
-            {error}
+            {error.message}
           </p>
         )}
         <Button type="submit" variant="primary" disabled={busy || !password}>

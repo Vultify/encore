@@ -34,6 +34,7 @@ test.afterEach(async () => {
 async function setUp(page: Page): Promise<void> {
   await page.goto(server.url)
   await expect(page.getByRole('heading', { name: 'Welcome to Encore Server' })).toBeVisible()
+  await page.getByLabel('Setup token').fill(server.setupToken)
   await page.getByLabel('New password').fill(PASSWORD)
   await page.getByLabel('Type it again').fill(PASSWORD)
   await page.getByRole('button', { name: 'Set password' }).click()
@@ -46,6 +47,11 @@ test('a new server picks a password, then plays the library in the browser witho
   await expect(page.getByRole('heading', { name: 'Welcome to Encore Server' })).toBeVisible()
 
   // Mistakes are caught before anything is sent.
+  const token = page.getByLabel('Setup token')
+  await page.getByLabel('New password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Set password' }).click()
+  await expect(page.getByRole('alert')).toContainText('Enter the setup token')
+  await token.fill('incorrect')
   await page.getByLabel('New password').fill('short')
   await page.getByLabel('Type it again').fill('short')
   await page.getByRole('button', { name: 'Set password' }).click()
@@ -56,6 +62,11 @@ test('a new server picks a password, then plays the library in the browser witho
   await expect(page.getByRole('alert')).toHaveText("The passwords don't match.")
 
   await page.getByLabel('Type it again').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Set password' }).click()
+
+  await expect(page.getByRole('alert')).toContainText(/setup token/i)
+  await expect(token).toHaveAttribute('aria-invalid', 'true')
+  await token.fill(` ${server.setupToken} `)
   await page.getByRole('button', { name: 'Set password' }).click()
 
   // The library the server scanned is there, with its covers.
@@ -397,12 +408,15 @@ test('the server connects to AcoustID from Settings, and stays connected until d
 test('a second device setting up a server someone just set up is sent to sign in', async ({ page, request }) => {
   await page.goto(server.url)
   await expect(page.getByRole('heading', { name: 'Welcome to Encore Server' })).toBeVisible()
+  await page.getByLabel('Setup token').fill(server.setupToken)
   // Another device finishes setting up first.
-  expect((await request.post(`${server.url}/api/setup`, { data: { password: PASSWORD } })).ok()).toBe(true)
+  expect((await request.post(`${server.url}/api/setup`, { data: { password: PASSWORD, setupToken: server.setupToken } })).ok()).toBe(true)
   await page.getByLabel('New password').fill(PASSWORD)
   await page.getByLabel('Type it again').fill(PASSWORD)
   await page.getByRole('button', { name: 'Set password' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
+  await expect(page.getByLabel('Setup token')).toHaveCount(0)
+  await expect(page.getByLabel('Password')).toHaveValue('')
 })
 
 test.describe('on a phone', () => {
