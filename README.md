@@ -79,7 +79,7 @@ For offline recovery, quit Encore completely, including the tray, or stop the se
 
 ## Privacy
 
-Encore has no accounts, ads, or analytics, and it doesn't collect anything about you. Your library and settings stay on your computer. It only goes online to identify songs and to check for updates. [`PRIVACY.md`](PRIVACY.md) says exactly what it sends and where.
+Encore has no ads or analytics. Your library stays on your computer or on your own Encore Server, where everyone signed in shares it. Read the [privacy note](PRIVACY.md) for what Encore stores and what it sends when identifying songs or checking for updates.
 
 ## Building it yourself
 
