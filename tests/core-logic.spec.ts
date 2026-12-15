@@ -64,6 +64,25 @@ test.describe('the core in plain Node', () => {
     expect(allTracks()[0].id).toBeGreaterThan(id)
   })
 
+  test('batch refresh and likes return current matches in order and skip missing IDs', async () => {
+    const paths = ['a.mp3', 'b.mp3'].map((name) => join(dir, 'music', name))
+    for (const path of paths) writeFileSync(path, makeMp3(2, { title: 'Original' }))
+    const [a, b] = (await importMusic(paths)).added
+    saveMatch(a.id, {
+      source: 'itunes', sourceId: '123', title: 'Matched', artist: 'Band', album: 'Album',
+      albumArtist: null, trackNumber: 1, discNumber: null, year: null, artworkId: null
+    })
+    for (const path of paths) writeFileSync(path, makeMp3(4, { title: 'Changed' }))
+    expect((await importMusic(paths)).updated).toMatchObject([
+      { id: a.id, title: 'Matched', identified: true },
+      { id: b.id, title: 'Changed', identified: false }
+    ])
+    expect(setLiked([b.id, 999, a.id], true)).toMatchObject([
+      { id: b.id, title: 'Changed', likedAt: expect.any(Number) },
+      { id: a.id, title: 'Matched', likedAt: expect.any(Number) }
+    ])
+  })
+
   test('scans a folder, keeps a playlist and streams a song with seeking', async () => {
     writeFileSync(join(dir, 'music', 'numb.mp3'), makeMp3(3, { title: 'Numb', artist: 'Linkin Park', album: 'Meteora' }))
 

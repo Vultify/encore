@@ -173,9 +173,17 @@ export function trackCount(): number {
   return (library().prepare('SELECT COUNT(*) AS count FROM tracks').get() as { count: number }).count
 }
 
+// Keep the prepared statement local to one operation. Switching libraries closes its connection.
+function trackLookup(): (id: number) => Track | null {
+  const statement = library().prepare(`${SELECT_TRACKS} AND t.id = ?`)
+  return (id) => {
+    const row = statement.get(id) as TrackRow | undefined
+    return row ? toTrack(row) : null
+  }
+}
+
 export function trackById(id: number): Track | null {
-  const row = library().prepare(`${SELECT_TRACKS} AND t.id = ?`).get(id) as TrackRow | undefined
-  return row ? toTrack(row) : null
+  return trackLookup()(id)
 }
 
 // The file behind a library song, or null for an unknown id.
@@ -189,18 +197,23 @@ export function trackFile(id: number): { path: string; format: AudioFormat } | n
 // A rescan only needs the file details, even when a song has an identified match.
 export function storedStamps(paths: string[]): Map<string, FileStamp> {
   const statement = library().prepare("SELECT file_size, file_modified FROM tracks WHERE source = 'local' AND location_key = ?")
-  const found = new Map<string, FileStamp>()
-  for (const path of paths) {
-    const key = locationKey(path)
-    const row = statement.get(key) as Pick<TrackRow, 'file_size' | 'file_modified'> | undefined
-    if (row) found.set(key, { size: row.file_size ?? -1, modified: row.file_modified ?? -1 })
-  }
-  return found
+  // One read transaction for the batch avoids reacquiring the WAL lock for every path.
+  return transaction(() => {
+    const found = new Map<string, FileStamp>()
+    for (const path of paths) {
+      const key = locationKey(path)
+      const row = statement.get(key) as Pick<TrackRow, 'file_size' | 'file_modified'> | undefined
+      if (row) found.set(key, { size: row.file_size ?? -1, modified: row.file_modified ?? -1 })
+    }
+    return found
+  })
 }
 
 // Inserts new songs and refreshes changed ones in one transaction, then returns them with their ids.
 export function saveTracks(entries: { track: NewTrack; stamp: FileStamp }[]): Track[] {
+  if (!entries.length) return []
   const database = library()
+  const lookup = trackLookup()
   const upsert = database.prepare(`
     INSERT INTO tracks (location, location_key, format, title, artist, album, album_artist, track_number,
       disc_number, year, duration, artwork_id, file_size, file_modified, added_at)
@@ -220,7 +233,7 @@ export function saveTracks(entries: { track: NewTrack; stamp: FileStamp }[]): Tr
         t.path, locationKey(t.path), t.format, t.title, t.artist, t.album, t.albumArtist, t.trackNumber,
         t.discNumber, t.year, t.duration, t.artworkId, stamp.size, stamp.modified, now
       ) as { id: number }
-      return trackById(id) ?? []
+      return lookup(id) ?? []
     })
   )
 }
@@ -245,7 +258,7 @@ export function removeTracks(trackIds: number[]): number[] {
 // Which of these paths belong to songs taken out of the library.
 export function removedLocations(paths: string[]): Set<string> {
   const statement = library().prepare("SELECT 1 FROM removed_tracks WHERE source = 'local' AND location_key = ?")
-  return new Set(paths.map(locationKey).filter((key) => statement.get(key)))
+  return transaction(() => new Set(paths.map(locationKey).filter((key) => statement.get(key))))
 }
 
 // Songs added again by hand are welcome back, so the music folders keep them from then on.
@@ -261,6 +274,7 @@ export function trackLocations(): { id: number; location: string }[] {
 
 // Likes or unlikes songs and returns them as they are now.
 export function setLiked(trackIds: number[], liked: boolean): Track[] {
+  const lookup = trackLookup()
   const update = library().prepare(
     "UPDATE tracks SET liked_at = CASE WHEN ? THEN coalesce(liked_at, ?) ELSE NULL END WHERE source = 'local' AND id = ? RETURNING id"
   )
@@ -268,7 +282,7 @@ export function setLiked(trackIds: number[], liked: boolean): Track[] {
   return transaction(() =>
     trackIds.flatMap((id) => {
       const row = update.get(liked ? 1 : 0, now, id) as { id: number } | undefined
-      return (row && trackById(row.id)) ?? []
+      return (row && lookup(row.id)) ?? []
     })
   )
 }
