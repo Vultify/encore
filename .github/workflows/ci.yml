@@ -13,6 +13,26 @@ permissions:
   contents: read
 
 jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        directory: ['.', 'server']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      # The root dev dependencies include packages bundled into Encore Server.
+      - run: npm audit --include=dev --audit-level=high
+        working-directory: ${{ matrix.directory }}
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15

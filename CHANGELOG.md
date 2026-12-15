@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Dependabot checks npm packages, GitHub Actions and Docker images weekly. CI audits both npm lockfiles and fails on high or critical vulnerabilities.
 - Encore Server restricts its sign-in database and AcoustID key to the server user on Linux. Startup and restore now require a [data volume that supports Unix permissions](server/README.md#running-it) on Linux. Settings links to the updated [privacy note](PRIVACY.md) for desktop and server use.
 - Song lookups time out and stop oversized downloads. Encore checks each cover redirect, and Encore Server limits simultaneous library and artwork requests so playback stays available.
 - Encore Server limits remote commands to supported operations. It skips linked music and covers and treats songs outside the configured music folder as missing.

@@ -1,6 +1,6 @@
 # Encore Roadmap
 
-Phase 8A is complete. Phase 8B is in progress. Version numbers below are targets.
+Phases 8A and 8B are complete. Phase 8C is next. Version numbers below are targets.
 
 ## How we ship each phase
 
@@ -147,7 +147,7 @@ Use the same protections for local drives and network shares.
 - [x] Explicitly allowlist server operations. Enforce music folder boundaries for scans, watchers, streams, artwork and tag writes.
 - [x] Set timeouts for external lookups, check artwork redirects and enforce download limits while streaming. Limit concurrent expensive server requests.
 - [x] Review server AcoustID key storage. Update [privacy information](PRIVACY.md) for Linux and server use. Give Settings a working Privacy link until the public page is live.
-- [ ] Enable automated dependency updates and audit both lockfiles in CI.
+- [x] Enable automated dependency updates and audit both lockfiles in CI.
 
 ## Phase 8C — NAS and network storage
 

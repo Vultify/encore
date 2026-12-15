@@ -1,0 +1,32 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /server
+    schedule:
+      interval: weekly
+    # Upgrade Node, its types and the Docker image together with .node-version.
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+    groups:
+      react:
+        patterns: [react, react-dom, '@types/react', '@types/react-dom']
+      # Keep sharp in the server image on the version tested at the root.
+      shared-packages:
+        group-by: dependency-name
+        patterns: [sharp]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
