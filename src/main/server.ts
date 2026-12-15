@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { coreHost } from '../core/host'
 import { createLibraryBackup } from '../core/library/backup'
 import { Channels, PASSWORD_LENGTH, type ServerConnection } from '../shared/api'
-import { savedServer, saveServer, type ServerLink } from './settings'
+import { saveServer, type ServerLink } from './settings'
 import { log } from './log'
 import { isLinux } from './platform'
 import { currentLink, currentServer, prepareLocalLibrary, switchLibrary } from './activeLibrary'
@@ -329,30 +329,23 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
     }
   })
 
-  // Keep the token for retries. A server that's offline must never lock someone out of local music.
-  async function endSession(link: ServerLink, disconnecting = false): Promise<boolean> {
+  // Keep the old token in memory for retries, even after the window has switched libraries.
+  async function endSession(link: ServerLink): Promise<void> {
     while (!link.token || !(await signOut(link))) {
       const win = getMainWindow()
-      if (!win || win.isDestroyed()) return false
-      const buttons = disconnecting ? ['Cancel', 'Disconnect anyway'] : ['Continue']
-      if (link.token || disconnecting) buttons.unshift('Retry')
+      if (!win || win.isDestroyed()) return
       const { response } = await dialog.showMessageBox(win, {
         type: 'warning',
         message: "Couldn't confirm sign-out",
         detail: link.token
-          ? `The session on ${link.address} may still be active. Check your connection and try again.`
+          ? `The session on ${link.address} may still be active. Check your connection and retry, or continue without signing out.`
           : `Encore couldn't unlock the saved sign-in. The session on ${link.address} may still be active.`,
-        buttons,
+        buttons: link.token ? ['Retry', 'Continue'] : ['Continue'],
         defaultId: 0,
-        cancelId: buttons.indexOf(disconnecting ? 'Cancel' : 'Continue')
+        cancelId: link.token ? 1 : 0
       })
-      if (buttons[response] !== 'Retry') return buttons[response] === 'Disconnect anyway'
-      if (!link.token) {
-        const saved = savedServer()
-        if (saved?.address === link.address) link = saved
-      }
+      if (!link.token || response !== 0) return
     }
-    return true
   }
 
   // Signing in takes a moment, so a Disconnect pressed meanwhile is turned away rather than racing it.
@@ -381,9 +374,10 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
     try {
       const problem = prepareLocalLibrary()
       if (problem) return problem
-      if (!(await endSession(previous, true))) return "Couldn't confirm sign-out. Encore stayed connected."
+      // Unloading the player sends its final listening updates using the current session.
       await switchLibrary(null)
       saveServer(null)
+      await endSession(previous)
       return null
     } finally {
       busy = false

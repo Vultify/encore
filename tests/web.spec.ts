@@ -102,18 +102,23 @@ test('a new server picks a password, then plays the library in the browser witho
   await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
 })
 
-test('failed sign-out keeps Settings open for a retry until the server confirms', async ({ page }) => {
+test('failed sign-out offers a retry even after leaving Settings', async ({ page }) => {
   await setUp(page)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
   const button = page.getByRole('button', { name: 'Sign out' })
-  for (const status of [502, 200]) {
-    await page.route('**/api/sign-out', (route) => route.fulfill({ status, body: 'Gateway error' }), { times: 1 })
-    await button.click()
-    await expect(page.getByRole('alert')).toContainText("Couldn't confirm sign-out")
-    await expect(button).toBeEnabled()
-  }
-  await page.screenshot({ path: 'test-results/sign-out-retry.png' })
+  const warning = page.getByRole('status').filter({ hasText: "Couldn't confirm sign-out" })
+  await page.route('**/api/sign-out', async (route) => {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Home' }).click()
+    await route.fulfill({ status: 502 })
+  }, { times: 1 })
   await button.click()
+  await expect(warning).toHaveAttribute('data-visible', 'true')
+  await page.screenshot({ path: 'test-results/sign-out-retry.png' })
+  await page.route('**/api/sign-out', (route) => route.fulfill({ status: 200, body: 'Gateway error' }), { times: 1 })
+  const retry = warning.getByRole('button', { name: 'Retry' })
+  await retry.click()
+  await expect(warning).toHaveAttribute('data-visible', 'true')
+  await retry.click()
   await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
 })
 
