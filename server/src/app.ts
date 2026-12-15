@@ -165,8 +165,13 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
   // Everything below needs a signed-in device.
   for (const path of ['/api/*', '/media/*', '/art/*']) {
     app.use(path, async (c, next) => {
-      if (!signedIn(c)) return c.json({ error: 'Not signed in' }, 401)
+      const token = getCookie(c, SESSION_COOKIE)
+      const session = auth.checkSession(token)
+      if (!session.signedIn) return c.json({ error: 'Not signed in' }, 401)
       await next()
+      // Media and artwork handlers return their own Response. Renew on the final response,
+      // without overwriting a cookie cleared by a password change or sign-out.
+      if (session.renew && token && !c.res.headers.has('Set-Cookie')) sessionCookie(c, token)
     })
   }
 

@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, statSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
@@ -158,6 +159,25 @@ test.describe('Encore Server', () => {
       body: 'args=[]'
     })
     expect(form.status).toBe(400)
+  })
+
+  test('playing a song or loading its cover renews the browser cookie', async () => {
+    const client = browser(server.url)
+    await client.post('/api/setup', { setupToken: server.setupToken, password: PASSWORD })
+    await waitForScan(client)
+    const [track] = await client.call<Track[]>(Channels.getTracks)
+    const db = new DatabaseSync(join(dir, 'data', 'server.db'))
+    try {
+      for (const path of [`/media/track/${track.id}`, `/art/local/${track.artworkId}`]) {
+        db.prepare('UPDATE sessions SET used_at = ?').run(Date.now() - 2 * 60 * 60 * 1000)
+        const response = await client.send(path)
+        expect(response.status).toBe(200)
+        await response.arrayBuffer()
+        expect(response.headers.get('set-cookie')?.includes('Max-Age=2592000')).toBe(true)
+      }
+    } finally {
+      db.close()
+    }
   })
 
   test('signing in, signing out, too many wrong passwords, and staying signed in across a restart', async () => {

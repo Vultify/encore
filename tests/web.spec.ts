@@ -162,6 +162,24 @@ test('Manage devices retries a failed load and signs out just the other device',
   expect((await page.request.get(`${server.url}/api/devices`)).ok()).toBe(true)
 })
 
+test('retrying after a lost sign-out reply clears the warning and the stale device', async ({ page, request }) => {
+  const settings = await serverSettings(page, request)
+  await settings.getByRole('button', { name: 'Manage devices' }).click()
+  const rows = settings.getByRole('list', { name: 'Signed-in devices' }).getByRole('listitem')
+  const signOut = rows.getByRole('button', { name: 'Sign out' })
+  await page.route('**/api/revoke-device', async (route) => {
+    expect((await route.fetch()).ok()).toBe(true)
+    await route.fulfill({ status: 502 })
+  }, { times: 1 })
+  await signOut.click()
+  const warning = page.getByRole('status').filter({ hasText: "Couldn't confirm sign-out" })
+  await expect(warning).toHaveAttribute('data-visible', 'true')
+  expect((await request.get(`${server.url}/api/devices`)).status()).toBe(401)
+  await signOut.click()
+  await expect(rows).toHaveCount(1)
+  await expect(warning).not.toHaveAttribute('data-visible', 'true')
+})
+
 test('a failed device sign-out warns even after leaving Settings', async ({ page, request }) => {
   const settings = await serverSettings(page, request)
   await settings.getByRole('button', { name: 'Manage devices' }).click()
@@ -276,6 +294,19 @@ test('dropping a file on the page is turned away instead of leaving Encore', asy
   expect(prevented).toBe(true)
   expect(page.url()).toBe(before)
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+})
+
+test('a proxy error opening the event stream does not stop library updates', async ({ page }) => {
+  await page.route('**/api/events', (route) => route.fulfill({ status: 502 }), { times: 1 })
+  const connected = page.waitForResponse((response) => response.url().endsWith('/api/events') && response.ok(), { timeout: 10_000 })
+  await setUp(page)
+  await connected
+  const library = page.getByRole('region', { name: 'Library' })
+  await library.getByRole('tab', { name: 'Local files' }).click()
+  const songs = library.getByRole('list', { name: 'Local files' }).getByRole('listitem')
+  await expect(songs).toHaveCount(2)
+  writeFileSync(join(dir, 'music', 'new.mp3'), makeMp3(4, { title: 'New song' }))
+  await expect(songs).toHaveCount(3, { timeout: 10_000 })
 })
 
 test('songs the server found while restarting show up once the page reconnects', async ({ page }) => {

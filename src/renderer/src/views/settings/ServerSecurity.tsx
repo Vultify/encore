@@ -2,11 +2,12 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { PASSWORD_LENGTH, type ServerControls, type ServerDevice } from '@shared/api'
 import { Button } from '@/components/Button/Button'
 import { ConfirmDialog } from '@/components/Dialog/Dialog'
-import { notify } from '@/store/notice'
+import { clearNotice, notify } from '@/store/notice'
 import styles from './settings.module.css'
 
 type Security = NonNullable<ServerControls['security']>
 
+const signOutWarning = "Couldn't confirm sign-out. Check Manage devices in Settings to see who still has access."
 const date = (time: number): string => new Date(time).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
 
 export function DeviceList({ security }: { security: Security }) {
@@ -20,6 +21,7 @@ export function DeviceList({ security }: { security: Security }) {
     setBusy(true)
     try {
       setDevices(await security.devices())
+      clearNotice(signOutWarning)
     } catch {
       setError("Couldn't load devices. Check your connection and try again.")
     } finally {
@@ -36,9 +38,10 @@ export function DeviceList({ security }: { security: Security }) {
     try {
       if (!device) return await security.signOutAll()
       await security.revokeDevice(device.id)
+      clearNotice(signOutWarning)
       setDevices((list) => list?.filter((other) => other.id !== device.id) ?? null)
     } catch {
-      notify("Couldn't confirm sign-out. Check Manage devices in Settings to see who still has access.", {
+      notify(signOutWarning, {
         persist: true,
         action: { label: 'Got it', run: () => {} }
       })
