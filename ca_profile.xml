@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CommunityApplications>
+  <Profile>I maintain Encore Server, a music server for your own collection. See the server guide for setup and GitHub Issues for support.</Profile>
+  <Icon>https://raw.githubusercontent.com/Vultify/encore/main/resources/icon.png</Icon>
+  <WebPage>https://github.com/Vultify/encore</WebPage>
+  <Forum>https://github.com/Vultify/encore/issues</Forum>
+</CommunityApplications>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Container version="2">
+  <Name>encore-server</Name>
+  <Repository>ghcr.io/vultify/encore-server:latest</Repository>
+  <Registry>https://ghcr.io</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Vultify/encore/issues</Support>
+  <Project>https://github.com/Vultify/encore</Project>
+  <ReadMe>https://github.com/Vultify/encore/blob/main/server/README.md#unraid</ReadMe>
+  <Overview>Stream your music collection to a browser, phone or the Encore desktop app. Share playlists and listening history across devices and identify songs with missing tags. Choose a music folder before starting. Keep appdata private and use HTTPS for sign-in. The server guide explains how to get your setup token.</Overview>
+  <Category>MediaServer:Music</Category>
+  <WebUI>http://[IP]:[PORT:4533]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Vultify/encore/main/templates/encore-server.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Vultify/encore/main/resources/icon.png</Icon>
+  <Config Name="Web interface" Target="4533" Default="4533" Mode="tcp" Description="HTTP port. Use an HTTPS proxy for network access. Do not forward this port to the internet." Type="Port" Display="always" Required="true" Mask="false">4533</Config>
+  <Config Name="Music" Target="/music" Default="" Mode="ro" Description="Choose the folder containing your music. Read-only keeps Encore from changing your files." Type="Path" Display="always" Required="true" Mask="false"/>
+  <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/encore-server" Mode="rw" Description="Private local folder for Encore only. Encore changes ownership of its contents at startup. Keep it separate from music." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/encore-server</Config>
+  <Config Name="User ID" Target="PUID" Default="99" Mode="" Description="User that reads music and owns appdata. Unraid normally uses nobody (99)." Type="Variable" Display="advanced" Required="true" Mask="false">99</Config>
+  <Config Name="Group ID" Target="PGID" Default="100" Mode="" Description="Group allowed to read music. Unraid normally uses users (100)." Type="Variable" Display="advanced" Required="true" Mask="false">100</Config>
+  <Config Name="Default scan interval" Target="ENCORE_SCAN_MINUTES" Default="60" Mode="" Description="Minutes between scans, or 0 for off. Choose Server default in Encore Settings to follow this value." Type="Variable" Display="advanced" Required="true" Mask="false">60</Config>
+</Container>
