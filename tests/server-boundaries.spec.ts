@@ -51,6 +51,12 @@ test('devices share recent file checks until a scan or library removal', async (
   renameSync(path, join(dir, 'offline.mp3'))
   expect(await second.call(Channels.findMissing)).toEqual([])
   expect((await second.send(`/media/track/${track.id}`)).status).toBe(404)
+  expect(await client.call(Channels.findMissing)).toEqual([track.id])
+  renameSync(join(dir, 'offline.mp3'), path)
+  await second.call(Channels.scanMusicFolders)
+  expect(await client.call(Channels.findMissing)).toEqual([])
+
+  renameSync(path, join(dir, 'offline.mp3'))
   await second.call(Channels.scanMusicFolders)
   expect(await client.call(Channels.findMissing)).toEqual([track.id])
   await client.call(Channels.removeTracks, [track.id])

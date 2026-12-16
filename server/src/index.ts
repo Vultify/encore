@@ -185,6 +185,7 @@ const app = createApp({
   auth,
   events,
   scanner,
+  onMissingFile: missing.invalidate,
   handlers,
   webDir: existsSync(webDir) ? webDir : null
 })
