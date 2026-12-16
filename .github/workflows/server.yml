@@ -80,8 +80,6 @@ jobs:
           context: https://github.com/Vultify/encore.git#95d97d895031a4030c7e7857e0f3faaa1b909fae
           load: true
           tags: encore-server:old
-          cache-from: type=gha,scope=old-${{ matrix.chip }}
-          cache-to: type=gha,mode=max,scope=old-${{ matrix.chip }}
 
       - name: Check the image can replace the older one
         run: server/test-image-upgrade.sh encore-server:old encore-server:test

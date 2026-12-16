@@ -78,7 +78,7 @@ if (!saved) {
   assert.equal(ids.length, 3)
   await call('library:set-liked', [ids[1]], true)
   await call('playlists:create', 'Road trip', [ids[2], ids[0]])
-  await call('library:start-listen', ids[0], null)
+  await call('library:update-listen', await call('library:start-listen', ids[0], null), 42, true)
 }
 
 const tracks = await call('library:get-tracks')
@@ -90,13 +90,21 @@ const db = new DatabaseSync('/data/library.db', { readOnly: true })
 const held = {
   tracks: tracks.map(({ id, path, title, artist, likedAt, addedAt }) => ({ id, path, title, artist, likedAt, addedAt })),
   playlists: (await call('playlists:list')).map(({ id, name, entries }) => ({ id, name, songs: entries.map((entry) => entry.trackId) })),
-  listens: db.prepare('SELECT track_id, played_at FROM plays ORDER BY id').all().map((row) => ({ ...row }))
+  listens: db.prepare('SELECT track_id, played_at, listened_seconds, counted FROM plays ORDER BY id').all().map((row) => ({ ...row }))
 }
-assert.equal(held.listens.length, 1)
+assert.equal(held.tracks.filter((track) => track.likedAt).length, 1)
+assert.equal(held.playlists[0].songs.length, 2)
+assert.equal(held.listens[0].listened_seconds, 42)
+assert.equal(held.listens[0].counted, 1)
 assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok')
 if (saved) {
   assert.deepEqual(held, saved.held)
-  assert.ok(readdirSync('/data/backups').some((file) => /^library-v\d+-before-v\d+\.db$/.test(file)), 'the library was copied first')
+  const name = readdirSync('/data/backups').find((file) => /^library-v\d+-before-v\d+\.db$/.test(file))
+  assert.ok(name, 'the library was copied first')
+  const copy = new DatabaseSync(`/data/backups/${name}`, { readOnly: true })
+  assert.equal(`library-v${copy.prepare('PRAGMA user_version').get().user_version}`, name.split('-before')[0])
+  const liked = copy.prepare('SELECT id FROM tracks WHERE liked_at IS NOT NULL').all().map((row) => row.id)
+  assert.deepEqual(liked, held.tracks.filter((track) => track.likedAt).map((track) => track.id))
   assert.equal((await post('sign-in', { password })).status, 200, 'the password still works')
 } else console.log(JSON.stringify({ password, cookie: headers.Cookie, held }))
 NODE
