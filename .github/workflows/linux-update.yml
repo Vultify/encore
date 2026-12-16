@@ -25,16 +25,14 @@ jobs:
           cache: npm
 
       - run: npm ci
+      # A version above any release, so the last one always sees this build as an update.
+      - run: npm version 98.0.0 --no-git-tag-version
       - run: npm run dist:linux
 
       - name: Download the last release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          this=v$(node -p "require('./package.json').version")
-          last=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName --jq "[.[].tagName | select(. != \"$this\")][0]")
-          echo "Updating from $last to $this"
-          gh release download "$last" --repo "$GITHUB_REPOSITORY" --pattern Encore-x86_64.AppImage --dir last-release
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern Encore-x86_64.AppImage --dir last-release
 
       # GitHub's Ubuntu blocks the sandbox Chromium sets up for itself. Desktops Encore runs on allow it.
       - name: Let Chromium use its sandbox

@@ -178,8 +178,10 @@ test('the last release updates itself to this build and keeps the library and st
   expect(command).toContain(old.updated)
   page = await open(old.updated, {}, ['--hidden'])
   expect(await app?.evaluate(({ app }) => app.getVersion())).toBe(NEW_VERSION)
+  // A window that isn't meant to stay hidden shows once it has drawn, so it gets the time to.
+  await expect.poll(async () => JSON.stringify(await library(page))).toBe(JSON.stringify(before))
+  await page.waitForTimeout(2000)
   expect(await app?.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((win) => win.isVisible()))).toBe(false)
-  expect(await library(page)).toEqual(before)
 
   await app?.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show())
   const stillOn = await openSettings(page)
