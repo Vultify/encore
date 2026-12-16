@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Every change is now tested by letting the last released Encore update itself to the new build on Windows and Linux. The check covers the library, likes, playlists and starting at sign-in.
 - [A standby test for NAS owners](server/README.md#sleeping-nas-drives) to compare hourly scans with scheduled scans turned off.
 - An [Unraid template](server/README.md#unraid) for testing Encore Server with a local image. It mounts music read-only and stores the library in a separate appdata folder.
 - In Settings under Music, choose how often Encore Server scans for new songs or turn scheduled scans off. The schedule is shared across devices and takes effect without a restart.
@@ -40,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Near the end of each song, Encore reads the start of the next one, so music on a NAS whose drives have gone to sleep moves on to the next song without a 5 to 10 second pause.
 
 ### Fixed
+- Beta releases are marked as pre-releases, so they aren't offered to people on a regular version.
 - Encore now warns you if it can't confirm sign-out and lets you retry. On desktop, you can still return to local music while the server is offline.
 - Updated packaging and audio tag dependencies to address security advisories.
 - Music scans now explain when a drive or network share is unavailable, access is denied or a download is still changing. Encore keeps the songs it can read and suggests what to check before scanning again.

@@ -58,5 +58,7 @@ if (draft === false) stop(`${tag} was published while the AppImage was building.
 if (draft === null) {
   run('gh', ['release', 'create', tag, '--draft', '--verify-tag', '--title', `Encore ${version}`, '--notes', 'Release notes to come.'])
 }
+// A beta like v1.2.0-beta.1 is marked as a pre-release, so it isn't offered to everyone or linked as the latest.
+if (version.includes('-')) run('gh', ['release', 'edit', tag, '--prerelease'])
 run('gh', ['release', 'upload', tag, ...FILES, '--clobber'])
 console.log(`\nAdded the AppImage to the ${tag} draft. Publish it on GitHub once the Windows installer is there too.`)

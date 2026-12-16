@@ -7,12 +7,17 @@ on:
     branches-ignore: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -35,10 +40,24 @@ jobs:
       # Type check, build, and every app test.
       - run: npm test
 
+      # A version above any release, so the last one always sees this build as an update.
+      - run: npm version 98.0.0 --no-git-tag-version
+        if: success() || failure()
+
       # Builds the real installer and checks the installed app, even when an app test above failed.
       # Playwright clears its output folder on startup. Keep the first run's failure reports.
       - run: npm run test:packaged -- --output=test-results/packaged
         if: success() || failure()
+
+      # Installs the last release, lets it update itself to the build above, and checks starting with Windows.
+      - name: Download the last release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern Encore-Setup.exe --dir last-release
+      - run: npm run test:upgrade -- --output=test-results/upgrade
+        env:
+          ENCORE_UPGRADE_FROM: last-release/Encore-Setup.exe
 
       - name: Keep screenshots and test output
         if: always()

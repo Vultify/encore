@@ -46,6 +46,10 @@ jobs:
             echo "$GITHUB_REF_NAME is already published, so it's left as it is."
             exit 1
           fi
+          # Marked as a pre-release, a beta like v1.2.0-beta.1 isn't offered to everyone or linked as the latest download.
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease
+          fi
 
       - uses: actions/setup-node@v4
         with:

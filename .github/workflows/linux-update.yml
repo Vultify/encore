@@ -1,0 +1,51 @@
+# Builds the AppImage and lets the last released one update itself to it, so updates are known to work on Linux before
+# a release. Runs on pushes to any branch except main, and by hand from the Actions tab.
+name: Linux update
+
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - run: npm ci
+      # A version above any release, so the last one always sees this build as an update.
+      - run: npm version 98.0.0 --no-git-tag-version
+      - run: npm run dist:linux
+
+      - name: Download the last release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern Encore-x86_64.AppImage --dir last-release
+
+      # GitHub's Ubuntu blocks the sandbox Chromium sets up for itself. Desktops Encore runs on allow it.
+      - name: Let Chromium use its sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - run: xvfb-run --auto-servernum npm run test:upgrade
+        env:
+          ENCORE_UPGRADE_FROM: last-release/Encore-x86_64.AppImage
+
+      - name: Keep screenshots and test output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: test-results/
+          if-no-files-found: ignore
