@@ -172,7 +172,8 @@ Use the same protections for local drives and network shares.
   - Checked on Windows 11 with an installed copy. The switch saves the right startup command, it survives an update, and running that command opens Encore hidden in the tray. [The upgrade test](tests/upgrade.spec.ts) repeats this on GitHub and checks that turning it off or uninstalling removes the entry. Left to check: an actual restart and sign-in.
 - [x] Verify real Windows updates, including 1.0.0 to 1.1.0. On Windows 11, an installed 1.0.0 updated itself to the published 1.1.0 and kept every song, match and listen. Every branch now installs the last release on a clean Windows machine and lets it update itself to the new build.
 - [x] Verify a real Linux AppImage update. Every branch now does the same with the last released AppImage on Ubuntu.
-- [ ] Check AMD64 and ARM64 images and persistence across container upgrades. Repeat the home server test on desktop, phone and Tailscale.
+- [x] Check AMD64 and ARM64 images and persistence across container upgrades. Every branch now starts the image on a real Intel/AMD machine and a real ARM one, and [replaces an older server](server/test-image-upgrade.sh) with it. The password, signed-in devices, songs, likes, playlists and listening history stay.
+- [ ] Repeat the home server test with the published beta image on desktop, phone and Tailscale.
 - [ ] Refresh the README, server guide and changelog. If physical NAS testing is pending, disclose it and invite beta testers after the SMB checks pass.
 - [ ] Match the package version to the tag and publish `v1.2.0-beta.1`. A version tag also creates a desktop draft. A beta leaves the image's `latest` tag alone.
 - [ ] Collect feedback, fix release blockers and verify upgrades. Publish desktop 1.2.0 and `ghcr.io/vultify/encore-server` with the stable tag, then validate, scan and submit the Unraid template through the [Community Apps portal](https://ca.unraid.net/submit/help).
