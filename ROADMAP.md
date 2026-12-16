@@ -159,7 +159,7 @@ Use the same protections for local drives and network shares.
   - The [image checks](server/test-image.sh) use separate read-only mounts. A wrong user or group must report a permission problem while the other songs still stream. The startup scan must pick up a late mount after a restart.
   - On Linux, three folders from one Windows SMB share were mounted separately. The server's private mounts showed 18 songs before restart and 40 afterward. All 18 existing songs kept their IDs, and seeking worked on all three mounts.
 - [x] Document SMB and NFS in [the server guide](server/README.md). Mount shares on the host before starting Encore, restart after a late mount, keep container paths stable to preserve song identity and put multiple shares in separate subfolders.
-- [ ] Cache missing-file status on the server and share checks between clients. Avoid checking every file whenever a client regains focus.
+- [x] Cache missing-file status on the server and share checks between clients. Avoid checking every file whenever a client regains focus.
 - [ ] Expose the scan interval in Settings, including off. Check whether hourly scans wake sleeping NAS drives and adjust the default based on measurements.
 - [ ] Test on physical NAS hardware when available. Prepare an Unraid Community Apps template.
 

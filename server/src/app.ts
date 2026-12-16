@@ -71,6 +71,7 @@ export interface AppOptions {
   auth: Auth
   events: Events
   scanner: Scanner
+  onMissingFile: () => void
   // The core's messages this server answers, by channel.
   handlers: Record<string, Handler>
   // The built web app (server/dist/web), or null when it isn't there, which leaves only the API.
@@ -113,7 +114,7 @@ function coreRequest(c: Context, url: string): Request {
   return new Request(url, { method: c.req.method, headers: range ? { Range: range } : {} })
 }
 
-export function createApp({ version, trustProxy, auth, events, scanner, handlers, webDir }: AppOptions): Hono {
+export function createApp({ version, trustProxy, auth, events, scanner, onMissingFile, handlers, webDir }: AppOptions): Hono {
   const app = new Hono()
   const limiter = createSignInLimiter()
   // Checks the request's session, and sends the cookie again now and then so a device in use stays signed in.
@@ -292,7 +293,12 @@ export function createApp({ version, trustProxy, auth, events, scanner, handlers
     })
   })
 
-  app.get('/media/track/:id', (c) => serveMedia(coreRequest(c, `${MEDIA_SCHEME}://track/${encodeURIComponent(c.req.param('id'))}`)))
+  app.get('/media/track/:id', async (c) => {
+    const response = await serveMedia(coreRequest(c, `${MEDIA_SCHEME}://track/${encodeURIComponent(c.req.param('id'))}`))
+    // A cached list from before playback failed could clear the player's missing-file warning.
+    if (response.status === 404) onMissingFile()
+    return response
+  })
   const coverKinds: Record<string, (request: Request) => Promise<Response>> = {
     local: serveArtwork,
     thumb: serveThumbnail,

@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Encore Server's guide (`server/README.md`) covers reaching the server securely with Tailscale, at home and away, on an `https://` address with a padlock from `tailscale serve`, and why the first song after a long quiet spell on a NAS can be slow to start and how to keep Encore from waking its drives.
 
 ### Changed
+- Encore Server shares missing-file checks across devices for up to a minute, reducing reads from network drives when switching between apps. Scan now refreshes the result immediately.
 - Server sign-ins now expire after 30 days without use, down from 180. The server checks at most two passwords at once to leave resources for playback.
 - Refreshing a large library and liking many songs at once take less time. Scans also spend less time checking which songs have changed.
 - Migration backups now use the same owner-only file permissions as manual backups on Linux, even in an existing shared backup folder.

@@ -39,6 +39,30 @@ test('a server scan can seek to tags at the end of a song', async () => {
   expect(await client.call(Channels.getTracks)).toMatchObject([{ title: 'End title' }])
 })
 
+test('devices share recent file checks until a scan or library removal', async () => {
+  const second = browser(server.url)
+  expect((await second.post('/api/sign-in', { password: 'correct horse battery' })).status).toBe(200)
+  const path = join(music, 'song.mp3')
+  writeFileSync(path, makeMp3(2, { title: 'Shared' }))
+  await client.call(Channels.scanMusicFolders)
+  const [track] = await client.call<Track[]>(Channels.getTracks)
+  expect(await client.call(Channels.findMissing)).toEqual([])
+
+  renameSync(path, join(dir, 'offline.mp3'))
+  expect(await second.call(Channels.findMissing)).toEqual([])
+  expect((await second.send(`/media/track/${track.id}`)).status).toBe(404)
+  expect(await client.call(Channels.findMissing)).toEqual([track.id])
+  renameSync(join(dir, 'offline.mp3'), path)
+  await second.call(Channels.scanMusicFolders)
+  expect(await client.call(Channels.findMissing)).toEqual([])
+
+  renameSync(path, join(dir, 'offline.mp3'))
+  await second.call(Channels.scanMusicFolders)
+  expect(await client.call(Channels.findMissing)).toEqual([track.id])
+  await client.call(Channels.removeTracks, [track.id])
+  expect(await second.call(Channels.findMissing)).toEqual([])
+})
+
 test('a returning music folder restores seeking and watching without a server restart', async () => {
   const song = makeMp3(3, { title: 'Original' })
   writeFileSync(join(music, 'song.mp3'), song)
