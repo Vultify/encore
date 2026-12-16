@@ -10,7 +10,7 @@ container="encore-test-${work##*.}"
 umask 022
 mkdir "$work/music"
 fixture="$(dirname "$0")/../tests/fixtures/silence.flac"
-cp "$fixture" "$work/music/song.flac"
+install -m 644 "$fixture" "$work/music/song.flac"
 
 stop() { docker rm -f "$container" > /dev/null 2>&1 || true; }
 fail() { echo "FAILED: $1" >&2; docker logs "$container" >&2 || true; exit 1; }
@@ -79,7 +79,16 @@ async function call(channel, ...args) {
   return (await response.json()).result
 }
 
-const scan = await call('scan-folders')
+// A manual scan after restart would hide a broken startup scan.
+async function startupScan() {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const { scan } = await (await fetch(`${api}/status`, { headers })).json()
+    if (!scan.scanning) return scan
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  assert.fail('Startup scan did not finish')
+}
+const scan = scenario === 'afterRestart' ? await startupScan() : await call('scan-folders')
 const tracks = await call('get-tracks')
 const folders = {
   readonly: [''],
@@ -139,8 +148,8 @@ echo "A wrong user or group leaves the other music shares playable"
 for share in owner group late; do
   mkdir "$work/music/$share" "$work/$share"
 done
-cp "$fixture" "$work/owner/song.flac"
-cp "$fixture" "$work/group/song.flac"
+install -m 644 "$fixture" "$work/owner/song.flac"
+install -m 644 "$fixture" "$work/group/song.flac"
 docker run --rm -v "$work:/work" --entrypoint sh "$image" -ec '
   chown 1100:0 /work/owner
   chmod 700 /work/owner
@@ -161,7 +170,7 @@ start_shares correct 1100 1200
 # Replacing the directory leaves Docker bound to the old one, like a late host mount.
 mv "$work/late" "$work/empty"
 mkdir "$work/late"
-cp "$fixture" "$work/late/song.flac"
+install -m 644 "$fixture" "$work/late/song.flac"
 check_music 1100:1200 beforeRestart
 docker restart "$container" > /dev/null
 wait_ready
