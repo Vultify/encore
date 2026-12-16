@@ -37,7 +37,7 @@ The example mounts your music read-only. Playback and library edits still work. 
 | `PORT` | `4533` | The port it listens on. |
 | `ENCORE_MUSIC_DIR` | `/music` | The music folder it reads. Use a real directory or mount point. Encore skips symbolic links and junctions. |
 | `ENCORE_DATA_DIR` | `/data` | Where the library, covers and sign-in details are kept. |
-| `ENCORE_SCAN_MINUTES` | `60` | How often it checks the music folder for new songs, in minutes, or `0` for never. Songs on the server's own drives show up within seconds anyway, but a network share or Docker Desktop doesn't tell the server about new files. Each check can wake sleeping NAS drives, which is why it's hourly. |
+| `ENCORE_SCAN_MINUTES` | `60` | Default minutes between scheduled scans, or `0` for off. A saved schedule in Settings overrides this until you choose **Server default**. |
 | `ENCORE_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, Nginx) or `tailscale serve`, so wrong passwords are counted per visitor instead of locking everyone out together. Only when the server can't be reached except through the proxy. |
 
 ## SMB and NFS shares
@@ -75,7 +75,7 @@ For one share, replace `/path/to/music` in the Compose example with the host mou
 Run `docker compose up -d` after editing the Compose file. Keep `/data` on local, writable storage. If Encore reports a permission problem, check that its `PUID` and `PGID` can open the folders and read the songs through the host mounts.
 
 - **The host mounted or remounted a share after Encore started.** Docker may still show Encore an empty folder or the old mount. Once the songs are visible on the host, run `docker compose restart encore` to pick up the mount and start a scan.
-- **The connection recovered without a remount, or you added songs on the NAS.** Network shares can miss file change notifications. Click **Scan now** in **Settings** or wait for the next scheduled scan (hourly by default, disabled with `ENCORE_SCAN_MINUTES=0`). If songs are still missing, check the host folders and restart Encore as described above.
+- **The connection recovered without a remount, or you added songs on the NAS.** Network shares can miss file change notifications. Click **Scan now** in **Settings** or wait for the next scheduled scan (hourly by default, configurable in Settings). If songs are still missing, check the host folders and restart Encore as described above.
 
 ## Set the first password
 
@@ -181,7 +181,8 @@ Once music is playing, Encore keeps it moving: near the end of each song it read
 Encore tries not to wake the drives on its own:
 
 - Songs on the server's own drives are noticed the moment they're added, with no polling.
-- The check for new songs on network shares runs hourly. If it keeps your drives from sleeping, set `ENCORE_SCAN_MINUTES` higher, or `0` and use Scan now in Settings when you add music.
+- In the browser or connected desktop app, open **Settings → Music → Scheduled scans**. Choose **Hourly**, **Every 6 hours**, **Daily** or **Off**. The change applies immediately to the whole server and survives restarts. **Server default** follows `ENCORE_SCAN_MINUTES` (normally hourly).
+- **Off** stops the timer. A scan already running can finish. Startup scans, folder watching and **Scan now** still work. Network shares can miss folder changes, so scan manually after adding music if needed.
 - The library, covers and sign-in details live in the data folder. Putting `/data` on an SSD or the system drive, rather than the music drives, keeps browsing from waking them.
 
 Whether the hourly check wakes a NAS's drives hasn't been measured on a real NAS yet. If you have one, I'd like to hear how it goes.
