@@ -13,6 +13,8 @@ Get the newest version from [Releases](https://github.com/Vultify/encore/release
 
 Both update themselves when a new version comes out.
 
+To play your music from a NAS or home server in any browser, on your phone or in the desktop app, there's also [Encore Server](#encore-server), now in beta.
+
 ### Windows
 
 It installs for your account only, with no admin prompt.
@@ -44,6 +46,12 @@ It needs FUSE 3, which almost every current distro already has. An AUR package i
 - Ctrl + Alt + Space shows a mini player at the bottom of the screen. The shortcut can be changed in Settings.
 - Media keys, headphone buttons, and your system's media controls all work.
 - Can play the library on your own [Encore Server](server/README.md) instead of the music on this computer. Connect from Settings, and come back to this computer's library any time.
+
+### Encore Server
+
+Encore Server runs your library on a NAS or homelab with Docker, on Intel/AMD or ARM. Open it in a browser on your computer or phone, or connect the desktop app from Settings. Connecting needs the [1.2.0 beta of the desktop app](https://github.com/Vultify/encore/releases/tag/v1.2.0-beta.1) for now. It has one password, and everyone who signs in shares the same songs, playlists and likes. The [server guide](server/README.md) covers setup, HTTPS with Tailscale, backups and Unraid.
+
+It's in beta. I've tested it with local folders and a Windows network share, but not yet on a physical NAS, so I don't know whether its hourly scan wakes sleeping drives. If you have a NAS, [try it and tell me how it goes](server/README.md#help-test-the-beta).
 
 ### Identifying songs by their sound
 
@@ -96,10 +104,10 @@ npm run dev
 
 ### Releasing a new version
 
-GitHub builds the Windows installer, so a release only needs Linux.
+GitHub builds the Windows installer and the Encore Server image, so a release only needs Linux.
 
 1. Bump `version` in `package.json`, add the version's section to `CHANGELOG.md`, commit, and push to main.
-2. Tag it and push the tag, for example `git tag v1.1.0` and `git push origin v1.1.0`. GitHub tests everything on Windows, builds the installer, and adds it to a draft release.
+2. Tag it and push the tag, for example `git tag v1.1.0` and `git push origin v1.1.0`. GitHub tests everything on Windows, builds the installer, and adds it to a draft release. It also publishes the Encore Server image with that version. A tag like `v1.2.0-beta.1` makes a pre-release, which isn't offered to people on a regular version and leaves the image's `latest` tag alone.
 3. On Linux, run `npm run release:linux` from that same commit. It builds the AppImage, checks the packaged app, and adds it to the same draft. The full test suite runs on Windows on GitHub in step 2.
 4. Once the draft has all five files (`Encore-Setup.exe`, its `.blockmap`, `latest.yml`, `Encore-x86_64.AppImage`, and `latest-linux.yml`), add the release notes and publish it.
 

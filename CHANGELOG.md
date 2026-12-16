@@ -7,11 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0-beta.1] - 2026-12-15
+
+The first beta of Encore Server, which plays your library from a NAS or home server. It also has the AcoustID connection that identify by sound needs from 1 January 2027. If you use identify by sound, open Settings after updating and click Connect to AcoustID.
+
+Encore Server hasn't been tested on a physical NAS yet. [Reports are welcome](https://github.com/Vultify/encore/blob/main/server/README.md#help-test-the-beta).
+
 ### Added
 - The Encore Server image is now tested on real Intel/AMD and ARM machines, including replacing an older server without losing the password, signed-in devices or library.
 - Every change is now tested by letting the last released Encore update itself to the new build on Windows and Linux. The check covers the library, likes, playlists and starting at sign-in.
 - [A standby test for NAS owners](server/README.md#sleeping-nas-drives) to compare hourly scans with scheduled scans turned off.
-- An [Unraid template](server/README.md#unraid) for testing Encore Server with a local image. It mounts music read-only and stores the library in a separate appdata folder.
+- An [Unraid template](server/README.md#unraid) for testing the Encore Server beta. It mounts music read-only and stores the library in a separate appdata folder.
 - In Settings under Music, choose how often Encore Server scans for new songs or turn scheduled scans off. The schedule is shared across devices and takes effect without a restart.
 - The [server guide](server/README.md#smb-and-nfs-shares) explains how to mount SMB and NFS shares, add a second share without changing song IDs and recover if a share mounts late.
 - Docker image tests now check that readable music still plays when another folder denies access, and that restarting Encore picks up a late mount.
@@ -25,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New Encore servers require a single-use token from the data folder to set the first password. Existing passwords still work. See the [Docker and Unraid setup and recovery guide](server/README.md#set-the-first-password).
 - Back up and restore your local library in Settings under Music. Encore Server has matching commands for the server owner. Restore checks the backup and saves the previous library so you can undo it.
 - Desktop and Encore Server now save a verified copy of the library before upgrading its database. If the backup fails, the upgrade stops. Interrupted upgrades roll back on restart.
-- Encore Server, the first piece of self-hosting Encore on a NAS or homelab: a Docker image for Intel/AMD and ARM with a password, music streaming with seeking, and a scan of your music folder on first run. It's API only for now; the web app comes next. See `server/README.md`.
+- Encore Server, the first piece of self-hosting Encore on a NAS or homelab: a Docker image for Intel/AMD and ARM with a password, music streaming with seeking, and a scan of your music folder on first run. See the [server guide](server/README.md).
 - The web app for Encore Server: the same interface as the desktop app, in any browser at the server's address. A new server asks you to choose a password on first visit, then shows the first scan's progress. Each browser keeps its own look, volume, equalizer and queue, and Settings has a Sign out button. Desktop-only parts like the mini player, music folders and updates are left out.
 - A phone layout for the web app. The view fills the screen, the player bar keeps the song, play and next, and Now Playing has the rest of the controls plus volume (where the phone allows it). Tap a song to play it, and tap ⋯ for its menu. Adding the page to your home screen uses Encore's logo.
 - Encore Server checks its music folder every hour for new songs, so music copied onto a network share or into Docker Desktop shows up without a restart. Set `ENCORE_SCAN_MINUTES` to change how often, or `0` to turn it off. The web app's Settings also has a Scan now button for music you've just added.
@@ -135,6 +141,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Identify by sound in Settings, under Music: paste your own free AcoustID key to turn it on. The key is encrypted by Windows for your account, never shown again after saving, and can be removed anytime.
 - A small error log kept on your computer, with an Error log link in Settings under About to attach it to a bug report. The updater writes to it too.
 
-[Unreleased]: https://github.com/Vultify/encore/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Vultify/encore/compare/v1.2.0-beta.1...HEAD
+[1.2.0-beta.1]: https://github.com/Vultify/encore/compare/v1.1.0...v1.2.0-beta.1
 [1.1.0]: https://github.com/Vultify/encore/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Vultify/encore/releases/tag/v1.0.0
