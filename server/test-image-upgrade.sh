@@ -41,7 +41,7 @@ replace() {
 library() {
   docker exec -i --user 1000:1000 -e SAVED="${1:-}" "$container" node --input-type=module - <<'NODE'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
 const origin = `http://127.0.0.1:${process.env.PORT}`
@@ -90,12 +90,13 @@ const db = new DatabaseSync('/data/library.db', { readOnly: true })
 const held = {
   tracks: tracks.map(({ id, path, title, artist, likedAt, addedAt }) => ({ id, path, title, artist, likedAt, addedAt })),
   playlists: (await call('playlists:list')).map(({ id, name, entries }) => ({ id, name, songs: entries.map((entry) => entry.trackId) })),
-  listens: db.prepare('SELECT track_id, started_at FROM plays ORDER BY id').all().map((row) => ({ ...row }))
+  listens: db.prepare('SELECT track_id, played_at FROM plays ORDER BY id').all().map((row) => ({ ...row }))
 }
 assert.equal(held.listens.length, 1)
 assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok')
 if (saved) {
   assert.deepEqual(held, saved.held)
+  assert.ok(readdirSync('/data/backups').some((file) => /^library-v\d+-before-v\d+\.db$/.test(file)), 'the library was copied first')
   assert.equal((await post('sign-in', { password })).status, 200, 'the password still works')
 } else console.log(JSON.stringify({ password, cookie: headers.Cookie, held }))
 NODE
