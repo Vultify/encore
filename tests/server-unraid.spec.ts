@@ -6,7 +6,13 @@ test('Unraid offers the same safe defaults exercised by the image checks', async
   const template = 'templates/encore-server.xml'
   const xml = (path: string) => readFileSync(path, 'utf8')
   const result = await page.evaluate(([app, profile]) => {
-    const parse = (text: string) => new DOMParser().parseFromString(text, 'application/xml')
+    const parse = (text: string) => {
+      const doc = new DOMParser().parseFromString(text, 'application/xml')
+      // Chromium can preserve every field before an XML error, even with a missing closing tag.
+      const error = doc.querySelector('parsererror')
+      if (error) throw new Error(error.textContent)
+      return doc
+    }
     const root = parse(app)
     const fields = Array.from(root.querySelectorAll('Config'), (field) => ({
       type: field.getAttribute('Type'),

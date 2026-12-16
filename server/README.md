@@ -44,7 +44,11 @@ The example mounts your music read-only. Playback and library edits still work. 
 
 The [Encore Server template](../templates/encore-server.xml) is ready for local testing. It has not been submitted to Community Apps. Its default image, `ghcr.io/vultify/encore-server:latest`, is reserved for the stable release.
 
-1. To test before release, build the image on Unraid from the repo root with `docker build -t encore-server:local .`. Copy the XML to `/boot/config/plugins/dockerMan/templates-user/my-encore-server.xml` on Unraid. Keep any existing user template and appdata intact.
+Run `docker buildx version` on Unraid first. If Buildx is available, run `docker buildx build --load -t encore-server:local .` from the repo root.
+
+If Buildx is missing, run the same build command on another machine with Docker, Buildx and the same CPU architecture as your Unraid server. Run [`docker image save -o encore-server.tar encore-server:local`](https://docs.docker.com/reference/cli/docker/image/save/), copy the archive to Unraid and run [`docker image load -i encore-server.tar`](https://docs.docker.com/reference/cli/docker/image/load/) from the folder containing it.
+
+1. Copy the template XML to `/boot/config/plugins/dockerMan/templates-user/my-encore-server.xml` on Unraid. Keep any existing user template and appdata intact.
 2. Open **Docker → Add Container**, select **encore-server** from the user templates and change **Repository** to `encore-server:local` for this test.
 3. Set **Music** to your music share. It mounts read-only at `/music`. Leave **Appdata** at `/mnt/user/appdata/encore-server` or choose a dedicated private local folder. Encore changes ownership of files under this folder. Never point it at the whole appdata share or your music.
 4. If port 4533 is taken, change the host port. Under advanced settings, the user and group IDs default to 99 and 100. They need read access to your songs. The default scan interval is 60 minutes. You can turn scheduled scans off in Encore Settings.
