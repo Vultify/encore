@@ -1,6 +1,6 @@
 # Encore Roadmap
 
-Phases 8A and 8B are complete. Phase 8C is next. Version numbers below are targets.
+Phase 8D is underway. Physical NAS testing is open to community testers and does not block the beta. Version numbers below are targets.
 
 ## How we ship each phase
 
@@ -161,13 +161,16 @@ Use the same protections for local drives and network shares.
 - [x] Document SMB and NFS in [the server guide](server/README.md). Mount shares on the host before starting Encore, restart after a late mount, keep container paths stable to preserve song identity and put multiple shares in separate subfolders.
 - [x] Cache missing-file status on the server and share checks between clients. Avoid checking every file whenever a client regains focus.
 - [x] Expose the scan interval in web and connected desktop Settings, including off and a return to the server default.
-- [ ] Check whether hourly scans wake sleeping NAS drives and adjust the default based on measurements. Verify drive standby before and after a scheduled scan, then compare with Off over the same period. Local tests confirmed directory access but could not measure spin-up.
-- [ ] Test on physical NAS hardware when available.
 - [x] Prepare an [Unraid Community Apps template](templates/encore-server.xml) and repository profile. Check the XML defaults and test read-only music with Unraid’s user and group IDs.
+
+**Deferred to community testing.** The SMB checks passed. Physical NAS standby remains unverified. See the [test instructions](server/README.md#sleeping-nas-drives). Keep the hourly default until we have drive measurements.
 
 ## Phase 8D — Release Encore Server and desktop 1.2.0
 
-- [ ] Upgrade an existing 1.1.0 library. Verify Start with Windows in an installed copy and real updates on Windows (including 1.0.0 to 1.1.0) and Linux AppImage.
+- [x] Upgrade an existing 1.1.0 desktop library. On Linux, a library created by the v1.1.0 build kept its song IDs, likes, playlist order and listening history. Playback worked after the upgrade. The desktop regression test checks the backup, removed songs and new imports after restart.
+- [ ] Verify Start with Windows in an installed copy.
+- [ ] Verify real Windows updates, including 1.0.0 to 1.1.0.
+- [ ] Verify a real Linux AppImage update.
 - [ ] Check AMD64 and ARM64 images and persistence across container upgrades. Repeat the home server test on desktop, phone and Tailscale.
 - [ ] Refresh the README, server guide and changelog. If physical NAS testing is pending, disclose it and invite beta testers after the SMB checks pass.
 - [ ] Match the package version to the tag and publish `v1.2.0-beta.1`. A version tag also creates a desktop draft. A beta leaves the image's `latest` tag alone.

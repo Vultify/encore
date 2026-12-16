@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- [A standby test for NAS owners](server/README.md#sleeping-nas-drives) to compare hourly scans with scheduled scans turned off.
 - An [Unraid template](server/README.md#unraid) for testing Encore Server with a local image. It mounts music read-only and stores the library in a separate appdata folder.
 - In Settings under Music, choose how often Encore Server scans for new songs or turn scheduled scans off. The schedule is shared across devices and takes effect without a restart.
 - The [server guide](server/README.md#smb-and-nfs-shares) explains how to mount SMB and NFS shares, add a second share without changing song IDs and recover if a share mounts late.

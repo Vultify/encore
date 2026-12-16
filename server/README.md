@@ -201,7 +201,13 @@ Encore tries not to wake the drives on its own:
 - **Off** stops the timer. A scan already running can finish. Startup scans, folder watching and **Scan now** still work. Network shares can miss folder changes, so scan manually after adding music if needed.
 - The library, covers and sign-in details live in the data folder. Putting `/data` on an SSD or the system drive, rather than the music drives, keeps browsing from waking them.
 
-Whether the hourly check wakes a NAS's drives hasn't been measured on a real NAS yet. If you have one, I'd like to hear how it goes.
+I haven't verified whether hourly scans wake physical NAS drives. If your NAS reports drive standby without waking the disks, you can help test it.
+
+1. Keep the data folder on another drive. Let the startup scan finish, pause playback and avoid other activity on the music share.
+2. Select **Off**, then **Hourly** to start a fresh timer. Note the time. Check that the music disks are asleep just before the hour is up. Check again just after the scheduled scan.
+3. Select **Off** and repeat for the same length of time. If the disks never enter standby, the result is inconclusive. Restore your usual schedule afterward.
+
+Please report the NAS model, share type (SMB, NFS or local), standby timeout and drive state before and after each check. Leave out private paths and addresses.
 
 ## The web app
 
