@@ -26,7 +26,7 @@ The image isn't published yet. Until it is, build it from this repo with `docker
 
 Encore runs as user 1000 unless you set `PUID` and `PGID`, and makes the `encore-data` folder that user's when it starts, whoever made it. Set them to the user that owns your music, so Encore can read it: `99` and `100` on Unraid, or the numbers `id` prints for your user on a Synology or other Linux system. Encore never changes who owns your music. If you drop the container's capabilities (`cap_drop: [ALL]`), run it with `user:` instead, on a data folder that user owns already.
 
-Keep the music and data folders separate. Mount additional music folders directly under `/music` instead of linking to them. Keep mount paths stable. Songs from a previous music folder stay in the library but appear missing until the original path is available again.
+Keep the music and data folders separate. Mount additional music folders directly under `/music` instead of linking to them. Keep song paths inside the container stable. Restoring the original mapping makes missing songs available again. For music on another machine, see [SMB and NFS shares](#smb-and-nfs-shares).
 
 The example mounts your music read-only. Playback and library edits still work. To let **Save to file** write tags into your songs, remove `:ro` from the music mount, give the container user write access to those files and run `docker compose up -d` again. Keep `/data` writable in either case. Saving tags needs space for one temporary copy of the song in `/data` and one beside the original.
 
@@ -39,6 +39,41 @@ The example mounts your music read-only. Playback and library edits still work. 
 | `ENCORE_DATA_DIR` | `/data` | Where the library, covers and sign-in details are kept. |
 | `ENCORE_SCAN_MINUTES` | `60` | How often it checks the music folder for new songs, in minutes, or `0` for never. Songs on the server's own drives show up within seconds anyway, but a network share or Docker Desktop doesn't tell the server about new files. Each check can wake sleeping NAS drives, which is why it's hourly. |
 | `ENCORE_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, Nginx) or `tailscale serve`, so wrong passwords are counted per visitor instead of locking everyone out together. Only when the server can't be reached except through the proxy. |
+
+## SMB and NFS shares
+
+Mount each SMB (Windows) or NFS share on the Docker host **before starting Encore**. Check that you can see the songs in each host folder. If Encore starts automatically at boot, make sure the shares mount first.
+
+**Already have a library?** Keep your existing music and data mappings. Moving a share from `/music` to `/music/albums` leaves the old songs marked missing and imports them under new IDs. Your playlists, likes and history stay with the original IDs.
+
+### Add a share to an existing library
+
+If `/mnt/albums` already maps to `/music`, add just the line for the second share. In this example, `/mnt/albums/live` must already exist as an empty folder on the first share. Docker can't create it on a read-only mount. Mount both shares on the host before starting Encore.
+
+```yaml
+    volumes:
+      - /mnt/albums:/music:ro
+      - /mnt/live:/music/live:ro
+      - ./encore-data:/data
+```
+
+### Start a new library
+
+For one share, replace `/path/to/music` in the Compose example with the host mount point. For multiple shares, give each one its own folder under `/music`. Here's an example with an SMB share at `/mnt/albums` and an NFS export at `/mnt/live`.
+
+```yaml
+    volumes:
+      - /mnt/albums:/music/albums:ro
+      - /mnt/live:/music/live:ro
+      - ./encore-data:/data
+```
+
+### Apply changes and recover missing songs
+
+Run `docker compose up -d` after editing the Compose file. Keep `/data` on local, writable storage. If Encore reports a permission problem, check that its `PUID` and `PGID` can open the folders and read the songs through the host mounts.
+
+- **The host mounted or remounted a share after Encore started.** Docker may still show Encore an empty folder or the old mount. Once the songs are visible on the host, run `docker compose restart encore` to pick up the mount and start a scan.
+- **The connection recovered without a remount, or you added songs on the NAS.** Network shares can miss file change notifications. Click **Scan now** in **Settings** or wait for the next scheduled scan (hourly by default, disabled with `ENCORE_SCAN_MINUTES=0`). If songs are still missing, check the host folders and restart Encore as described above.
 
 ## Set the first password
 
