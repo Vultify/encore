@@ -39,7 +39,9 @@ jobs:
         run: |
           draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2> error.txt) || {
             grep -q "release not found" error.txt || { cat error.txt; exit 1; }
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Encore ${GITHUB_REF_NAME#v}" --notes "Release notes to come."
+            # Marked as a pre-release, a beta like v1.2.0-beta.1 isn't offered to everyone or linked as the latest download.
+            [[ "$GITHUB_REF_NAME" == *-* ]] && prerelease=--prerelease || prerelease=
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $prerelease --verify-tag --title "Encore ${GITHUB_REF_NAME#v}" --notes "Release notes to come."
             draft=true
           }
           if [ "$draft" != "true" ]; then
