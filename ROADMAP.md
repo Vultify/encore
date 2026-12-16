@@ -151,6 +151,7 @@ Use the same protections for local drives and network shares.
 
 ## Phase 8C — NAS and network storage
 
+- [x] Test a disappearing music folder locally. Verify a failed scan preserves the library, then check the original song ID, seeking and new song detection after reconnecting without a server restart.
 - [ ] Share a copy of music from the second PC over SMB, mount it on the laptop and test play and seek. Disconnect before scanning, during scanning and during playback. Verify recovery and folder watching without restarting Encore.
 - [ ] Test several shares under `/music`, incorrect PUID and PGID, read-only music and a share mounted late.
 - [ ] Document SMB and NFS in [the server guide](server/README.md). Mount shares on the host before starting Encore, restart after a late mount, keep container paths stable to preserve song identity and put multiple shares in separate subfolders.
