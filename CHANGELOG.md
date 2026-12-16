@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The Encore Server image is now tested on real Intel/AMD and ARM machines, including replacing an older server without losing the password, signed-in devices or library.
 - Every change is now tested by letting the last released Encore update itself to the new build on Windows and Linux. The check covers the library, likes, playlists and starting at sign-in.
 - [A standby test for NAS owners](server/README.md#sleeping-nas-drives) to compare hourly scans with scheduled scans turned off.
 - An [Unraid template](server/README.md#unraid) for testing Encore Server with a local image. It mounts music read-only and stores the library in a separate appdata folder.
