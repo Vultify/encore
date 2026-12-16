@@ -152,7 +152,9 @@ Use the same protections for local drives and network shares.
 ## Phase 8C — NAS and network storage
 
 - [x] Test a disappearing music folder locally. Verify a failed scan preserves the library, then check the original song ID, seeking and new song detection after reconnecting without a server restart.
-- [ ] Share a copy of music from the second PC over SMB, mount it on the laptop and test play and seek. Disconnect before scanning, during scanning and during playback. Verify recovery and folder watching without restarting Encore.
+- [x] Test playback, seeking and recovery with a Windows SMB share mounted read-only on a Linux laptop running Encore Server in Docker. Interrupt the connection before a scan, during a scan and during playback. Check folder watches after reconnecting.
+  - Tested with 40 songs in eight folders and Chromium on a separate desktop. After an interrupted import, Scan now picked up the four remaining songs. Later disconnects preserved all 40 song IDs and returned the same audio bytes when seeking. Buffered playback continued through a short outage and another song played after reconnecting. The container never restarted.
+  - All eight folders had active watches after recovery. This checks watcher registration. Changes made directly on the Windows machine may still need a scheduled or manual scan.
 - [ ] Test several shares under `/music`, incorrect PUID and PGID, read-only music and a share mounted late.
 - [ ] Document SMB and NFS in [the server guide](server/README.md). Mount shares on the host before starting Encore, restart after a late mount, keep container paths stable to preserve song identity and put multiple shares in separate subfolders.
 - [ ] Cache missing-file status on the server and share checks between clients. Avoid checking every file whenever a client regains focus.
