@@ -237,7 +237,7 @@ Forgot the password? [Reset it on the server](#reset-a-forgotten-password).
 
 ## The desktop app
 
-The desktop app can play the server's library instead of the music on its own computer. If the server is new, [set the first password](#set-the-first-password) in a browser. Then open **Settings**, find **Encore Server** and click **Connect**. Enter the full `https://` address and the server password. Leaving off `https://` makes Encore use plain HTTP.
+The desktop app can play the server's library instead of the music on its own computer. This needs Encore 1.2.0-beta.1 or newer, so until 1.2.0 is out, download [the beta](https://github.com/Vultify/encore/releases/tag/v1.2.0-beta.1). Regular versions aren't offered betas as an update. If the server is new, [set the first password](#set-the-first-password) in a browser. Then open **Settings**, find **Encore Server** and click **Connect**. Enter the full `https://` address and the server password. Leaving off `https://` makes Encore use plain HTTP.
 
 Songs and covers stream from the server, and the library, playlists, likes, listening history and identified songs are the server's, the same as in the web app. The tray, mini player, shortcut, equalizer, volume and look stay on the computer. Dropping files in and music folders are left out, since the music lives on the server; Settings has a Scan now button instead.
 

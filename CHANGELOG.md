@@ -17,7 +17,7 @@ Encore Server hasn't been tested on a physical NAS yet. [Reports are welcome](ht
 - The Encore Server image is now tested on real Intel/AMD and ARM machines, including replacing an older server without losing the password, signed-in devices or library.
 - Every change is now tested by letting the last released Encore update itself to the new build on Windows and Linux. The check covers the library, likes, playlists and starting at sign-in.
 - [A standby test for NAS owners](server/README.md#sleeping-nas-drives) to compare hourly scans with scheduled scans turned off.
-- An [Unraid template](server/README.md#unraid) for testing Encore Server with a local image. It mounts music read-only and stores the library in a separate appdata folder.
+- An [Unraid template](server/README.md#unraid) for testing the Encore Server beta. It mounts music read-only and stores the library in a separate appdata folder.
 - In Settings under Music, choose how often Encore Server scans for new songs or turn scheduled scans off. The schedule is shared across devices and takes effect without a restart.
 - The [server guide](server/README.md#smb-and-nfs-shares) explains how to mount SMB and NFS shares, add a second share without changing song IDs and recover if a share mounts late.
 - Docker image tests now check that readable music still plays when another folder denies access, and that restarting Encore picks up a late mount.
@@ -141,6 +141,7 @@ Encore Server hasn't been tested on a physical NAS yet. [Reports are welcome](ht
 - Identify by sound in Settings, under Music: paste your own free AcoustID key to turn it on. The key is encrypted by Windows for your account, never shown again after saving, and can be removed anytime.
 - A small error log kept on your computer, with an Error log link in Settings under About to attach it to a bug report. The updater writes to it too.
 
-[Unreleased]: https://github.com/Vultify/encore/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Vultify/encore/compare/v1.2.0-beta.1...HEAD
+[1.2.0-beta.1]: https://github.com/Vultify/encore/compare/v1.1.0...v1.2.0-beta.1
 [1.1.0]: https://github.com/Vultify/encore/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Vultify/encore/releases/tag/v1.0.0

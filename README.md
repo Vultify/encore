@@ -49,7 +49,7 @@ It needs FUSE 3, which almost every current distro already has. An AUR package i
 
 ### Encore Server
 
-Encore Server runs your library on a NAS or homelab with Docker, on Intel/AMD or ARM. Open it in a browser on your computer or phone, or connect the desktop app from Settings. It has one password, and everyone who signs in shares the same songs, playlists and likes. The [server guide](server/README.md) covers setup, HTTPS with Tailscale, backups and Unraid.
+Encore Server runs your library on a NAS or homelab with Docker, on Intel/AMD or ARM. Open it in a browser on your computer or phone, or connect the desktop app from Settings. Connecting needs the [1.2.0 beta of the desktop app](https://github.com/Vultify/encore/releases/tag/v1.2.0-beta.1) for now. It has one password, and everyone who signs in shares the same songs, playlists and likes. The [server guide](server/README.md) covers setup, HTTPS with Tailscale, backups and Unraid.
 
 It's in beta. I've tested it with local folders and a Windows network share, but not yet on a physical NAS, so I don't know whether its hourly scan wakes sleeping drives. If you have a NAS, [try it and tell me how it goes](server/README.md#help-test-the-beta).
 

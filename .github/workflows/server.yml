@@ -21,6 +21,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # A tag that doesn't match package.json would publish an image that reports the wrong version.
+      - name: Check the tag matches the version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME but package.json says $version."
+            exit 1
+          fi
+
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
