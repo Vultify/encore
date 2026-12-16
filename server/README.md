@@ -42,6 +42,8 @@ The example mounts your music read-only. Playback and library edits still work. 
 
 ## SMB and NFS shares
 
+When you return to Encore, the server reuses missing-file checks across devices for up to a minute. Use **Settings** > **Scan now** to refresh the list sooner. Playback always opens the actual file.
+
 Mount each SMB (Windows) or NFS share on the Docker host **before starting Encore**. Check that you can see the songs in each host folder. If Encore starts automatically at boot, make sure the shares mount first.
 
 **Already have a library?** Keep your existing music and data mappings. Moving a share from `/music` to `/music/albums` leaves the old songs marked missing and imports them under new IDs. Your playlists, likes and history stay with the original IDs.

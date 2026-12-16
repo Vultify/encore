@@ -6,13 +6,14 @@ import { setCoreHost } from '../../src/core/host'
 import { coreHandlers, InvalidRequest } from '../../src/core/handlers'
 import { isIdList } from '../../src/core/validate'
 import { closeLibrary, openLibrary } from '../../src/core/library/database'
-import { importMusic } from '../../src/core/library/import'
+import { findMissing, importMusic } from '../../src/core/library/import'
 import { createFolderWatcher } from '../../src/core/library/watch'
 import { runLibraryCommand } from './libraryCommand'
 import { config } from './config'
 import { openImage } from './images'
 import { openAuth } from './auth'
 import { createEvents } from './events'
+import { createMissingCheck } from './missing'
 import { createScanner } from './scan'
 import { openSettings } from './settings'
 import { createIdentifier } from './identify'
@@ -59,6 +60,7 @@ setCoreHost({
 openLibrary()
 const auth = openAuth(config.dataDir)
 const events = createEvents()
+const missing = createMissingCheck(findMissing)
 const identifier = createIdentifier({ events, enabled: settings.identifyNewSongs, queue: settings.identifyQueue })
 
 // New songs are queued for the server's own lookups. A problem queuing them is only logged, since the songs
@@ -82,6 +84,7 @@ watcher.watch([config.musicDir])
 const scanner = createScanner(config.musicDir, events, {
   beforeScan: () => watcher.restart(),
   afterScan: (result) => {
+    missing.invalidate()
     if (result.issue === 'permission') console.warn('Music access denied. Check read permissions and Docker PUID and PGID.')
     if (result.issue === 'unavailable') console.warn('Music unavailable. Check the mount, network share and ENCORE_MUSIC_DIR.')
     lookUpNewSongs(result.added)
@@ -97,8 +100,6 @@ for (const channel of [
   Channels.updateListen,
   Channels.listeningStats,
   Channels.setLiked,
-  Channels.removeTracks,
-  Channels.findMissing,
   Channels.accentColor,
   Channels.listPlaylists,
   Channels.createPlaylist,
@@ -117,6 +118,13 @@ for (const channel of [
   Channels.disconnectSound
 ]) {
   handlers[channel] = core[channel]
+}
+
+handlers[Channels.findMissing] = missing.read
+handlers[Channels.removeTracks] = (args, reply) => {
+  const removed = core[Channels.removeTracks](args, reply)
+  if (Array.isArray(removed) && removed.length) missing.invalidate()
+  return removed
 }
 
 // Let active saves finish their final rename and cleanup before closing the database.
