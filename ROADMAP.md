@@ -174,7 +174,7 @@ Use the same protections for local drives and network shares.
 - [x] Verify a real Linux AppImage update. Every branch now does the same with the last released AppImage on Ubuntu.
 - [x] Check AMD64 and ARM64 images and persistence across container upgrades. Every branch now starts the image on a real Intel/AMD machine and a real ARM one, and [replaces an older server](server/test-image-upgrade.sh) with it. The password, signed-in devices, songs, likes, playlists and listening history stay.
 - [ ] Repeat the home server test with the published beta image on desktop, phone and Tailscale.
-- [ ] Refresh the README, server guide and changelog. If physical NAS testing is pending, disclose it and invite beta testers after the SMB checks pass.
+- [x] Refresh the README, server guide and changelog. If physical NAS testing is pending, disclose it and invite beta testers after the SMB checks pass.
 - [ ] Match the package version to the tag and publish `v1.2.0-beta.1`. A version tag also creates a desktop draft. A beta leaves the image's `latest` tag alone.
 - [ ] Collect feedback, fix release blockers and verify upgrades. Publish desktop 1.2.0 and `ghcr.io/vultify/encore-server` with the stable tag, then validate, scan and submit the Unraid template through the [Community Apps portal](https://ca.unraid.net/submit/help).
 
