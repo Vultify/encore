@@ -39,6 +39,38 @@ test('a server scan can seek to tags at the end of a song', async () => {
   expect(await client.call(Channels.getTracks)).toMatchObject([{ title: 'End title' }])
 })
 
+test('a returning music folder restores seeking and watching without a server restart', async () => {
+  const song = makeMp3(3, { title: 'Original' })
+  writeFileSync(join(music, 'song.mp3'), song)
+  await client.call(Channels.scanMusicFolders)
+  const [track] = await client.call<Track[]>(Channels.getTracks)
+  const url = `/media/track/${track.id}`
+  const seek = () => client.send(url, { headers: { Range: 'bytes=8192-9215' } })
+  expect(Buffer.from(await (await client.send(url)).arrayBuffer())).toEqual(song)
+
+  const offline = join(dir, 'offline')
+  renameSync(music, offline)
+  expect((await seek()).status).toBe(404)
+  expect(await client.call(Channels.scanMusicFolders)).toMatchObject({ issue: 'unavailable' })
+  expect((await client.status()).scan.issue).toBe('unavailable')
+  expect(await client.call(Channels.findMissing)).toEqual([track.id])
+
+  // A fresh directory at the same path forces the watcher to leave the old one.
+  mkdirSync(music)
+  renameSync(join(offline, 'song.mp3'), join(music, 'song.mp3'))
+  expect(await client.call(Channels.scanMusicFolders)).toMatchObject({ found: 1, added: [] })
+  expect((await client.status()).scan.issue).toBeUndefined()
+  expect(await client.call(Channels.findMissing)).toEqual([])
+  expect(await client.call(Channels.getTracks)).toMatchObject([{ id: track.id }])
+  const response = await seek()
+  expect(response.status).toBe(206)
+  expect(response.headers.get('content-range')).toBe(`bytes 8192-9215/${song.length}`)
+  expect(Buffer.from(await response.arrayBuffer())).toEqual(song.subarray(8192, 9216))
+
+  writeFileSync(join(music, 'new.mp3'), makeMp3(2, { title: 'New' }))
+  await expect.poll(async () => (await client.status()).songs, { timeout: 10_000 }).toBe(2)
+})
+
 test('an indexed album replaced by a link cannot be streamed or changed', async () => {
   const album = join(music, 'album')
   const outside = join(dir, 'music-old')
