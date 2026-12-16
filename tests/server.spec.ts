@@ -26,12 +26,31 @@ test.describe('Encore Server', () => {
     writeFileSync(join(dir, 'music', 'Meteora', 'numb.mp3'), makeMp3(3, { title: 'Numb', artist: 'Linkin Park', album: 'Meteora' }))
     // Big enough that the server makes a small copy for thumbnails, and red enough to give an accent color.
     writeFileSync(join(dir, 'music', 'Meteora', 'cover.png'), makePng(600, 600, [220, 40, 40]))
-    server = await startServer(dir)
+    server = await startServer(dir, undefined, { ENCORE_SCAN_MINUTES: '60' })
   })
 
   test.afterEach(async () => {
     await server.stop()
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('the scan schedule is private, validated and saved across restarts', async () => {
+    const client = browser(server.url)
+    const path = `/api/call/${Channels.setScanInterval}`
+    expect((await client.post(path, { args: [0] })).status).toBe(401)
+    await client.post('/api/setup', { password: PASSWORD, setupToken: server.setupToken })
+    for (const value of ['60', false, -1, 0.01, 100000]) {
+      expect((await client.post(path, { args: [value] })).status).toBe(400)
+    }
+    expect(await client.call(Channels.scanSchedule)).toEqual({ minutes: null, defaultMinutes: 60 })
+    await client.call(Channels.setScanInterval, 0)
+    await server.stop()
+    server = await startServer(dir, undefined, { ENCORE_SCAN_MINUTES: '15' })
+    const next = browser(server.url)
+    await next.post('/api/sign-in', { password: PASSWORD })
+    expect(await next.call(Channels.scanSchedule)).toEqual({ minutes: 0, defaultMinutes: 15 })
+    expect(await next.call(Channels.scanMusicFolders)).toMatchObject({ found: 1 })
+    expect(await next.call(Channels.setScanInterval, null)).toEqual({ minutes: null, defaultMinutes: 15 })
   })
 
   test('a failed second start leaves the running server’s setup token usable', async () => {
@@ -365,12 +384,24 @@ test('the server checks its music folder on a timer, and turns down a timer it c
       const stream = await fetch(`${server.url}/api/events`, { headers: { Cookie: client.setCookieHeader() }, signal: controller.signal })
       const reader = stream.body!.pipeThrough(new TextDecoderStream()).getReader()
       let received = ''
-      // Nobody asks for a scan, but its progress still arrives.
-      while (!received.includes(`event: ${Channels.importProgress}`)) {
-        const { done, value } = await reader.read()
-        if (done) throw new Error(`The event stream ended before a timed scan:\n${received}`)
-        received += value
+      const until = async (channel: string): Promise<void> => {
+        while (!received.includes(`event: ${channel}`)) {
+          const { done, value } = await reader.read()
+          if (done) throw new Error(`The event stream ended before ${channel}:\n${received}`)
+          received += value
+        }
       }
+      // Nobody asks for a scan, but its progress still arrives.
+      await until(Channels.importProgress)
+      await client.call(Channels.setScanInterval, 0)
+      await until(Channels.scanSchedule)
+      received = ''
+      // Wait through two old timer ticks, then restore the configured interval without restarting.
+      await new Promise((resolve) => setTimeout(resolve, 1300))
+      await client.call(Channels.setScanInterval, null)
+      await until(Channels.scanSchedule)
+      expect(received).not.toContain(`event: ${Channels.importProgress}`)
+      await until(Channels.importProgress)
       controller.abort()
     } finally {
       await server.stop()

@@ -400,7 +400,18 @@ export type ServerConnection =
   | { state: 'unreachable'; address: string }
   | { state: 'signedOut'; address: string }
 
+export const SCAN_INTERVALS = [0, 60, 360, 1440] as const
+export type ScanInterval = (typeof SCAN_INTERVALS)[number] | null
+export interface ScanSchedule {
+  defaultMinutes: number
+  // null follows ENCORE_SCAN_MINUTES, including after a restart.
+  minutes: ScanInterval
+}
+
 export interface ServerControls {
+  scanSchedule: () => Promise<ScanSchedule>
+  setScanInterval: (minutes: ScanInterval) => Promise<ScanSchedule>
+  onScanSchedule: (listener: (schedule: ScanSchedule) => void) => () => void
   // Only the web app manages the server's password and devices.
   security?: {
     devices: () => Promise<ServerDevice[]>
@@ -502,6 +513,8 @@ export const Channels = {
   identifySaved: 'identify:saved',
   identifyFound: 'identify:found',
   identifyDismiss: 'identify:dismiss',
+  scanSchedule: 'server:scan-schedule',
+  setScanInterval: 'server:set-scan-interval',
   serverIdentifyNewSongs: 'server:identify-new-songs',
   setServerIdentifyNewSongs: 'server:set-identify-new-songs',
   nowPlaying: 'player:now-playing',

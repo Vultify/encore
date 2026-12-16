@@ -219,6 +219,9 @@ export function createWebApi(): EncoreApi {
       security,
       status: async () => ({ state: 'connected', address: location.origin }),
       onStatus: noListener,
+      scanSchedule: () => call(Channels.scanSchedule),
+      setScanInterval: (minutes) => call(Channels.setScanInterval, minutes),
+      onScanSchedule: (listener) => listen(Channels.scanSchedule, listener),
       onReconnect,
       connect: async () => '',
       disconnect: () => signOut().then(() => null)

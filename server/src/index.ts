@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { serve } from '@hono/node-server'
-import { Channels, type Track } from '../../src/shared/api'
+import { Channels, SCAN_INTERVALS, type ScanSchedule, type Track } from '../../src/shared/api'
 import { setCoreHost } from '../../src/core/host'
 import { coreHandlers, InvalidRequest } from '../../src/core/handlers'
 import { isIdList } from '../../src/core/validate'
@@ -163,17 +163,34 @@ scanner.scan().then(
   (result) => console.log(`Scanned ${config.musicDir}: ${result.found} songs, ${result.added.length} new`),
   (error: unknown) => console.error('Scanning the music folder failed:', error instanceof Error ? error.message : error)
 )
-const scanTimer =
-  config.scanMinutes > 0
-    ? setInterval(() => {
-        scanner.scan().then(
-          (result) => {
-            if (result.added.length > 0) console.log(`Checked ${config.musicDir}: ${result.added.length} new songs`)
-          },
-          (error: unknown) => console.error('Checking the music folder failed:', error instanceof Error ? error.message : error)
-        )
-      }, config.scanMinutes * 60_000)
-    : null
+let scanTimer: NodeJS.Timeout | undefined
+const scanSchedule = (): ScanSchedule => ({ defaultMinutes: config.scanMinutes, minutes: settings.scanInterval() })
+
+function scheduleScans(minutes: number): void {
+  clearInterval(scanTimer)
+  if (!minutes) return
+  scanTimer = setInterval(() => {
+    scanner.scan().then(
+      (result) => {
+        if (result.added.length > 0) console.log(`Checked ${config.musicDir}: ${result.added.length} new songs`)
+      },
+      (error: unknown) => console.error('Checking the music folder failed:', error instanceof Error ? error.message : error)
+    )
+  }, minutes * 60_000)
+}
+
+scheduleScans(settings.scanInterval() ?? config.scanMinutes)
+handlers[Channels.scanSchedule] = scanSchedule
+handlers[Channels.setScanInterval] = ([value]) => {
+  const minutes = value === null ? null : SCAN_INTERVALS.find((interval) => interval === value)
+  if (minutes === undefined) throw new InvalidRequest('Invalid scan interval')
+  if (minutes !== settings.scanInterval()) {
+    settings.setScanInterval(minutes)
+    scheduleScans(minutes ?? config.scanMinutes)
+    events.send(Channels.scanSchedule, scanSchedule())
+  }
+  return scanSchedule()
+}
 
 // The web app is built next to the server, into server/dist/web.
 const webDir = fileURLToPath(new URL('./web', import.meta.url))

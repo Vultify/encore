@@ -91,6 +91,9 @@ const api: EncoreApi = {
     address: ipcRenderer.sendSync(Channels.serverAddress) as string | null,
     status: () => ipcRenderer.invoke(Channels.serverStatus),
     onStatus: (listener) => listen(Channels.serverStatusChanged, listener),
+    scanSchedule: () => ipcRenderer.invoke(Channels.scanSchedule),
+    setScanInterval: (minutes) => ipcRenderer.invoke(Channels.setScanInterval, minutes),
+    onScanSchedule: (listener) => listen(Channels.scanSchedule, listener),
     onReconnect: (listener) => listen(Channels.serverReconnected, listener),
     connect: (address, password) => ipcRenderer.invoke(Channels.connectServer, address, password),
     disconnect: () => ipcRenderer.invoke(Channels.disconnectServer)

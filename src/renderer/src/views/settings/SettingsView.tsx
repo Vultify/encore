@@ -5,12 +5,15 @@ import {
   hasNewVersion,
   PASSWORD_LENGTH,
   roundMixSize,
+  SCAN_INTERVALS,
   SERVER_BUSY,
   TOP_MIX,
   type AccentChoice,
   type MotionChoice,
   type NewVersion,
   type PreferenceChanges,
+  type ScanInterval,
+  type ScanSchedule,
   type ServerConnection,
   type SoundConnection,
   type UpdateStatus
@@ -72,6 +75,7 @@ export function SettingsView() {
         <Section title="Music">
           {!onServer && <FolderSetting folders={musicFolders} />}
           {onServer && <ScanSetting />}
+          {onServer && <ScheduleSetting />}
           <SwitchSetting
             title="Identify new songs automatically"
             description={
@@ -496,13 +500,90 @@ function ScanSetting() {
   return (
     <Row
       title="Scan for new music"
-      description="Encore Server checks its music folder by itself. Scan now if you've just added songs and they aren't showing yet."
+      description="Check the server’s music folder now if new songs haven’t appeared."
       control={
         <Button size="small" disabled={scanning} onClick={scan}>
           {scanning ? 'Scanning' : 'Scan now'}
         </Button>
       }
     />
+  )
+}
+
+function intervalLabel(minutes: number): string {
+  if (minutes === 0) return 'Off'
+  if (minutes === 60) return 'Hourly'
+  if (minutes === 1440) return 'Daily'
+  return minutes % 60 === 0 ? `Every ${minutes / 60} hours` : `Every ${minutes} min`
+}
+
+function ScheduleSetting() {
+  const [schedule, setSchedule] = useState<ScanSchedule>()
+  const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState('')
+  const revision = useRef(0)
+  const { server } = window.encore
+
+  useEffect(() => {
+    const load = async (): Promise<void> => {
+      const request = ++revision.current
+      try {
+        const current = await server.scanSchedule()
+        if (request === revision.current) {
+          setSchedule(current)
+          setProblem('')
+        }
+      } catch {
+        if (request === revision.current) setProblem('Couldn’t load the scan schedule.')
+      }
+    }
+    const stop = server.onScanSchedule((current) => {
+      revision.current++
+      setSchedule(current)
+      setProblem('')
+    })
+    const reconnect = server.onReconnect(load)
+    void load()
+    return () => {
+      revision.current++
+      stop()
+      reconnect()
+    }
+  }, [server])
+
+  const save = async (minutes: ScanInterval): Promise<void> => {
+    const request = ++revision.current
+    setSaving(true)
+    setProblem('')
+    try {
+      const saved = await server.setScanInterval(minutes)
+      if (request === revision.current) setSchedule(saved)
+    } catch {
+      if (request === revision.current) setProblem('Couldn’t save the scan schedule. Try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Row
+      title="Scheduled scans"
+      description="Applies to all devices. Scans may wake sleeping drives. Off still allows startup scans, folder watching and Scan now."
+      control={schedule && (
+        <select
+          className={styles.input}
+          aria-label="Scheduled scans"
+          value={schedule.minutes ?? 'default'}
+          disabled={saving}
+          onChange={(event) => void save(SCAN_INTERVALS.find((minutes) => String(minutes) === event.target.value) ?? null)}
+        >
+          <option value="default">Server default ({intervalLabel(schedule.defaultMinutes)})</option>
+          {SCAN_INTERVALS.map((minutes) => <option key={minutes} value={minutes}>{intervalLabel(minutes)}</option>)}
+        </select>
+      )}
+    >
+      {problem && <p className={styles.formError} role="alert">{problem}</p>}
+    </Row>
   )
 }
 
