@@ -40,6 +40,22 @@ The example mounts your music read-only. Playback and library edits still work. 
 | `ENCORE_SCAN_MINUTES` | `60` | Default minutes between scheduled scans, or `0` for off. A saved schedule in Settings overrides this until you choose **Server default**. |
 | `ENCORE_TRUST_PROXY` | `false` | Set to `true` behind a reverse proxy (Caddy, Traefik, Nginx) or `tailscale serve`, so wrong passwords are counted per visitor instead of locking everyone out together. Only when the server can't be reached except through the proxy. |
 
+## Unraid
+
+The [Encore Server template](../templates/encore-server.xml) is ready for local testing. It has not been submitted to Community Apps. Its default image, `ghcr.io/vultify/encore-server:latest`, is reserved for the stable release.
+
+Run `docker buildx version` on Unraid first. If Buildx is available, run `docker buildx build --load -t encore-server:local .` from the repo root.
+
+If Buildx is missing, run the same build command on another machine with Docker, Buildx and the same CPU architecture as your Unraid server. Run [`docker image save -o encore-server.tar encore-server:local`](https://docs.docker.com/reference/cli/docker/image/save/), copy the archive to Unraid and run [`docker image load -i encore-server.tar`](https://docs.docker.com/reference/cli/docker/image/load/) from the folder containing it.
+
+1. Copy the template XML to `/boot/config/plugins/dockerMan/templates-user/my-encore-server.xml` on Unraid. Keep any existing user template and appdata intact.
+2. Open **Docker → Add Container**, select **encore-server** from the user templates and change **Repository** to `encore-server:local` for this test.
+3. Set **Music** to your music share. It mounts read-only at `/music`. Leave **Appdata** at `/mnt/user/appdata/encore-server` or choose a dedicated private local folder. Encore changes ownership of files under this folder. Never point it at the whole appdata share or your music.
+4. If port 4533 is taken, change the host port. Under advanced settings, the user and group IDs default to 99 and 100. They need read access to your songs. The default scan interval is 60 minutes. You can turn scheduled scans off in Encore Settings.
+5. Apply the template and [set the first password](#set-the-first-password). The **WebUI** shortcut uses plain HTTP. Use an [HTTPS address](#tailscale-https-and-listening-away-from-home) from other devices. Leave proxy trust off while the HTTP port is reachable directly.
+
+For an upgrade, keep the same appdata folder and music mappings. Once the stable image is published, switch **Repository** back to `ghcr.io/vultify/encore-server:latest`.
+
 ## SMB and NFS shares
 
 When you return to Encore, the server reuses missing-file checks across devices for up to a minute. Songs can stay greyed out after a share reconnects until Encore checks again. To refresh them immediately, go to **Settings** and click **Scan now**.

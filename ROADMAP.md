@@ -162,7 +162,8 @@ Use the same protections for local drives and network shares.
 - [x] Cache missing-file status on the server and share checks between clients. Avoid checking every file whenever a client regains focus.
 - [x] Expose the scan interval in web and connected desktop Settings, including off and a return to the server default.
 - [ ] Check whether hourly scans wake sleeping NAS drives and adjust the default based on measurements. Verify drive standby before and after a scheduled scan, then compare with Off over the same period. Local tests confirmed directory access but could not measure spin-up.
-- [ ] Test on physical NAS hardware when available. Prepare an Unraid Community Apps template.
+- [ ] Test on physical NAS hardware when available.
+- [x] Prepare an [Unraid Community Apps template](templates/encore-server.xml) and repository profile. Check the XML defaults and test read-only music with Unraid’s user and group IDs.
 
 ## Phase 8D — Release Encore Server and desktop 1.2.0
 
@@ -170,7 +171,7 @@ Use the same protections for local drives and network shares.
 - [ ] Check AMD64 and ARM64 images and persistence across container upgrades. Repeat the home server test on desktop, phone and Tailscale.
 - [ ] Refresh the README, server guide and changelog. If physical NAS testing is pending, disclose it and invite beta testers after the SMB checks pass.
 - [ ] Match the package version to the tag and publish `v1.2.0-beta.1`. A version tag also creates a desktop draft. A beta leaves the image's `latest` tag alone.
-- [ ] Collect feedback, fix release blockers and verify upgrades. Publish desktop 1.2.0 and `ghcr.io/vultify/encore-server` with the stable tag, then submit the Unraid template.
+- [ ] Collect feedback, fix release blockers and verify upgrades. Publish desktop 1.2.0 and `ghcr.io/vultify/encore-server` with the stable tag, then validate, scan and submit the Unraid template through the [Community Apps portal](https://ca.unraid.net/submit/help).
 
 ## Phase 9 — Performance and large libraries (1.3.0)
 

@@ -131,8 +131,9 @@ docker stop "$container" > /dev/null
 timeout 30 docker run --rm --user 1000:1000 -v "$work/made-by-docker:/data" "$image" encore-start restore "$snapshot" --confirm
 
 echo "The same on Unraid, as nobody:users (99:100)"
-start "$work/unraid" -e PUID=99 -e PGID=100
+start "$work/unraid" -e PUID=99 -e PGID=100 -e ENCORE_SCAN_MINUTES=60
 expect_owner 99:100
+check_music 99:100 readonly
 
 echo "Restarted as a different user, which takes over the existing library"
 start "$work/unraid" -e PUID=1001 -e PGID=1001
