@@ -60,7 +60,7 @@ async function setUpServer(): Promise<void> {
 }
 
 // The server's own answer to a message, signed in as a separate device.
-async function askServer<T>(channel: string): Promise<T> {
+async function askServer<T>(channel: string, ...args: unknown[]): Promise<T> {
   const signIn = await fetch(`${server.url}/api/sign-in`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -70,7 +70,7 @@ async function askServer<T>(channel: string): Promise<T> {
   const response = await fetch(`${server.url}/api/call/${channel}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: cookie },
-    body: JSON.stringify({ args: [] })
+    body: JSON.stringify({ args })
   })
   return ((await response.json()) as { result: T }).result
 }
@@ -201,6 +201,10 @@ test("connecting plays the server's library, and going back finds this computer'
   const schedule = music.getByRole('combobox', { name: 'Scheduled scans' })
   await schedule.selectOption('360')
   await expect.poll(() => askServer('server:scan-schedule')).toMatchObject({ minutes: 360 })
+  await askServer('server:set-scan-interval', 0)
+  await expect(schedule).toHaveValue('0')
+  // Chromium can draw transparent options on white behind Encore's light text.
+  await expect(schedule.locator('option').first()).toHaveCSS('background-color', 'rgb(8, 8, 10)')
   await expect(music.getByText('Music folders')).toHaveCount(0)
   await expect(music.getByText('Library backups')).toHaveCount(0)
   expect(await page.evaluate(async () => {
