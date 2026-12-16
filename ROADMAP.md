@@ -160,7 +160,8 @@ Use the same protections for local drives and network shares.
   - On Linux, three folders from one Windows SMB share were mounted separately. The server's private mounts showed 18 songs before restart and 40 afterward. All 18 existing songs kept their IDs, and seeking worked on all three mounts.
 - [x] Document SMB and NFS in [the server guide](server/README.md). Mount shares on the host before starting Encore, restart after a late mount, keep container paths stable to preserve song identity and put multiple shares in separate subfolders.
 - [x] Cache missing-file status on the server and share checks between clients. Avoid checking every file whenever a client regains focus.
-- [ ] Expose the scan interval in Settings, including off. Check whether hourly scans wake sleeping NAS drives and adjust the default based on measurements.
+- [x] Expose the scan interval in web and connected desktop Settings, including off and a return to the server default.
+- [ ] Check whether hourly scans wake sleeping NAS drives and adjust the default based on measurements. Verify drive standby before and after a scheduled scan, then compare with Off over the same period. Local tests confirmed directory access but could not measure spin-up.
 - [ ] Test on physical NAS hardware when available. Prepare an Unraid Community Apps template.
 
 ## Phase 8D — Release Encore Server and desktop 1.2.0

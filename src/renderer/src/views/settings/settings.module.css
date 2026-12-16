@@ -328,6 +328,10 @@
   outline: none;
 }
 
+.input option {
+  background-color: var(--bg);
+}
+
 .input:focus {
   border-color: color-mix(in srgb, var(--accent) 70%, transparent);
 }

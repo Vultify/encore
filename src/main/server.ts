@@ -304,6 +304,13 @@ export function registerServerHandlers(getMainWindow: () => BrowserWindow | null
   ipcMain.on(Channels.serverAddress, (event) => {
     event.returnValue = currentLink()?.address ?? null
   })
+  for (const channel of [Channels.scanSchedule, Channels.setScanInterval]) {
+    ipcMain.handle(channel, (event, ...args) => {
+      const client = currentServer()
+      if (!client || !fromMainWindow(event.sender)) throw new Error('No server connected')
+      return client.call(channel, args)
+    })
+  }
   ipcMain.handle(Channels.serverStatus, () => currentServer()?.status() ?? null)
 
   ipcMain.handle(Channels.connectServer, async (event, address: unknown, password: unknown) => {

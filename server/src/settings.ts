@@ -1,13 +1,15 @@
 import { closeSync, constants, fchmodSync, fstatSync, openSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { SOUND_KEY } from '../../src/shared/api'
+import { SCAN_INTERVALS, SOUND_KEY, type ScanInterval } from '../../src/shared/api'
 import type { IdentifyQueue } from './identify'
 
 // Settings that belong to the server rather than to one browser, changed from the web app's Settings and kept in
 // server.db beside the sign-in details.
 
 export interface ServerSettings {
+  scanInterval: () => ScanInterval
+  setScanInterval: (minutes: ScanInterval) => void
   identifyNewSongs: () => boolean
   setIdentifyNewSongs: (on: boolean) => void
   // The AcoustID key from connecting in the web app's Settings, for identifying songs by their sound.
@@ -73,6 +75,14 @@ export function openSettings(dataDir: string): ServerSettings {
   }
 
   return {
+    scanInterval: () => {
+      const saved = read('scanMinutes')
+      return SCAN_INTERVALS.find((minutes) => String(minutes) === saved) ?? null
+    },
+    setScanInterval: (minutes) => {
+      if (minutes === null) db.prepare("DELETE FROM settings WHERE key = 'scanMinutes'").run()
+      else write('scanMinutes', String(minutes))
+    },
     // Off until it's switched on, like the desktop app's setting.
     identifyNewSongs: () => read('identifyNewSongs') === 'true',
     setIdentifyNewSongs: (on) => write('identifyNewSongs', String(on)),

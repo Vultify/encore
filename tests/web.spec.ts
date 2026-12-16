@@ -137,6 +137,42 @@ test('a new server picks a password, then plays the library in the browser witho
   await expect(page.getByRole('heading', { name: 'Sign in to Encore' })).toBeVisible()
 })
 
+test('scheduled scans stay in sync across tabs and recover from a failed save', async ({ page, context }) => {
+  await setUp(page)
+  const other = await context.newPage()
+  await other.goto(server.url)
+  const schedule = (tab: Page) => tab.getByRole('combobox', { name: 'Scheduled scans' })
+  for (const tab of [page, other]) {
+    await tab.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+    await expect(schedule(tab)).toHaveValue('default')
+  }
+  await schedule(page).selectOption('0')
+  await expect(schedule(other)).toHaveValue('0')
+  await page.getByRole('region', { name: 'Music' }).screenshot({ path: 'test-results/scan-schedule.png' })
+  await busyOnce(page, Channels.setScanInterval)
+  await schedule(page).selectOption('1440')
+  await expect(page.getByRole('alert')).toContainText('Couldn’t save the scan schedule')
+  await expect(schedule(page)).toHaveValue('0')
+  await schedule(page).selectOption('1440')
+  await expect(schedule(other)).toHaveValue('1440')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('a lost save reply does not override the schedule confirmed by the event stream', async ({ page }) => {
+  await setUp(page)
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
+  const schedule = page.getByRole('combobox', { name: 'Scheduled scans' })
+  await page.route(`**/api/call/${Channels.setScanInterval}`, async (route) => {
+    await route.fetch()
+    await expect(schedule).toHaveValue('360')
+    await route.abort()
+  })
+  await schedule.selectOption('360')
+  await expect(schedule).toBeEnabled()
+  await expect(schedule).toHaveValue('360')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('failed sign-out offers a retry even after leaving Settings', async ({ page }) => {
   await setUp(page)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Settings' }).click()
