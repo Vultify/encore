@@ -1,6 +1,6 @@
 {
   "name": "encore",
-  "version": "1.1.0",
+  "version": "1.2.0-beta.1",
   "private": true,
   "description": "A free, open-source music player for Windows and Linux, for the music on your own computer.",
   "author": "Vultify <233528661+Vultify@users.noreply.github.com>",
@@ -22,6 +22,7 @@
     "dist:linux": "npm run build && node scripts/check-bundle.mjs && electron-builder --linux --publish never",
     "test:packaged": "npm run dist && playwright test packaged",
     "test:packaged:linux": "npm run dist:linux && playwright test packaged",
+    "test:upgrade": "playwright test upgrade",
     "release:linux": "node scripts/release-linux.mjs"
   },
   "dependencies": {

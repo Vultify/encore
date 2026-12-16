@@ -40,6 +40,20 @@ jobs:
       - run: npm run test:packaged -- --output=test-results/packaged
         if: success() || failure()
 
+      # Installs the last release, lets it update itself to the build above, and checks starting with Windows.
+      - name: Download the last release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          this=v$(node -p "require('./package.json').version")
+          last=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --json tagName --jq "[.[].tagName | select(. != \"$this\")][0]")
+          echo "Updating from $last to $this"
+          gh release download "$last" --repo "$GITHUB_REPOSITORY" --pattern Encore-Setup.exe --dir last-release
+      - run: npm run test:upgrade -- --output=test-results/upgrade
+        env:
+          ENCORE_UPGRADE_FROM: last-release/Encore-Setup.exe
+
       - name: Keep screenshots and test output
         if: always()
         uses: actions/upload-artifact@v4
