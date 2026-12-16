@@ -169,8 +169,9 @@ Use the same protections for local drives and network shares.
 
 - [x] Upgrade an existing 1.1.0 desktop library. On Linux, a library created by the v1.1.0 build kept its song IDs, likes, playlist order and listening history. Playback worked after the upgrade. The desktop regression test checks the backup, removed songs and new imports after restart.
 - [ ] Verify Start with Windows in an installed copy.
-- [ ] Verify real Windows updates, including 1.0.0 to 1.1.0.
-- [ ] Verify a real Linux AppImage update.
+  - Checked on Windows 11 with an installed copy. The switch saves the right startup command, it survives an update, and running that command opens Encore hidden in the tray. [The upgrade test](tests/upgrade.spec.ts) repeats this on GitHub and checks that turning it off or uninstalling removes the entry. Left to check: an actual restart and sign-in.
+- [x] Verify real Windows updates, including 1.0.0 to 1.1.0. On Windows 11, an installed 1.0.0 updated itself to the published 1.1.0 and kept every song, match and listen. Every branch now installs the last release on a clean Windows machine and lets it update itself to the new build.
+- [x] Verify a real Linux AppImage update. Every branch now does the same with the last released AppImage on Ubuntu.
 - [ ] Check AMD64 and ARM64 images and persistence across container upgrades. Repeat the home server test on desktop, phone and Tailscale.
 - [ ] Refresh the README, server guide and changelog. If physical NAS testing is pending, disclose it and invite beta testers after the SMB checks pass.
 - [ ] Match the package version to the tag and publish `v1.2.0-beta.1`. A version tag also creates a desktop draft. A beta leaves the image's `latest` tag alone.
