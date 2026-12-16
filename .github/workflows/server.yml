@@ -38,8 +38,56 @@ jobs:
       - run: npm run build:server
       - run: npx playwright test server web core-logic
 
-  image:
+  # Starts the image on a real Intel/AMD machine and a real ARM one, since an image that builds can still fail to run.
+  check-image:
     needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - chip: amd64
+            runner: ubuntu-latest
+          - chip: arm64
+            runner: ubuntu-24.04-arm
+    name: image (${{ matrix.chip }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the image for this chip
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: encore-server:test
+          cache-from: type=gha,scope=${{ matrix.chip }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.chip }}
+
+      # Starts it with data folders made by Docker (owned by root), as Unraid's user, and with --user, the ways NAS
+      # systems run it, and checks it serves the web app and has fpcalc.
+      - name: Check the image starts and can write its data folder
+        run: server/test-image.sh encore-server:test
+
+      # The last server from before the library's format changed in December 2026, so the upgrade has real work to do.
+      - name: Build an older image
+        uses: docker/build-push-action@v6
+        with:
+          context: https://github.com/Vultify/encore.git#95d97d895031a4030c7e7857e0f3faaa1b909fae
+          load: true
+          tags: encore-server:old
+          cache-from: type=gha,scope=old-${{ matrix.chip }}
+          cache-to: type=gha,mode=max,scope=old-${{ matrix.chip }}
+
+      - name: Check the image can replace the older one
+        run: server/test-image-upgrade.sh encore-server:old encore-server:test
+
+  image:
+    needs: check-image
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -52,22 +100,6 @@ jobs:
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-
-      # Builds the Intel/AMD image on its own first and checks it starts and answers, before building both.
-      - name: Build the Intel/AMD image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64
-          load: true
-          tags: encore-server:test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      # Starts it with data folders made by Docker (owned by root), as Unraid's user, and with --user, the ways NAS
-      # systems run it, and checks it serves the web app and has fpcalc.
-      - name: Check the image starts and can write its data folder
-        run: server/test-image.sh encore-server:test
 
       - name: Sign in to GitHub's container registry
         if: startsWith(github.ref, 'refs/tags/v')
@@ -95,5 +127,6 @@ jobs:
           push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: |
+            type=gha,scope=amd64
+            type=gha,scope=arm64
