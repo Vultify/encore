@@ -49,7 +49,8 @@ test('a returning music folder restores seeking and watching without a server re
   expect(Buffer.from(await (await client.send(url)).arrayBuffer())).toEqual(song)
 
   const offline = join(dir, 'offline')
-  renameSync(music, offline)
+  // Windows can hold the folder open briefly while the server closes the stream after the last byte.
+  await expect(() => renameSync(music, offline)).toPass({ timeout: 5_000 })
   expect((await seek()).status).toBe(404)
   expect(await client.call(Channels.scanMusicFolders)).toMatchObject({ issue: 'unavailable' })
   expect((await client.status()).scan.issue).toBe('unavailable')
