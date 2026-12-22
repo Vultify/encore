@@ -70,7 +70,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4
 
       - name: Build the image for this chip
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
@@ -85,7 +85,7 @@ jobs:
 
       # The last server from before the library's format changed in December 2026, so the upgrade has real work to do.
       - name: Build an older image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: https://github.com/Vultify/encore.git#95d97d895031a4030c7e7857e0f3faaa1b909fae
           load: true
@@ -128,7 +128,7 @@ jobs:
 
       # Both chips, pushed only for a version tag.
       - name: Build for Intel/AMD and ARM
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
