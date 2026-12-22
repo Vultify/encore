@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 45
     steps:
       # The token isn't saved in the checkout, so installs and tests can't use it. Only the release steps get it.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
