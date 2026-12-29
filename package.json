@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "electron-updater": "6.8.11",
-    "music-metadata": "11.16.1",
+    "music-metadata": "13.8.0",
     "node-taglib-sharp": "6.0.3",
     "strtok3": "10.10.1"
   },
