@@ -296,7 +296,7 @@ test('save tags to file writes the match into the song file, and the music is un
   // The file itself now carries the match, cover included, and plays exactly as long as before.
   const after = await parseFile(file, { duration: true })
   expect(after.common).toMatchObject({ title: 'Numb', artist: 'Linkin Park', album: 'Meteora', year: 2003 })
-  expect(after.common.track.no).toBe(13)
+  expect(after.common.trackNumber).toBe(13)
   expect(after.common.picture?.[0]?.data.length).toBeGreaterThan(0)
   expect(after.format.duration).toBeCloseTo(before.format.duration!, 1)
   expect(readdirSync(musicDir).filter((name) => name.startsWith('.encore-saving'))).toEqual([])
