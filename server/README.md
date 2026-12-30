@@ -273,4 +273,4 @@ docker build -t encore-server .
 
 The web app tests need Playwright's Chromium (`npx playwright install chromium`), or set `CHROMIUM_PATH` to a Chromium that's already installed.
 
-The image builds for both Intel/AMD and ARM with `docker buildx build --platform linux/amd64,linux/arm64 .`. GitHub Actions builds and checks both on every branch, and publishes to `ghcr.io/vultify/encore-server` when a version tag is pushed.
+From the repository root, run `docker build -t encore-server:test .` and `server/test-image.sh encore-server:test` to check the image locally. To publish a tested release for Intel/AMD and ARM, sign in to GHCR and run `docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/vultify/encore-server:VERSION --push .`. Replace `VERSION` with the release number without the leading `v`. Add `-t ghcr.io/vultify/encore-server:latest` only for stable releases.

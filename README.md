@@ -104,12 +104,15 @@ npm run dev
 
 ### Releasing a new version
 
-GitHub builds the Windows installer and the Encore Server image, so a release only needs Linux.
+Build and test locally on each platform. Pushing a tag doesn't run tests or publish files.
 
-1. Bump `version` in `package.json`, add the version's section to `CHANGELOG.md`, commit, and push to main.
-2. Tag it and push the tag, for example `git tag v1.1.0` and `git push origin v1.1.0`. GitHub tests everything on Windows, builds the installer, and adds it to a draft release. It also publishes the Encore Server image with that version. A tag like `v1.2.0-beta.1` makes a pre-release, which isn't offered to people on a regular version and leaves the image's `latest` tag alone.
-3. On Linux, run `npm run release:linux` from that same commit. It builds the AppImage, checks the packaged app, and adds it to the same draft. The full test suite runs on Windows on GitHub in step 2.
-4. Once the draft has all five files (`Encore-Setup.exe`, its `.blockmap`, `latest.yml`, `Encore-x86_64.AppImage`, and `latest-linux.yml`), add the release notes and publish it.
+1. Bump the version, update `CHANGELOG.md`, commit, and push to main. Tag that commit and push the tag, for example `git tag v1.2.0` and `git push origin v1.2.0`.
+2. On Windows, check out the tag and run `npm ci`, `npx playwright install chromium`, `npm test`, then `npm run test:packaged`. Run `npm audit --include=dev --audit-level=high` in both the repository root and `server`.
+3. On Linux, run `npm run release:linux` from the same tagged commit. It builds and tests the AppImage, creates a draft if needed, and uploads the AppImage and `latest-linux.yml`.
+4. Attach `dist/Encore-Setup.exe`, `dist/Encore-Setup.exe.blockmap` and `dist/latest.yml` from Windows to that draft. Verify all five files, add release notes, and mark beta versions as pre-releases before publishing.
+5. [Test and publish the server image](server/README.md) separately from the same commit.
+
+The upgrade test replaces the installed app and uses its real data folder. Only on a disposable machine, set `ENCORE_DISPOSABLE_MACHINE=1` and `ENCORE_UPGRADE_FROM` to the previous installer or AppImage, then run `npm run test:upgrade` after building the newer package.
 
 [`ROADMAP.md`](ROADMAP.md) shows what's done and what's next, and [`CHANGELOG.md`](CHANGELOG.md) lists every change.
 

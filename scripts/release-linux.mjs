@@ -1,5 +1,4 @@
-// Adds the Linux AppImage to the draft release for this version. GitHub builds the Windows installer into the same
-// draft when the version tag is pushed (see .github/workflows/release.yml), so a release never needs Windows.
+// Adds the Linux AppImage to the draft release alongside the locally built Windows installer.
 // Run it from the commit the version tag points at, after pushing the tag.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -35,7 +34,7 @@ if (process.platform !== 'linux') stop('the AppImage can only be built on Linux.
 read('gh', ['auth', 'status'])
 if (read('git', ['status', '--porcelain'])) stop('there are uncommitted changes. Commit them first, so the AppImage matches the release.')
 
-// The AppImage has to come from exactly the commit GitHub builds the Windows installer from.
+// Build both packages from the same tagged commit.
 const head = read('git', ['rev-parse', 'HEAD'])
 const remoteTag = read('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`])
 // An annotated tag lists its own id and then, ending in ^{}, the commit it points at. A plain tag lists the commit.
@@ -47,12 +46,11 @@ if (remoteCommit !== head) stop(`this isn't the commit ${tag} points at on GitHu
 // A release people can already download is never changed by this script.
 if (draftState() === false) stop(`${tag} is already published.`)
 
-// The same packages the lockfile names, as GitHub installs for the Windows build, then the packaged AppImage check.
-// The full test suite runs on Windows on GitHub.
+// Install locked dependencies and check the packaged AppImage before uploading.
 run('npm', ['ci'])
 run('npm', ['run', 'test:packaged:linux'])
 
-// Asked again right before uploading: GitHub usually made the draft minutes ago, and it may have been published since.
+// Check again in case someone published the draft during the build.
 const draft = draftState()
 if (draft === false) stop(`${tag} was published while the AppImage was building.`)
 if (draft === null) {

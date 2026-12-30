@@ -13,10 +13,10 @@ import { FEED, INSTALLER } from './fixtures/update-server'
 import { importFolder, onWindows, TempDirs } from './launch'
 
 // Installs the last release for real and lets it update itself to the build in dist, the way a person's copy would.
-// It replaces the installed Encore and uses its real data folder, so it only runs on GitHub's throwaway machines.
+// It replaces the installed Encore and uses its real data folder. Only opt in on a disposable machine.
 // ENCORE_UPGRADE_FROM is the released installer or AppImage to start from.
 const OLD_RELEASE = process.env.ENCORE_UPGRADE_FROM ? resolve(process.env.ENCORE_UPGRADE_FROM) : ''
-test.skip(!process.env.GITHUB_ACTIONS || !OLD_RELEASE, 'Replaces the installed Encore, so it only runs on GitHub')
+test.skip(process.env.ENCORE_DISPOSABLE_MACHINE !== '1' || !OLD_RELEASE, 'Requires a disposable machine and an old release')
 
 const { version: NEW_VERSION } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 const STARTUP_SWITCH = onWindows ? 'Start with Windows' : 'Start when you sign in'

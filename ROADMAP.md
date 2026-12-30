@@ -80,7 +80,7 @@ Phase 8D is underway. Physical NAS testing is open to community testers and does
 ## Desktop releases through 1.1.0
 - [x] Linux version: an AppImage that runs with only FUSE 3, adds itself to the app launcher, and updates itself. Identify by sound with the Linux fpcalc, the AcoustID key in the keyring, start at sign-in, and a `--toggle-mini-player` command for the shortcut on Wayland
 - [x] Every test runs on a GitHub Windows machine (with a 1920 x 1080 screen) for each push to a branch, so changes made on Linux get checked on Windows
-- [x] Release builds without the Windows PC: GitHub builds the Windows installer from the version tag, and `npm run release:linux` adds the AppImage to the same draft
+- [x] Build and test release packages locally on Windows and Linux from the same version tag.
 - [x] Release the Linux version as 1.1.0
 
 ## Phase 8: Encore Server
@@ -147,7 +147,7 @@ Use the same protections for local drives and network shares.
 - [x] Explicitly allowlist server operations. Enforce music folder boundaries for scans, watchers, streams, artwork and tag writes.
 - [x] Set timeouts for external lookups, check artwork redirects and enforce download limits while streaming. Limit concurrent expensive server requests.
 - [x] Review server AcoustID key storage. Update [privacy information](PRIVACY.md) for Linux and server use. Give Settings a working Privacy link until the public page is live.
-- [x] Enable automated dependency updates and audit both lockfiles in CI.
+- [x] Enable automated dependency updates and document local audits for both lockfiles.
 
 ## Phase 8C — NAS and network storage
 
@@ -199,8 +199,8 @@ Refactor one area at a time as related features change.
 - [ ] Separate migrations, connections and track queries. Group shared API contracts by feature.
 - [ ] Separate desktop server authentication, HTTP calls and event stream handling. Reduce duplication between web and desktop adapters.
 - [ ] Centralize common validation and error handling. Review silently ignored failures.
-- [ ] Add ESLint, Prettier and CI checks. Separate fast unit tests from integration tests.
-- [ ] Investigate native Wayland mini-player failures and add Linux desktop CI alongside Windows.
+- [ ] Add ESLint and Prettier. Separate fast unit tests from integration tests.
+- [ ] Investigate native Wayland mini-player failures and test the desktop app locally on Linux and Windows.
 - [ ] Automate migration and performance regression checks. Write a contributor guide and architecture overview.
 
 ## Phase 11 — Distribution and polish
@@ -234,7 +234,7 @@ These can progress independently of the server work.
 - **New music gets to the server through the music folder, not through Encore.** People with a NAS already copy music onto it with a network drive, Syncthing or download tools, so Encore's job is noticing it. Sending songs from the web app (like Immich's photo uploads) was left out on purpose: it's the most work, has the most risk, and music, unlike photos, rarely starts out on a phone.
 - **Server updates come from pulling the new image**, by hand, automatically on Unraid, or with Watchtower. The desktop app keeps updating itself.
 - **Streaming speeds.** A 320 kbps MP3 or M4A needs about 0.3 Mbps (about 150 MB an hour), CD-quality FLAC about 1 Mbps (300 to 500 MB an hour), and hi-res FLAC 3 to 5 Mbps. At home songs start in under a second. Away from home the limit is the home internet's upload speed, and even 10 Mbps up handles several FLAC streams.
-- **Releases never need the Windows PC.** Pushing a version tag has GitHub test everything on Windows and build the installer into a draft release, and `npm run release:linux` adds the AppImage to the same draft. The draft is published by hand once both are there. Installers are never committed, and their file names have no version, so the latest download links never change.
+- **Build releases locally.** Test the Windows installer and Linux AppImage from the same tagged commit. Publish the draft by hand once both packages and their update files are attached. Installers are never committed, and their file names have no version, so the latest download links never change.
 - **Local files are the only music source for now.** The library already records where each song comes from, so a second source like Apple Music has a place to go. Its shared source interface gets designed when that work starts, with the second source in hand, since playing protected streams likely needs a different path than local files.
 - **Spotify was left out on purpose.** A test in November 2026 showed Spotify can play inside Encore using the castlabs build of Electron, signed through castlabs. But it needs a Premium subscription, re-signing after every Electron update, and Spotify's API keeps shrinking, so Encore stays local music only.
 - **Song recognition never overwrites files on its own.** Matches are reviewed first and saved inside Encore. Writing tags into the file is a separate choice per song.
