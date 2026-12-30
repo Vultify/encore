@@ -171,7 +171,10 @@ const ELECTRON = require('electron') as unknown as string
 // On Wayland a desktop shortcut runs Encore with --toggle-mini-player, which reaches the copy already open.
 test('starting Encore again with --toggle-mini-player shows the mini player, and again hides it', async () => {
   const toggle = (): void => {
-    execFileSync(ELECTRON, ['.', '--toggle-mini-player'], { env: { ...process.env, ENCORE_DATA_DIR: dataDir }, timeout: 20_000 })
+    // Electron-based terminals can pass their Node mode to the second app launch.
+    const env: NodeJS.ProcessEnv = { ...process.env, ENCORE_DATA_DIR: dataDir }
+    delete env.ELECTRON_RUN_AS_NODE
+    execFileSync(ELECTRON, ['.', '--toggle-mini-player'], { env, timeout: 20_000 })
   }
   toggle()
   await expect.poll(async () => (await windowNamed('Encore mini player'))?.visible).toBe(true)

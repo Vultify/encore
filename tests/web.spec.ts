@@ -584,7 +584,8 @@ test('the server connects to AcoustID from Settings, and stays connected until d
     await music.screenshot({ path: 'test-results/web-sound-waiting.png' })
     expect(lookup.links[0].device).toBe('Encore Server')
     lookup.links[0].state = 'approved'
-    await expect(music.getByText('Connected')).toBeVisible()
+    // Settings polls every three seconds. Allow a second poll if the first overlaps approval.
+    await expect(music.getByText('Connected')).toBeVisible({ timeout: 10_000 })
 
     await busyOnce(page, Channels.soundConnection)
     // The server keeps it, so a reload, or any other browser, shows it connected.
