@@ -53,12 +53,12 @@ export async function readTrack(
     const cover = selectCover(common.picture)
 
     // Some files, including some iTunes purchases, fill in only the "sort as" fields, so those are the backup.
-    track.title = clean(common.title) ?? clean(common.titlesort) ?? fileTitle
-    track.artist = clean(common.artist) ?? clean(common.artists?.join(', ')) ?? clean(common.artistsort)
-    track.album = clean(common.album) ?? clean(common.albumsort)
-    track.albumArtist = clean(common.albumartist) ?? clean(common.albumartistsort)
-    track.trackNumber = positive(common.track.no)
-    track.discNumber = positive(common.disk.no)
+    track.title = clean(common.title) ?? clean(common.titleSort) ?? fileTitle
+    track.artist = clean(common.artist) ?? clean(common.artists?.join(', ')) ?? clean(common.artistSort)
+    track.album = clean(common.album) ?? clean(common.albumSort)
+    track.albumArtist = clean(common.albumArtist) ?? clean(common.albumArtistSort)
+    track.trackNumber = positive(common.trackNumber)
+    track.discNumber = positive(common.discNumber)
     track.year = positive(common.year)
     track.duration = positive(audio.duration)
     track.artworkId = cover ? await saveArtwork(cover.data, cover.format) : null
