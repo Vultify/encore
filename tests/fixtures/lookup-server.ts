@@ -31,6 +31,7 @@ export interface LookupServer {
   coverArtUrl: string
   // Every song search term Encore sent, in order.
   terms: string[]
+  nextSearchReply: () => Promise<void>
   // Every artist number Encore looked up, in order.
   artistLookups: number[]
   // Every sound lookup Encore sent to AcoustID, exactly as received, with the person's key from its header as user.
@@ -131,6 +132,7 @@ export async function startLookupServer(
       const found = Object.entries(catalog)
         .filter(([key]) => term.toLowerCase().includes(key))
         .flatMap(([, songs]) => songs.map(withArtwork))
+      response.once('finish', () => replies.emit('search'))
       response.writeHead(200, json).end(asResults(found))
     } else {
       response.writeHead(404).end()
@@ -144,6 +146,9 @@ export async function startLookupServer(
     acoustidUrl: `${origin}/v2/lookup`,
     coverArtUrl: origin,
     terms,
+    nextSearchReply: async () => {
+      await once(replies, 'search')
+    },
     artistLookups,
     soundLookups,
     nextSoundReply: async () => {

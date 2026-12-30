@@ -135,7 +135,7 @@ test('a song with a meaningless name is recognized by its sound, clearly marked 
 
 test('a song found by name never needs to be listened to', async () => {
   await start({ 'Linkin Park - Numb.wav': makeTune(20) })
-  await identify('Numb')
+  await Promise.all([lookup.nextSearchReply(), identify('Numb')])
   await expect(matches().nth(0)).toContainText('Best match')
   await expect(library.getByRole('note')).toHaveCount(0)
   expect(lookup.soundLookups).toHaveLength(0)
