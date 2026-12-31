@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.2.0] - Pending release
+## [1.2.0] - 2026-12-30
 
 Play your own music from a home server on Windows, Linux, or a phone browser. [Set up Encore Server](server/README.md) with Docker, then connect from Settings. Your local library stays separate. If you only play music on this computer, you can keep using Encore without a server.
 
