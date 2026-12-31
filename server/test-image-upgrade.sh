@@ -41,7 +41,7 @@ replace() {
 library() {
   docker exec -i --user 1000:1000 -e SAVED="${1:-}" "$container" node --input-type=module - <<'NODE'
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
 const origin = `http://127.0.0.1:${process.env.PORT}`
@@ -87,6 +87,7 @@ assert.equal(song.status, 206)
 assert.equal(await song.text(), 'fLaC')
 
 const db = new DatabaseSync('/data/library.db', { readOnly: true })
+const version = db.prepare('PRAGMA user_version').get().user_version
 const held = {
   tracks: tracks.map(({ id, path, title, artist, likedAt, addedAt }) => ({ id, path, title, artist, likedAt, addedAt })),
   playlists: (await call('playlists:list')).map(({ id, name, entries }) => ({ id, name, songs: entries.map((entry) => entry.trackId) })),
@@ -99,14 +100,19 @@ assert.equal(held.listens[0].counted, 1)
 assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok')
 if (saved) {
   assert.deepEqual(held, saved.held)
-  const name = readdirSync('/data/backups').find((file) => /^library-v\d+-before-v\d+\.db$/.test(file))
-  assert.ok(name, 'the library was copied first')
-  const copy = new DatabaseSync(`/data/backups/${name}`, { readOnly: true })
-  assert.equal(`library-v${copy.prepare('PRAGMA user_version').get().user_version}`, name.split('-before')[0])
-  const liked = copy.prepare('SELECT id FROM tracks WHERE liked_at IS NOT NULL').all().map((row) => row.id)
-  assert.deepEqual(liked, held.tracks.filter((track) => track.likedAt).map((track) => track.id))
+  assert.ok(version >= saved.version, 'the library schema did not go backwards')
+  // Replacing an image only creates a backup when the library schema advances.
+  if (version > saved.version) {
+    const path = `/data/backups/library-v${saved.version}-before-v${version}.db`
+    assert.ok(existsSync(path), `missing migration backup: ${path}`)
+    const copy = new DatabaseSync(path, { readOnly: true })
+    assert.equal(copy.prepare('PRAGMA user_version').get().user_version, saved.version)
+    const liked = copy.prepare('SELECT id FROM tracks WHERE liked_at IS NOT NULL').all().map((row) => row.id)
+    assert.deepEqual(liked, held.tracks.filter((track) => track.likedAt).map((track) => track.id))
+    copy.close()
+  }
   assert.equal((await post('sign-in', { password })).status, 200, 'the password still works')
-} else console.log(JSON.stringify({ password, cookie: headers.Cookie, held }))
+} else console.log(JSON.stringify({ password, cookie: headers.Cookie, held, version }))
 NODE
 }
 
@@ -114,7 +120,7 @@ echo "Set up the older image"
 replace "$old"
 saved="$(library)" || fail "the older image couldn't be set up"
 
-echo "The new image keeps everything, and a copy of the library from before the upgrade"
+echo "The new image keeps everything and backs up the library if the schema changes"
 replace "$new"
 library "$saved" || fail "something changed in the upgrade"
 
