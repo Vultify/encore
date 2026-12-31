@@ -1,6 +1,6 @@
 # Encore Roadmap
 
-Phase 8D is underway. Physical NAS testing is open to community testers and does not block the beta. Version numbers below are targets.
+Phase 8D is underway. Physical NAS testing remains open to community testers. Version numbers below are targets.
 
 ## How we ship each phase
 
@@ -79,7 +79,7 @@ Phase 8D is underway. Physical NAS testing is open to community testers and does
 
 ## Desktop releases through 1.1.0
 - [x] Linux version: an AppImage that runs with only FUSE 3, adds itself to the app launcher, and updates itself. Identify by sound with the Linux fpcalc, the AcoustID key in the keyring, start at sign-in, and a `--toggle-mini-player` command for the shortcut on Wayland
-- [x] Every test runs on a GitHub Windows machine (with a 1920 x 1080 screen) for each push to a branch, so changes made on Linux get checked on Windows
+- [x] Test desktop changes on Windows. Since the 1.2.0 beta, builds and tests run locally on each platform.
 - [x] Build and test release packages locally on Windows and Linux from the same version tag.
 - [x] Release the Linux version as 1.1.0
 
@@ -97,7 +97,7 @@ Self-host Encore on a NAS or homelab, like Immich for photos or Jellyfin for mov
 - [x] Near the end of each song, Encore reads the start of the next one, so a sleeping NAS drive wakes and the next song starts without a pause. True gapless playback (no silence at all between tracks of a live album) is a separate, bigger job left for later
 - [x] Docs in `server/README.md`: Docker setup, Tailscale for listening away from home, and sleeping NAS drives (the first song after a long quiet spell can take 5 to 10 seconds)
 - [x] HTTPS with a padlock through `tailscale serve`, documented in `server/README.md`. Tried on the home server test: a real Let's Encrypt certificate, the `127.0.0.1` port blocks the plain address, and with `ENCORE_TRUST_PROXY=true` wrong passwords lock out only the phone that typed them
-- [x] Encore Server starts whoever made its data folder, as root through Docker or as Unraid's nobody:users, and `PUID` and `PGID` pick the user it runs as. Checked on every push by `server/test-image.sh`
+- [x] Encore Server starts whoever made its data folder, as root through Docker or as Unraid's nobody:users, and `PUID` and `PGID` pick the user it runs as. Checked locally with `server/test-image.sh`
 
 ## Phase 8A — Library and file safety
 
@@ -169,14 +169,17 @@ Use the same protections for local drives and network shares.
 
 - [x] Upgrade an existing 1.1.0 desktop library. On Linux, a library created by the v1.1.0 build kept its song IDs, likes, playlist order and listening history. Playback worked after the upgrade. The desktop regression test checks the backup, removed songs and new imports after restart.
 - [ ] Verify Start with Windows in an installed copy.
-  - Checked on Windows 11 with an installed copy. The switch saves the right startup command, it survives an update, and running that command opens Encore hidden in the tray. [The upgrade test](tests/upgrade.spec.ts) repeats this on GitHub and checks that turning it off or uninstalling removes the entry. Left to check: an actual restart and sign-in.
-- [x] Verify real Windows updates, including 1.0.0 to 1.1.0. On Windows 11, an installed 1.0.0 updated itself to the published 1.1.0 and kept every song, match and listen. Every branch now installs the last release on a clean Windows machine and lets it update itself to the new build.
-- [x] Verify a real Linux AppImage update. Every branch now does the same with the last released AppImage on Ubuntu.
-- [x] Check AMD64 and ARM64 images and persistence across container upgrades. Every branch now starts the image on a real Intel/AMD machine and a real ARM one, and [replaces an older server](server/test-image-upgrade.sh) with it. The password, signed-in devices, songs, likes, playlists and listening history stay.
+  - Checked on Windows 11 with an installed copy. The switch saves the right startup command, it survives an update, and running that command opens Encore hidden in the tray. [The upgrade test](tests/upgrade.spec.ts) repeats this on a disposable Windows machine and checks that turning it off or uninstalling removes the entry. Left to check: an actual restart and sign-in.
+- [x] Verify real Windows updates, including 1.0.0 to 1.1.0. On Windows 11, an installed 1.0.0 updated itself to the published 1.1.0 and kept every song, match and listen.
+- [x] Verify a real Linux AppImage update.
+- [x] Check AMD64 and ARM64 images and persistence across container upgrades. The beta checks ran on real Intel/AMD and ARM machines and [replaced an older server](server/test-image-upgrade.sh). The password, signed-in devices, songs, likes, playlists and listening history stay.
 - [ ] Repeat the home server test with the published beta image on desktop, phone and Tailscale.
 - [x] Refresh the README, server guide and changelog. If physical NAS testing is pending, disclose it and invite beta testers after the SMB checks pass.
-- [ ] Match the package version to the tag and publish `v1.2.0-beta.1`. A version tag also creates a desktop draft. A beta leaves the image's `latest` tag alone.
-- [ ] Collect feedback, fix release blockers and verify upgrades. Publish desktop 1.2.0 and `ghcr.io/vultify/encore-server` with the stable tag, then validate, scan and submit the Unraid template through the [Community Apps portal](https://ca.unraid.net/submit/help).
+- [x] Publish `v1.2.0-beta.1` as a prerelease. Keep the server image's `latest` tag for stable versions.
+- [ ] Verify the Windows installer, Linux AppImage and both update manifests from the same release commit. Follow the [local release steps](README.md#releasing-a-new-version).
+- [ ] Test the server image and upgrade on AMD64 and ARM64. Publish both `1.2.0` and `latest` from that commit.
+- [ ] Publish desktop 1.2.0 with all five assets and verify the downloads.
+- [ ] Validate, scan and submit the Unraid template through the [Community Apps portal](https://ca.unraid.net/submit/help).
 
 ## Phase 9 — Performance and large libraries (1.3.0)
 

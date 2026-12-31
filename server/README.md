@@ -4,7 +4,7 @@ Encore's library, streaming and song identifying, run on a NAS or homelab instea
 
 Use it from any browser, on a phone too, or connect the desktop app (see [The desktop app](#the-desktop-app)). What's next is in [ROADMAP.md](../ROADMAP.md).
 
-**It's in beta.** I've tested it with local folders and a Windows network share, but not on a physical NAS. [Back up your library](#back-up-and-restore-the-library) before updating, and see [how to help test](#help-test-the-beta).
+I've tested it with local folders and a Windows network share, but not on a physical NAS. [Back up your library](#back-up-and-restore-the-library) before updating, and see [how to help test](#testing-on-a-nas).
 
 ## Running it
 
@@ -15,7 +15,7 @@ Use it from any browser, on a phone too, or connect the desktop app (see [The de
 ```yaml
 services:
   encore:
-    image: ghcr.io/vultify/encore-server:1.2.0-beta.1
+    image: ghcr.io/vultify/encore-server:1.2.0
     ports:
       - "4533:4533"
     volumes:
@@ -24,7 +24,7 @@ services:
     restart: unless-stopped
 ```
 
-Save that as `compose.yaml`, change the music path, run `docker compose up -d`, then [set the first password](#set-the-first-password). To update later, change the version and run `docker compose up -d` again. Your library, password and signed-in devices stay in the data folder. The `latest` tag starts with the stable release.
+Save that as `compose.yaml`, change the music path, run `docker compose up -d`, then [set the first password](#set-the-first-password). To update later, change the version and run `docker compose up -d` again. Your library, password and signed-in devices stay in the data folder. Use `latest` to follow stable releases or keep the version number to choose when to upgrade.
 
 Encore runs as user 1000 unless you set `PUID` and `PGID`, and makes the `encore-data` folder that user's when it starts, whoever made it. Set them to the user that owns your music, so Encore can read it: `99` and `100` on Unraid, or the numbers `id` prints for your user on a Synology or other Linux system. Encore never changes who owns your music. If you drop the container's capabilities (`cap_drop: [ALL]`), run it with `user:` instead, on a data folder that user owns already.
 
@@ -44,17 +44,19 @@ The example mounts your music read-only. Playback and library edits still work. 
 
 ## Unraid
 
-The [Encore Server template](../templates/encore-server.xml) is ready for testing. I'll submit it to Community Apps with the stable release. Until then, add it by hand.
+The [Encore Server template](../templates/encore-server.xml) is ready for testing. You can add it by hand before it appears in Community Apps.
 
 1. Copy the template XML to `/boot/config/plugins/dockerMan/templates-user/my-encore-server.xml` on Unraid. Keep any existing user template and appdata intact.
-2. Open **Docker → Add Container**, select **encore-server** from the user templates and change **Repository** to `ghcr.io/vultify/encore-server:1.2.0-beta.1`.
+2. Open **Docker → Add Container**, select **encore-server** from the user templates and change **Repository** to `ghcr.io/vultify/encore-server:1.2.0`.
 3. Set **Music** to your music share. It mounts read-only at `/music`. Leave **Appdata** at `/mnt/user/appdata/encore-server` or choose a dedicated private local folder. Encore changes ownership of files under this folder. Never point it at the whole appdata share or your music.
 4. If port 4533 is taken, change the host port. Under advanced settings, the user and group IDs default to 99 and 100. They need read access to your songs. The default scan interval is 60 minutes. You can turn scheduled scans off in Encore Settings.
 5. Apply the template and [set the first password](#set-the-first-password). The **WebUI** shortcut uses plain HTTP. Use an [HTTPS address](#tailscale-https-and-listening-away-from-home) from other devices. Leave proxy trust off while the HTTP port is reachable directly.
 
-For an upgrade, keep the same appdata folder and music mappings. Once the stable version is out, switch **Repository** back to `ghcr.io/vultify/encore-server:latest`.
+For an upgrade, keep the same appdata folder and music mappings. To follow stable releases, switch **Repository** back to `ghcr.io/vultify/encore-server:latest`.
 
-## Help test the beta
+<a id="help-test-the-beta"></a>
+
+## Testing on a NAS
 
 I don't have a physical NAS, so reports from people who do help most. Back up your library first, and keep the music mount read-only.
 
@@ -237,7 +239,7 @@ Forgot the password? [Reset it on the server](#reset-a-forgotten-password).
 
 ## The desktop app
 
-The desktop app can play the server's library instead of the music on its own computer. This needs Encore 1.2.0-beta.1 or newer, so until 1.2.0 is out, download [the beta](https://github.com/Vultify/encore/releases/tag/v1.2.0-beta.1). Regular versions aren't offered betas as an update. If the server is new, [set the first password](#set-the-first-password) in a browser. Then open **Settings**, find **Encore Server** and click **Connect**. Enter the full `https://` address and the server password. Leaving off `https://` makes Encore use plain HTTP.
+The desktop app can play the server's library instead of the music on its own computer. Use [Encore 1.2.0 or later](https://github.com/Vultify/encore/releases/latest). If the server is new, [set the first password](#set-the-first-password) in a browser. Then open **Settings**, find **Encore Server** and click **Connect**. Enter the full `https://` address and the server password. Leaving off `https://` makes Encore use plain HTTP.
 
 Songs and covers stream from the server, and the library, playlists, likes, listening history and identified songs are the server's, the same as in the web app. The tray, mini player, shortcut, equalizer, volume and look stay on the computer. Dropping files in and music folders are left out, since the music lives on the server; Settings has a Scan now button instead.
 
@@ -273,4 +275,4 @@ docker build -t encore-server .
 
 The web app tests need Playwright's Chromium (`npx playwright install chromium`), or set `CHROMIUM_PATH` to a Chromium that's already installed.
 
-From the repository root, run `docker build -t encore-server:test .` and `server/test-image.sh encore-server:test` to check the image locally. To publish a tested release for Intel/AMD and ARM, sign in to GHCR and run `docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/vultify/encore-server:VERSION --push .`. Replace `VERSION` with the release number without the leading `v`. Add `-t ghcr.io/vultify/encore-server:latest` only for stable releases.
+From the repository root, run `docker build -t encore-server:test .` and `server/test-image.sh encore-server:test` to check the image locally. To test an upgrade from the beta, run `server/test-image-upgrade.sh ghcr.io/vultify/encore-server:1.2.0-beta.1 encore-server:test` with port 4533 free. To publish a tested release for Intel/AMD and ARM, sign in to GHCR and run `docker buildx build --platform linux/amd64,linux/arm64 -t ghcr.io/vultify/encore-server:VERSION --push .`. Replace `VERSION` with the release number without the leading `v`. Add `-t ghcr.io/vultify/encore-server:latest` only for stable releases.

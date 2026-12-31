@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-30
+
+Play your own music from a home server on Windows, Linux, or a phone browser. [Set up Encore Server](server/README.md) with Docker, then connect from Settings. Your local library stays separate. If you only play music on this computer, you can keep using Encore without a server.
+
+- **Upgrading from 1.1.0 or earlier?** To keep identifying songs by sound, open **Settings → Music → Connect to AcoustID** and approve Encore. Artist and title searches still work without an account.
+- **Backups** are available in Music settings. Encore also saves a copy before upgrading your library. Server owners can use the [backup and restore commands](server/README.md#back-up-and-restore-the-library).
+- **Upgrading from the beta?** Keep your server data volume and music paths. Change the image to `ghcr.io/vultify/encore-server:1.2.0` and run `docker compose up -d`.
+- **NAS owners** can adjust or disable hourly scans. Playback and recovery were tested on a Windows network share. [Drive standby on physical NAS hardware](server/README.md#sleeping-nas-drives) remains unverified.
+
+Since the beta, Encore has updated Electron, music metadata parsing, server dependencies and build tools.
+
 ## [1.2.0-beta.1] - 2026-12-15
 
 The first beta of Encore Server, which plays your library from a NAS or home server. It also has the AcoustID connection that identify by sound needs from 1 January 2027. If you use identify by sound, open Settings after updating and click Connect to AcoustID.
